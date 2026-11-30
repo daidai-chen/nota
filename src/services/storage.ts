@@ -1,5 +1,6 @@
 import {
   DEFAULT_CATEGORIES,
+  type AppMode,
   type BudgetCycle,
   type Category,
   type LedgerBackupData,
@@ -11,6 +12,7 @@ import { isValidDateString, roundMoney } from '../core/budget';
 const PREFIX = 'minimal_ledger_v1_';
 
 const KEYS = {
+  mode: `${PREFIX}mode`,
   cycles: `${PREFIX}cycles`,
   categories: `${PREFIX}categories`,
   transactions: `${PREFIX}transactions`,
@@ -20,6 +22,7 @@ const KEYS = {
 
 export interface StorageAdapter {
   loadState(): Promise<LedgerState>;
+  saveMode(mode: AppMode | null): Promise<void>;
   saveCycles(cycles: BudgetCycle[]): Promise<void>;
   saveCategories(categories: Category[]): Promise<void>;
   saveTransactions(transactions: Transaction[]): Promise<void>;
@@ -160,6 +163,13 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
     activeCycleId = cycles[0]?.id ?? null;
   }
 
+  let mode: AppMode | undefined;
+  if (obj.mode === 'budget' || obj.mode === 'simple') {
+    mode = obj.mode;
+  } else if (obj.mode !== undefined && obj.mode !== null) {
+    return { ok: false, error: '备份文件的 mode 字段格式无效' };
+  }
+
   return {
     ok: true,
     data: {
@@ -170,6 +180,7 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
           : new Date().toISOString(),
       lastBackupAt:
         typeof obj.lastBackupAt === 'string' ? obj.lastBackupAt : undefined,
+      ...(mode ? { mode } : {}),
       activeCycleId,
       cycles,
       categories: categories.length > 0 ? categories : [...DEFAULT_CATEGORIES],
@@ -178,9 +189,18 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
   };
 }
 
+function parseAppMode(raw: unknown): AppMode | null {
+  return raw === 'budget' || raw === 'simple' ? raw : null;
+}
+
 export class LocalStorageAdapter implements StorageAdapter {
   async loadState(): Promise<LedgerState> {
     const cycles = safeReadJSON<BudgetCycle[]>(KEYS.cycles, []);
+    const storedMode = parseAppMode(safeReadJSON<unknown>(KEYS.mode, null));
+    // Legacy user compatibility: no stored mode but has cycles => default to 'budget'
+    const mode: AppMode | null =
+      storedMode ?? (cycles.length > 0 ? 'budget' : null);
+
     const storedCategories = safeReadJSON<Category[] | null>(
       KEYS.categories,
       null,
@@ -209,12 +229,25 @@ export class LocalStorageAdapter implements StorageAdapter {
       safeReadJSON<string | null>(KEYS.lastBackupAt, null) ?? undefined;
 
     return {
+      mode,
       activeCycleId,
       cycles,
       categories,
       transactions,
       lastBackupAt,
     };
+  }
+
+  async saveMode(mode: AppMode | null): Promise<void> {
+    if (mode === null) {
+      try {
+        window.localStorage.removeItem(KEYS.mode);
+      } catch {
+        // Ignore removal errors
+      }
+      return;
+    }
+    safeWriteJSON(KEYS.mode, mode);
   }
 
   async saveCycles(cycles: BudgetCycle[]): Promise<void> {
@@ -245,6 +278,7 @@ export class LocalStorageAdapter implements StorageAdapter {
       schemaVersion: 1,
       exportedAt: nowIso,
       lastBackupAt: nowIso,
+      ...(state.mode ? { mode: state.mode } : {}),
       activeCycleId: state.activeCycleId,
       cycles: state.cycles,
       categories: state.categories,
@@ -259,7 +293,11 @@ export class LocalStorageAdapter implements StorageAdapter {
     }
     const clean = validation.data;
     const backupTimestamp = clean.lastBackupAt ?? new Date().toISOString();
+    const existingMode = parseAppMode(safeReadJSON<unknown>(KEYS.mode, null));
+    const resolvedMode: AppMode | null =
+      clean.mode ?? (clean.cycles.length > 0 ? 'budget' : existingMode);
 
+    await this.saveMode(resolvedMode);
     await this.saveCycles(clean.cycles);
     await this.saveCategories(clean.categories);
     await this.saveTransactions(clean.transactions);
@@ -267,6 +305,7 @@ export class LocalStorageAdapter implements StorageAdapter {
     await this.saveLastBackupAt(backupTimestamp);
 
     return {
+      mode: resolvedMode,
       activeCycleId: clean.activeCycleId,
       cycles: clean.cycles,
       categories: clean.categories,

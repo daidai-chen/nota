@@ -58,6 +58,18 @@ export interface BudgetSummary {
   yesterdaySaving: YesterdaySavingResult;
 }
 
+export interface MonthSummary {
+  yearMonth: string; // "YYYY-MM"
+  monthExpense: number;
+  monthIncome: number;
+  monthNet: number;
+  monthTxCount: number;
+  monthDailyAverage: number;
+  todayExpense: number;
+  yesterdayExpense: number;
+  last7DaysBars: DailyBarPoint[];
+}
+
 /**
  * Round monetary amount in yuan to 2 decimal places while eliminating IEEE-754 drift and -0.
  */
@@ -486,4 +498,116 @@ export function getWeekStreak(
   }
 
   return days;
+}
+
+/**
+ * Extract local "YYYY-MM" string from a "YYYY-MM-DD" date string.
+ */
+export function getYearMonth(dateStr: string): string {
+  return dateStr.slice(0, 7);
+}
+
+/**
+ * Total calendar days in a given "YYYY-MM" month (handles leap years accurately).
+ */
+export function getDaysInMonth(yearMonth: string): number {
+  const [year, month] = yearMonth.split('-').map(Number);
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * Shift a "YYYY-MM" string by a signed number of months.
+ */
+export function addMonths(yearMonth: string, delta: number): string {
+  const [year, month] = yearMonth.split('-').map(Number);
+  const dt = new Date(Date.UTC(year, month - 1 + delta, 1));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+/**
+ * Format "YYYY-MM" as human-readable Chinese label, e.g. "2026年11月".
+ */
+export function formatYearMonthLabel(yearMonth: string): string {
+  const [year, month] = yearMonth.split('-').map(Number);
+  return `${year}年${month}月`;
+}
+
+/**
+ * Return transactions whose date falls within the given "YYYY-MM" natural month.
+ */
+export function getMonthTransactions(
+  transactions: Transaction[],
+  yearMonth: string,
+): Transaction[] {
+  return transactions.filter((tx) => tx.date.slice(0, 7) === yearMonth);
+}
+
+/**
+ * Natural-month summary for simple (pure bookkeeping) mode.
+ */
+export function getMonthSummary(
+  transactions: Transaction[],
+  yearMonth: string,
+  todayStr: string,
+): MonthSummary {
+  const yesterdayStr = addDays(todayStr, -1);
+  let monthExpenseRaw = 0;
+  let monthIncomeRaw = 0;
+  let monthTxCount = 0;
+  const expenseByDate = new Map<string, number>();
+
+  for (const tx of transactions) {
+    if (tx.date.slice(0, 7) === yearMonth) {
+      monthTxCount += 1;
+      if (tx.type === 'expense') {
+        monthExpenseRaw += tx.amount;
+      } else if (tx.type === 'income') {
+        monthIncomeRaw += tx.amount;
+      }
+    }
+    if (tx.type === 'expense') {
+      expenseByDate.set(tx.date, (expenseByDate.get(tx.date) ?? 0) + tx.amount);
+    }
+  }
+
+  const monthExpense = roundMoney(monthExpenseRaw);
+  const monthIncome = roundMoney(monthIncomeRaw);
+  const monthNet = roundMoney(monthIncome - monthExpense);
+
+  const currentYearMonth = getYearMonth(todayStr);
+  const divisorDays =
+    yearMonth === currentYearMonth
+      ? Math.max(1, parseDateString(todayStr).day)
+      : Math.max(1, getDaysInMonth(yearMonth));
+  const monthDailyAverage = roundMoney(monthExpense / divisorDays);
+
+  const todayExpense = roundMoney(expenseByDate.get(todayStr) ?? 0);
+  const yesterdayExpense = roundMoney(expenseByDate.get(yesterdayStr) ?? 0);
+
+  const last7DaysBars: DailyBarPoint[] = [];
+  for (let offset = -6; offset <= 0; offset++) {
+    const date = addDays(todayStr, offset);
+    last7DaysBars.push({
+      date,
+      dayOfMonth: parseDateString(date).day,
+      expense: roundMoney(expenseByDate.get(date) ?? 0),
+      allowance: 0,
+      inCycle: true,
+      isToday: date === todayStr,
+    });
+  }
+
+  return {
+    yearMonth,
+    monthExpense,
+    monthIncome,
+    monthNet,
+    monthTxCount,
+    monthDailyAverage,
+    todayExpense,
+    yesterdayExpense,
+    last7DaysBars,
+  };
 }

@@ -1,5 +1,7 @@
 export type TransactionType = 'expense' | 'income';
 
+export type AppMode = 'budget' | 'simple';
+
 export interface Category {
   id: string;
   name: string;
@@ -31,6 +33,7 @@ export interface LedgerBackupData {
   schemaVersion: 1;
   exportedAt: string;
   lastBackupAt?: string;
+  mode?: AppMode;
   activeCycleId: string | null;
   cycles: BudgetCycle[];
   categories: Category[];
@@ -38,6 +41,7 @@ export interface LedgerBackupData {
 }
 
 export interface LedgerState {
+  mode: AppMode | null;
   activeCycleId: string | null;
   cycles: BudgetCycle[];
   categories: Category[];

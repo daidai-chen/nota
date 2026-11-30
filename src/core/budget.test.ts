@@ -2,17 +2,22 @@ import { describe, expect, it } from 'vitest';
 import type { BudgetCycle, Transaction } from '../types/ledger';
 import {
   addDays,
+  addMonths,
   diffDays,
   formatCycleRangeName,
+  formatYearMonthLabel,
   getBudgetSummary,
   getDailyAllowance,
+  getDaysInMonth,
   getEffectiveTotalBudget,
+  getMonthSummary,
   getRecent7DaysSpending,
   getTotalRemainingBudget,
   getWeekStreak,
   getYesterdaySaving,
   roundMoney,
 } from './budget';
+import { validateBackupData } from '../services/storage';
 
 const createCycle = (overrides?: Partial<BudgetCycle>): BudgetCycle => ({
   id: 'cycle_1',
@@ -340,5 +345,152 @@ describe('week streak and 7-day bar chart', () => {
     expect(bars[6].date).toBe('2026-11-29');
     expect(bars[6].expense).toBe(42.5);
     expect(bars[6].isToday).toBe(true);
+  });
+});
+
+describe('natural month summary for simple mode (getMonthSummary)', () => {
+  it('computes current month metrics using elapsed days up to todayStr', () => {
+    const txs: Transaction[] = [
+      createTx({ date: '2026-11-01', amount: 100, type: 'expense' }),
+      createTx({ date: '2026-11-05', amount: 50.1, type: 'expense' }),
+      createTx({ date: '2026-11-09', amount: 49.9, type: 'expense' }),
+      createTx({ date: '2026-11-10', amount: 100, type: 'expense' }),
+      createTx({ date: '2026-11-10', amount: 500, type: 'income' }),
+      // Transaction from another month should not affect 2026-11 totals
+      createTx({ date: '2026-10-31', amount: 999, type: 'expense' }),
+    ];
+
+    const summary = getMonthSummary(txs, '2026-11', '2026-11-10');
+    expect(summary.yearMonth).toBe('2026-11');
+    expect(summary.monthExpense).toBe(300);
+    expect(summary.monthIncome).toBe(500);
+    expect(summary.monthNet).toBe(200);
+    expect(summary.monthTxCount).toBe(5);
+    // Elapsed days = 10 -> 300 / 10 = 30
+    expect(summary.monthDailyAverage).toBe(30);
+    expect(summary.todayExpense).toBe(100);
+    expect(summary.yesterdayExpense).toBe(49.9);
+    expect(summary.last7DaysBars).toHaveLength(7);
+    expect(summary.last7DaysBars[0].date).toBe('2026-11-04');
+    expect(summary.last7DaysBars[1].expense).toBe(50.1); // 11-05
+    expect(summary.last7DaysBars[5].expense).toBe(49.9); // 11-09
+    expect(summary.last7DaysBars[6].date).toBe('2026-11-10');
+    expect(summary.last7DaysBars[6].expense).toBe(100);
+    expect(summary.last7DaysBars[6].isToday).toBe(true);
+    expect(summary.last7DaysBars.every((b) => b.inCycle)).toBe(true);
+  });
+
+  it('computes historical month daily average using full days of that month, including leap-year February', () => {
+    // Leap year February 2028 (29 days)
+    const leapTxs: Transaction[] = [
+      createTx({ date: '2028-02-01', amount: 145, type: 'expense' }),
+      createTx({ date: '2028-02-29', amount: 145, type: 'expense' }),
+      createTx({ date: '2028-02-15', amount: 100, type: 'income' }),
+    ];
+    const leapFeb = getMonthSummary(leapTxs, '2028-02', '2028-03-10');
+    expect(getDaysInMonth('2028-02')).toBe(29);
+    expect(leapFeb.monthExpense).toBe(290);
+    expect(leapFeb.monthIncome).toBe(100);
+    expect(leapFeb.monthNet).toBe(-190);
+    expect(leapFeb.monthTxCount).toBe(3);
+    // 290 / 29 = 10
+    expect(leapFeb.monthDailyAverage).toBe(10);
+
+    // Non-leap year February 2026 (28 days)
+    const nonLeapTxs: Transaction[] = [
+      createTx({ date: '2026-02-14', amount: 280, type: 'expense' }),
+    ];
+    const nonLeapFeb = getMonthSummary(nonLeapTxs, '2026-02', '2026-11-30');
+    expect(getDaysInMonth('2026-02')).toBe(28);
+    expect(nonLeapFeb.monthDailyAverage).toBe(10);
+
+    // 31-day historical month (2026-10)
+    const octTxs: Transaction[] = [
+      createTx({ date: '2026-10-12', amount: 310, type: 'expense' }),
+    ];
+    const oct = getMonthSummary(octTxs, '2026-10', '2026-11-30');
+    expect(getDaysInMonth('2026-10')).toBe(31);
+    expect(oct.monthDailyAverage).toBe(10);
+  });
+
+  it('handles cross-month boundary on day 1 for yesterdayExpense, last7DaysBars, and elapsedDays=1', () => {
+    const txs: Transaction[] = [
+      createTx({ date: '2026-11-26', amount: 15, type: 'expense' }),
+      createTx({ date: '2026-11-30', amount: 42.5, type: 'expense' }),
+      createTx({ date: '2026-12-01', amount: 18.2, type: 'expense' }),
+      createTx({ date: '2026-12-01', amount: 0.1, type: 'expense' }),
+    ];
+
+    const summary = getMonthSummary(txs, '2026-12', '2026-12-01');
+    expect(summary.monthExpense).toBe(18.3);
+    expect(summary.monthTxCount).toBe(2);
+    // Day 1 of current month -> elapsedDays = 1
+    expect(summary.monthDailyAverage).toBe(18.3);
+    expect(summary.todayExpense).toBe(18.3);
+    // Yesterday is 2026-11-30 across month boundary
+    expect(summary.yesterdayExpense).toBe(42.5);
+    // 7-day bars span 2026-11-25 .. 2026-12-01 without cycle/month cutoff
+    expect(summary.last7DaysBars.map((b) => b.date)).toEqual([
+      '2026-11-25',
+      '2026-11-26',
+      '2026-11-27',
+      '2026-11-28',
+      '2026-11-29',
+      '2026-11-30',
+      '2026-12-01',
+    ]);
+    expect(summary.last7DaysBars[1].expense).toBe(15);
+    expect(summary.last7DaysBars[5].expense).toBe(42.5);
+    expect(summary.last7DaysBars[6].expense).toBe(18.3);
+  });
+
+  it('handles empty transactions boundary cleanly with zeroed totals and 7 empty bars', () => {
+    const summary = getMonthSummary([], '2026-11', '2026-11-15');
+    expect(summary.monthExpense).toBe(0);
+    expect(summary.monthIncome).toBe(0);
+    expect(summary.monthNet).toBe(0);
+    expect(summary.monthTxCount).toBe(0);
+    expect(summary.monthDailyAverage).toBe(0);
+    expect(summary.todayExpense).toBe(0);
+    expect(summary.yesterdayExpense).toBe(0);
+    expect(summary.last7DaysBars).toHaveLength(7);
+    expect(summary.last7DaysBars.every((b) => b.expense === 0)).toBe(true);
+  });
+
+  it('shifts months across year boundaries and formats labels accurately', () => {
+    expect(addMonths('2026-01', -1)).toBe('2025-12');
+    expect(addMonths('2026-12', 1)).toBe('2027-01');
+    expect(formatYearMonthLabel('2026-11')).toBe('2026年11月');
+    expect(formatYearMonthLabel('2026-03')).toBe('2026年3月');
+  });
+});
+
+describe('V1 backup compatibility with optional mode field', () => {
+  it('accepts legacy V1 backup without mode field and preserves valid mode when present', () => {
+    const legacyV1 = {
+      schemaVersion: 1,
+      exportedAt: '2026-11-01T00:00:00.000Z',
+      activeCycleId: 'cycle_1',
+      cycles: [createCycle()],
+      categories: [],
+      transactions: [createTx({ date: '2026-11-28', amount: 25 })],
+    };
+
+    const legacyResult = validateBackupData(legacyV1);
+    expect(legacyResult.ok).toBe(true);
+    if (legacyResult.ok) {
+      expect(legacyResult.data.mode).toBeUndefined();
+      expect(legacyResult.data.cycles).toHaveLength(1);
+    }
+
+    const simpleBackup = { ...legacyV1, mode: 'simple' as const };
+    const simpleResult = validateBackupData(simpleBackup);
+    expect(simpleResult.ok).toBe(true);
+    if (simpleResult.ok) {
+      expect(simpleResult.data.mode).toBe('simple');
+    }
+
+    const invalidModeResult = validateBackupData({ ...legacyV1, mode: 'unknown' });
+    expect(invalidModeResult.ok).toBe(false);
   });
 });

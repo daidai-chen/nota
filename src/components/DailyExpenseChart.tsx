@@ -1,0 +1,419 @@
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
+import { X } from 'lucide-react';
+import type { Transaction } from '../types/ledger';
+import {
+  addDays,
+  diffDays,
+  formatSmartAmount,
+  parseDateString,
+  roundMoney,
+} from '../core/budget';
+
+export interface DailyExpenseChartProps {
+  startDate: string;
+  endDate: string;
+  transactions: Transaction[];
+  filterCategoryId?: string | null;
+  filterCategoryName?: string | null;
+  onClearFilter?: () => void;
+}
+
+interface DayPoint {
+  date: string;
+  label: string;
+  amount: number;
+  index: number;
+}
+
+const TOP_RESERVE = 72;
+const PLOT_HEIGHT = 120;
+const CHART_HEIGHT = TOP_RESERVE + PLOT_HEIGHT;
+
+function formatMonthDay(dateStr: string): string {
+  const { month, day } = parseDateString(dateStr);
+  return `${month}月${day}日`;
+}
+
+function getXAxisTickIndices(totalDays: number): number[] {
+  if (totalDays <= 0) return [];
+  if (totalDays <= 4) {
+    return Array.from({ length: totalDays }, (_, i) => i);
+  }
+  const idx1 = Math.round(totalDays / 3);
+  const idx2 = Math.round((totalDays * 2) / 3);
+  return Array.from(new Set([0, idx1, idx2, totalDays - 1])).sort(
+    (a, b) => a - b,
+  );
+}
+
+function getBarWidthClass(totalDays: number): string {
+  if (totalDays <= 7) return 'w-[14px]';
+  if (totalDays <= 14) return 'w-[10px]';
+  if (totalDays <= 24) return 'w-[7px]';
+  if (totalDays <= 35) return 'w-[5px]';
+  return 'w-[70%] max-w-[4px] min-w-[2px]';
+}
+
+export function DailyExpenseChart({
+  startDate,
+  endDate,
+  transactions,
+  filterCategoryId = null,
+  filterCategoryName = null,
+  onClearFilter,
+}: DailyExpenseChartProps) {
+  const scopeKey = `${startDate}|${endDate}|${filterCategoryId ?? ''}`;
+
+  const { days, averageExpense, scaleMax, hasExpense, defaultSelectedDate } =
+    useMemo(() => {
+      if (!startDate || !endDate) {
+        return {
+          days: [] as DayPoint[],
+          averageExpense: 0,
+          scaleMax: 0,
+          hasExpense: false,
+          defaultSelectedDate: null as string | null,
+        };
+      }
+
+      const totalDays = diffDays(startDate, endDate) + 1;
+      if (totalDays <= 0) {
+        return {
+          days: [] as DayPoint[],
+          averageExpense: 0,
+          scaleMax: 0,
+          hasExpense: false,
+          defaultSelectedDate: null as string | null,
+        };
+      }
+
+      const expenseByDate = new Map<string, number>();
+      for (const tx of transactions) {
+        if (tx.type !== 'expense') continue;
+        if (tx.date < startDate || tx.date > endDate) continue;
+        if (filterCategoryId && tx.categoryId !== filterCategoryId) continue;
+        expenseByDate.set(
+          tx.date,
+          roundMoney((expenseByDate.get(tx.date) ?? 0) + tx.amount),
+        );
+      }
+
+      const list: DayPoint[] = [];
+      let totalExpense = 0;
+      let daysWithExpense = 0;
+      let maxDayExpense = 0;
+      let latestExpenseDate: string | null = null;
+
+      for (let i = 0; i < totalDays; i++) {
+        const date = addDays(startDate, i);
+        const amount = roundMoney(expenseByDate.get(date) ?? 0);
+        if (amount > 0) {
+          totalExpense = roundMoney(totalExpense + amount);
+          daysWithExpense += 1;
+          if (amount > maxDayExpense) maxDayExpense = amount;
+          latestExpenseDate = date;
+        }
+        list.push({
+          date,
+          label: formatMonthDay(date),
+          amount,
+          index: i,
+        });
+      }
+
+      const avg =
+        daysWithExpense > 0 ? roundMoney(totalExpense / daysWithExpense) : 0;
+
+      return {
+        days: list,
+        averageExpense: avg,
+        scaleMax: Math.max(maxDayExpense, avg),
+        hasExpense: daysWithExpense > 0,
+        defaultSelectedDate: latestExpenseDate,
+      };
+    }, [startDate, endDate, transactions, filterCategoryId]);
+
+  const [selection, setSelection] = useState<{
+    scopeKey: string;
+    date: string;
+  } | null>(null);
+
+  const selectedDate =
+    selection &&
+    selection.scopeKey === scopeKey &&
+    days.some((d) => d.date === selection.date)
+      ? selection.date
+      : defaultSelectedDate;
+
+  const selectedDay = useMemo(
+    () => (selectedDate ? days.find((d) => d.date === selectedDate) ?? null : null),
+    [days, selectedDate],
+  );
+
+  const chartAreaRef = useRef<HTMLDivElement | null>(null);
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const [chartWidth, setChartWidth] = useState(0);
+  const [bubbleSize, setBubbleSize] = useState({ width: 0, height: 44 });
+
+  useLayoutEffect(() => {
+    const el = chartAreaRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      setChartWidth(el.clientWidth);
+    };
+    measure();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [hasExpense]);
+
+  useLayoutEffect(() => {
+    const el = bubbleRef.current;
+    if (!el) return;
+    setBubbleSize({
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+    });
+  }, [selectedDay?.date, selectedDay?.amount, chartWidth, hasExpense]);
+
+  const tickIndices = useMemo(
+    () => getXAxisTickIndices(days.length),
+    [days.length],
+  );
+
+  const barWidthClass = getBarWidthClass(days.length);
+
+  const getBarHeightPx = (amount: number): number => {
+    if (amount <= 0 || scaleMax <= 0) return 0;
+    return Math.max(4, Math.round((amount / scaleMax) * PLOT_HEIGHT));
+  };
+
+  const avgHeightPx =
+    hasExpense && scaleMax > 0
+      ? Math.max(4, Math.round((averageExpense / scaleMax) * PLOT_HEIGHT))
+      : 0;
+
+  // Floating tooltip & vertical stem geometry
+  const selectedRatio =
+    selectedDay && days.length > 0
+      ? (selectedDay.index + 0.5) / days.length
+      : 0.5;
+  const selectedBarHeightPx = selectedDay
+    ? getBarHeightPx(selectedDay.amount)
+    : 0;
+
+  const hasMeasuredLayout = chartWidth > 0 && bubbleSize.width > 0;
+  const barCenterX = selectedRatio * chartWidth;
+  const clampedBubbleLeft = hasMeasuredLayout
+    ? Math.max(
+        0,
+        Math.min(
+          Math.max(0, chartWidth - bubbleSize.width),
+          barCenterX - bubbleSize.width / 2,
+        ),
+      )
+    : 0;
+
+  const bubbleBottomFromBaseline = Math.max(
+    PLOT_HEIGHT + 8,
+    CHART_HEIGHT - bubbleSize.height,
+  );
+  // Tuck stem slightly behind bubble rounded corners so it connects seamlessly even at extreme edges
+  const stemHeightPx = Math.max(
+    0,
+    bubbleBottomFromBaseline + 8 - selectedBarHeightPx,
+  );
+
+  return (
+    <section className="bg-white/65 backdrop-blur-md border border-white/50 rounded-[28px] p-5 shadow-sm">
+      {/* Header: title + optional active category filter pill */}
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-[15px] font-semibold text-[#111315] shrink-0">
+            支出明细
+          </h2>
+          {filterCategoryName && (
+            <button
+              type="button"
+              onClick={onClearFilter}
+              aria-label={`清除${filterCategoryName}筛选`}
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#111315] text-white text-[11px] font-medium active:opacity-80 transition-opacity max-w-[160px]"
+            >
+              <span className="truncate">{filterCategoryName}</span>
+              <X className="w-3 h-3 shrink-0" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {!hasExpense || days.length === 0 ? (
+        <div className="h-[164px] flex items-center justify-center">
+          <p className="text-[13px] text-[#5C6B73]">暂无支出数据</p>
+        </div>
+      ) : (
+        <div>
+          {/* Chart Canvas: reserved top zone for tooltip + scaled bar plot area + dashed baseline */}
+          <div
+            ref={chartAreaRef}
+            className="relative w-full select-none"
+            style={{ height: `${CHART_HEIGHT}px` }}
+          >
+            {/* Horizontal dashed average line */}
+            <div
+              className="absolute inset-x-0 border-t border-dashed border-[#5C6B73]/40 pointer-events-none z-10"
+              style={{ bottom: `${avgHeightPx}px` }}
+              aria-hidden="true"
+            />
+            <div
+              className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-white/75 backdrop-blur-[2px]"
+              style={{ bottom: `${avgHeightPx + 3}px` }}
+            >
+              <span className="text-[10px] font-medium text-[#5C6B73] leading-none">
+                平均
+              </span>
+              <span className="text-[11px] font-bold text-[#111315] tabular-nums leading-none">
+                ¥{formatSmartAmount(averageExpense)}
+              </span>
+            </div>
+
+            {/* Selected Day Tooltip Bubble + Vertical Connector Stem */}
+            {selectedDay && (
+              <>
+                <div
+                  className="absolute w-px bg-[#111315]/75 pointer-events-none z-10 transition-all duration-150"
+                  style={{
+                    left: hasMeasuredLayout
+                      ? `${barCenterX}px`
+                      : `${selectedRatio * 100}%`,
+                    bottom: `${selectedBarHeightPx}px`,
+                    height: `${stemHeightPx}px`,
+                    transform: 'translateX(-50%)',
+                  }}
+                  aria-hidden="true"
+                />
+                <div
+                  ref={bubbleRef}
+                  className="absolute top-0 z-20 pointer-events-none bg-[#111315] text-white rounded-xl px-2.5 py-1.5 shadow-md whitespace-nowrap transition-[left] duration-150"
+                  style={
+                    hasMeasuredLayout
+                      ? { left: `${clampedBubbleLeft}px` }
+                      : {
+                          left: `${selectedRatio * 100}%`,
+                          transform: 'translateX(-50%)',
+                        }
+                  }
+                >
+                  <div className="text-[10px] text-white/65 leading-tight text-center tabular-nums">
+                    {selectedDay.label}
+                  </div>
+                  <div className="text-[13px] font-bold text-white tabular-nums leading-tight mt-0.5 text-center">
+                    ¥{formatSmartAmount(selectedDay.amount)}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Dashed Baseline */}
+            <div
+              className="absolute inset-x-0 bottom-0 border-b border-dashed border-[#5C6B73]/30 pointer-events-none"
+              aria-hidden="true"
+            />
+
+            {/* Daily Bars Row */}
+            <div
+              className="absolute inset-x-0 bottom-0 flex items-end"
+              style={{ height: `${PLOT_HEIGHT}px` }}
+              role="listbox"
+              aria-label="每日支出柱状图"
+            >
+              {days.map((day) => {
+                const isSelected = selectedDay?.date === day.date;
+                const barHeightPx = getBarHeightPx(day.amount);
+
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    aria-label={`${day.label} 支出 ¥${formatSmartAmount(day.amount)}`}
+                    onClick={() =>
+                      setSelection({ scopeKey, date: day.date })
+                    }
+                    className="flex-1 min-w-0 h-full flex items-end justify-center focus:outline-none group"
+                  >
+                    {barHeightPx > 0 ? (
+                      <span
+                        className={`block ${barWidthClass} rounded-t-full transition-all duration-200 ${
+                          isSelected
+                            ? 'bg-[#111315]'
+                            : 'bg-[#5C6B73]/[0.28] group-hover:bg-[#5C6B73]/45'
+                        }`}
+                        style={{ height: `${barHeightPx}px` }}
+                      />
+                    ) : (
+                      <span className="block w-full h-0" aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* X-Axis Date Ticks */}
+          <div className="relative h-5 mt-2">
+            {tickIndices.map((idx, pos) => {
+              const day = days[idx];
+              if (!day) return null;
+
+              const isSingle = days.length === 1;
+              const isSmallRange = days.length <= 4;
+              const isFirst = pos === 0;
+              const isLast = pos === tickIndices.length - 1;
+              const pct = ((idx + 0.5) / days.length) * 100;
+
+              let positionStyle: CSSProperties;
+              if (isSingle || isSmallRange) {
+                positionStyle = {
+                  left: `${pct}%`,
+                  transform: 'translateX(-50%)',
+                };
+              } else if (isFirst) {
+                positionStyle = { left: 0 };
+              } else if (isLast) {
+                positionStyle = { right: 0 };
+              } else {
+                positionStyle = {
+                  left: `${pct}%`,
+                  transform: 'translateX(-50%)',
+                };
+              }
+
+              return (
+                <span
+                  key={day.date}
+                  className="absolute top-0 text-[11px] font-medium text-[#5C6B73] tabular-nums whitespace-nowrap"
+                  style={positionStyle}
+                >
+                  {day.label}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

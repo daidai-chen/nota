@@ -9,6 +9,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type {
+  AppMode,
   BudgetCycle,
   Category,
   LedgerBackupData,
@@ -24,11 +25,13 @@ import { validateBackupData } from '../services/storage';
 import { CategoryIcon, SELECTABLE_ICON_NAMES } from '../utils/icons';
 
 interface SettingsPageProps {
+  mode: AppMode | null;
   cycles: BudgetCycle[];
   activeCycle: BudgetCycle | null;
   categories: Category[];
   transactionCount: number;
   lastBackupAt?: string;
+  onChangeMode: (mode: AppMode) => void;
   onEditCurrentCycle: () => void;
   onStartNewCycle: () => void;
   onSwitchActiveCycle: (cycleId: string) => void;
@@ -42,11 +45,13 @@ interface SettingsPageProps {
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function SettingsPage({
+  mode,
   cycles,
   activeCycle,
   categories,
   transactionCount,
   lastBackupAt,
+  onChangeMode,
   onEditCurrentCycle,
   onStartNewCycle,
   onSwitchActiveCycle,
@@ -152,14 +157,18 @@ export function SettingsPage({
     setShowAddCat(false);
   };
 
+  const isSimpleMode = mode === 'simple';
+
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+100px)] space-y-4">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
       <header className="px-1">
         <h1 className="text-[22px] font-bold tracking-tight text-[#111315] leading-tight">
           设置
         </h1>
         <p className="text-[12px] font-medium text-[#5C6B73] mt-0.5">
-          周期管理 · 自定义分类 · 本地备份
+          {isSimpleMode
+            ? '记账模式 · 自定义分类 · 本地备份'
+            : '记账模式 · 周期管理 · 自定义分类 · 本地备份'}
         </p>
       </header>
 
@@ -184,88 +193,156 @@ export function SettingsPage({
         </div>
       )}
 
-      {/* Cycle & Budget Management */}
-      <section className="glass-card p-5 space-y-3.5">
+      {/* App Mode Switcher */}
+      <section className="glass-card p-5 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-semibold text-[#111315]">
-            周期与预算管理
+            记账模式
           </h2>
+          <span className="text-[12px] text-[#5C6B73]">
+            账单与分类完全共用
+          </span>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="记账模式切换"
+          className="bg-white/65 p-1 rounded-full border border-white/60 grid grid-cols-2 gap-1"
+        >
           <button
             type="button"
-            onClick={onStartNewCycle}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#111315] text-white text-[12px] font-medium active:scale-95"
+            role="tab"
+            aria-selected={mode === 'budget'}
+            onClick={() => onChangeMode('budget')}
+            className={`h-9 rounded-full text-[13px] font-semibold transition-all ${
+              mode === 'budget'
+                ? 'bg-[#111315] text-white shadow-sm'
+                : 'text-[#5C6B73]'
+            }`}
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>开启新周期</span>
+            预算模式
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'simple'}
+            onClick={() => onChangeMode('simple')}
+            className={`h-9 rounded-full text-[13px] font-semibold transition-all ${
+              mode === 'simple'
+                ? 'bg-[#111315] text-white shadow-sm'
+                : 'text-[#5C6B73]'
+            }`}
+          >
+            纯记账
           </button>
         </div>
 
-        {activeCycle ? (
-          <div className="rounded-2xl bg-white/55 p-3.5 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[14px] font-semibold text-[#111315]">
-                {activeCycle.name ||
-                  formatCycleRangeName(activeCycle.startDate, activeCycle.endDate)}
-              </span>
+        <p className="text-[12px] text-[#5C6B73] leading-relaxed">
+          {mode === 'simple'
+            ? '当前为纯记账模式，按自然月统计每日收支与月度日均，无需设置预算。'
+            : mode === 'budget'
+              ? '当前为预算模式，按自定义生活费周期追踪日均可花、总剩余与昨日省钱。'
+              : '请选择适合你的记账模式，随时可自由切换，历史账单与分类完全互通。'}
+        </p>
+      </section>
+
+      {/* Cycle & Budget Management (shown in budget mode) */}
+      {mode === 'budget' && (
+        <section className="glass-card p-5 space-y-3.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[15px] font-semibold text-[#111315]">
+              周期与预算管理
+            </h2>
+            <button
+              type="button"
+              onClick={onStartNewCycle}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#111315] text-white text-[12px] font-medium active:scale-95"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>开启新周期</span>
+            </button>
+          </div>
+
+          {activeCycle ? (
+            <div className="rounded-2xl bg-white/55 p-3.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[14px] font-semibold text-[#111315]">
+                  {activeCycle.name ||
+                    formatCycleRangeName(
+                      activeCycle.startDate,
+                      activeCycle.endDate,
+                    )}
+                </span>
+                <button
+                  type="button"
+                  onClick={onEditCurrentCycle}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 border border-white text-[12px] font-medium text-[#111315] active:scale-95"
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span>修改</span>
+                </button>
+              </div>
+              <div className="text-[12px] text-[#5C6B73] tabular-nums">
+                {activeCycle.startDate} ~ {activeCycle.endDate}（共{' '}
+                {diffDays(activeCycle.startDate, activeCycle.endDate) + 1} 天）
+              </div>
+              <div className="text-[13px] font-medium text-[#111315] tabular-nums">
+                初始预算：¥{formatAmount(activeCycle.initialBudget)}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-white/55 p-4 text-center space-y-2.5">
+              <p className="text-[13px] text-[#5C6B73]">
+                尚未创建预算周期，开启周期后即可追踪日均可花与昨日省钱。
+              </p>
               <button
                 type="button"
-                onClick={onEditCurrentCycle}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 border border-white text-[12px] font-medium text-[#111315] active:scale-95"
+                onClick={onStartNewCycle}
+                className="inline-flex items-center justify-center gap-1 px-4 h-9 rounded-full bg-[#111315] text-white text-[12px] font-semibold active:scale-95 transition-transform"
               >
-                <Pencil className="w-3 h-3" />
-                <span>修改</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span>立即创建周期</span>
               </button>
             </div>
-            <div className="text-[12px] text-[#5C6B73] tabular-nums">
-              {activeCycle.startDate} ~ {activeCycle.endDate}（共{' '}
-              {diffDays(activeCycle.startDate, activeCycle.endDate) + 1} 天）
-            </div>
-            <div className="text-[13px] font-medium text-[#111315] tabular-nums">
-              初始预算：¥{formatAmount(activeCycle.initialBudget)}
-            </div>
-          </div>
-        ) : (
-          <p className="text-[13px] text-[#5C6B73]">
-            尚未设置周期，点击右上角「开启新周期」开始记录。
-          </p>
-        )}
+          )}
 
-        {cycles.length > 1 && (
-          <div className="space-y-1.5 pt-1">
-            <div className="text-[12px] font-medium text-[#5C6B73]">
-              全部周期（点击切换当前激活周期）
-            </div>
-            <div className="space-y-1.5 max-h-[140px] overflow-y-auto no-scrollbar">
-              {cycles.map((c) => {
-                const isActive = c.id === activeCycle?.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => onSwitchActiveCycle(c.id)}
-                    className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between text-[12px] transition-colors ${
-                      isActive
-                        ? 'bg-[#111315] text-white'
-                        : 'bg-white/50 text-[#111315]'
-                    }`}
-                  >
-                    <span className="font-medium truncate">
-                      {c.name || formatCycleRangeName(c.startDate, c.endDate)}
-                    </span>
-                    <span
-                      className={`tabular-nums shrink-0 ${
-                        isActive ? 'text-white/80' : 'text-[#5C6B73]'
+          {cycles.length > 1 && (
+            <div className="space-y-1.5 pt-1">
+              <div className="text-[12px] font-medium text-[#5C6B73]">
+                全部周期（点击切换当前激活周期）
+              </div>
+              <div className="space-y-1.5 max-h-[140px] overflow-y-auto no-scrollbar">
+                {cycles.map((c) => {
+                  const isActive = c.id === activeCycle?.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => onSwitchActiveCycle(c.id)}
+                      className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between text-[12px] transition-colors ${
+                        isActive
+                          ? 'bg-[#111315] text-white'
+                          : 'bg-white/50 text-[#111315]'
                       }`}
                     >
-                      ¥{formatAmount(c.initialBudget)}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="font-medium truncate">
+                        {c.name || formatCycleRangeName(c.startDate, c.endDate)}
+                      </span>
+                      <span
+                        className={`tabular-nums shrink-0 ${
+                          isActive ? 'text-white/80' : 'text-[#5C6B73]'
+                        }`}
+                      >
+                        ¥{formatAmount(c.initialBudget)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
       {/* Category Management */}
       <section className="glass-card p-5 space-y-3.5">

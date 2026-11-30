@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
+  AppMode,
   BudgetCycle,
   Category,
   LedgerBackupData,
@@ -27,6 +28,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>(() => readTabFromHash());
   const [today, setToday] = useState<string>(() => getTodayDateString());
 
+  const [mode, setMode] = useState<AppMode | null>(null);
   const [cycles, setCycles] = useState<BudgetCycle[]>([]);
   const [activeCycleId, setActiveCycleId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -48,6 +50,7 @@ export function App() {
     let mounted = true;
     ledgerStorage.loadState().then((state) => {
       if (!mounted) return;
+      setMode(state.mode);
       setCycles(state.cycles);
       setActiveCycleId(state.activeCycleId);
       setCategories(state.categories);
@@ -244,6 +247,11 @@ export function App() {
     });
   }, []);
 
+  const handleChangeMode = useCallback((nextMode: AppMode) => {
+    setMode(nextMode);
+    void ledgerStorage.saveMode(nextMode);
+  }, []);
+
   // Backup & Restore
   const handleExportBackup = useCallback(async () => {
     const data = await ledgerStorage.exportBackup();
@@ -254,6 +262,7 @@ export function App() {
   const handleConfirmImportBackup = useCallback(
     async (data: LedgerBackupData) => {
       const restored = await ledgerStorage.importBackup(data);
+      setMode(restored.mode);
       setCycles(restored.cycles);
       setActiveCycleId(restored.activeCycleId);
       setCategories(restored.categories);
@@ -275,10 +284,12 @@ export function App() {
     <div className="min-h-screen">
       {activeTab === 'home' && (
         <HomePage
+          mode={mode}
           today={today}
           activeCycle={activeCycle}
           categories={categories}
           transactions={transactions}
+          onSelectMode={handleChangeMode}
           onOpenQuickAdd={() => {
             setEditingTx(null);
             setQuickAddOpen(true);
@@ -296,25 +307,24 @@ export function App() {
 
       {activeTab === 'stats' && (
         <StatsPage
+          mode={mode}
           today={today}
           cycles={cycles}
           activeCycleId={activeCycleId}
           categories={categories}
           transactions={transactions}
-          onEditTransaction={(tx) => {
-            setEditingTx(tx);
-            setQuickAddOpen(true);
-          }}
         />
       )}
 
       {activeTab === 'settings' && (
         <SettingsPage
+          mode={mode}
           cycles={cycles}
           activeCycle={activeCycle}
           categories={categories}
           transactionCount={transactions.length}
           lastBackupAt={lastBackupAt}
+          onChangeMode={handleChangeMode}
           onEditCurrentCycle={() => {
             setCycleModalMode('edit');
             setCycleModalOpen(true);

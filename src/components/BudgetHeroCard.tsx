@@ -5,21 +5,135 @@ import {
   formatSmartAmount,
   type BudgetSummary,
   type DailyBarPoint,
+  type MonthSummary,
 } from '../core/budget';
 
-interface BudgetHeroCardProps {
-  cycle: BudgetCycle;
-  summary: BudgetSummary;
-  recent7Days: DailyBarPoint[];
-  onStartNewCycle?: () => void;
+type BudgetHeroCardProps =
+  | {
+      mode?: 'budget';
+      cycle: BudgetCycle;
+      summary: BudgetSummary;
+      recent7Days: DailyBarPoint[];
+      onStartNewCycle?: () => void;
+    }
+  | {
+      mode: 'simple';
+      monthSummary: MonthSummary;
+    };
+
+function SevenDayBars({
+  points,
+  maxBarValue,
+}: {
+  points: DailyBarPoint[];
+  maxBarValue: number;
+}) {
+  return (
+    <div
+      className="flex items-end gap-[6px] h-[54px] pb-0.5 shrink-0"
+      aria-label="近 7 日消费趋势"
+    >
+      {points.map((point, index) => {
+        const ratio = point.inCycle ? point.expense / maxBarValue : 0;
+        const heightPct =
+          point.expense > 0
+            ? Math.max(18, Math.min(100, Math.round(ratio * 100)))
+            : 12;
+        const isDarkBar = point.isToday || index % 2 === 1;
+        const barColor = !point.inCycle
+          ? 'bg-[#111315]/10'
+          : point.expense === 0
+            ? 'bg-white/80 border border-[#111315]/10'
+            : isDarkBar
+              ? 'bg-[#111315]'
+              : 'bg-white/90 border border-white';
+
+        return (
+          <div
+            key={point.date}
+            title={`${point.date} 支出 ¥${formatAmount(point.expense)}`}
+            className="flex flex-col items-center justify-end h-full"
+          >
+            <div
+              className={`w-[7px] rounded-full transition-all duration-300 ${barColor}`}
+              style={{ height: `${heightPct}%` }}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
-export function BudgetHeroCard({
-  cycle,
-  summary,
-  recent7Days,
-  onStartNewCycle,
-}: BudgetHeroCardProps) {
+export function BudgetHeroCard(props: BudgetHeroCardProps) {
+  if (props.mode === 'simple') {
+    const { monthSummary } = props;
+    const maxBarValue = Math.max(
+      1,
+      ...monthSummary.last7DaysBars.map((p) => p.expense),
+      monthSummary.monthDailyAverage > 0
+        ? monthSummary.monthDailyAverage * 0.8
+        : 1,
+    );
+
+    return (
+      <section className="glass-card p-5">
+        {/* Top row: icon + title + monthly tx count pill */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-full bg-white/80 flex items-center justify-center text-[#111315]">
+              <Wallet className="w-3.5 h-3.5" strokeWidth={2} />
+            </div>
+            <span className="text-[14px] font-medium text-[#5C6B73]">
+              今日支出
+            </span>
+          </div>
+
+          <span className="bg-[#111315] text-white rounded-full px-3 py-1 text-[12px] font-medium tracking-wide tabular-nums">
+            本月 {monthSummary.monthTxCount} 笔
+          </span>
+        </div>
+
+        {/* Main row: Today's spending figure (always charcoal black) + 7-day mini bar chart */}
+        <div className="mt-4 flex items-end justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-[38px] leading-[1.08] font-bold tracking-tight tabular-nums text-[#111315]">
+              ¥{formatSmartAmount(monthSummary.todayExpense)}
+            </div>
+            <div className="mt-2">
+              <p className="text-[13px] font-medium text-[#5C6B73] tabular-nums">
+                昨天支出 ¥{formatSmartAmount(monthSummary.yesterdayExpense)}
+              </p>
+            </div>
+          </div>
+
+          <SevenDayBars
+            points={monthSummary.last7DaysBars}
+            maxBarValue={maxBarValue}
+          />
+        </div>
+
+        {/* Bottom subtle divider + Month Expense & Month Daily Average */}
+        <div className="mt-5 pt-3.5 border-t border-[#111315]/[0.08] grid grid-cols-2 gap-3">
+          <div className="flex items-baseline justify-between bg-white/45 rounded-2xl px-3.5 py-2.5">
+            <span className="text-[12px] text-[#5C6B73]">本月支出</span>
+            <span className="text-[15px] font-semibold tabular-nums text-[#111315]">
+              ¥{formatAmount(monthSummary.monthExpense)}
+            </span>
+          </div>
+
+          <div className="flex items-baseline justify-between bg-white/45 rounded-2xl px-3.5 py-2.5">
+            <span className="text-[12px] text-[#5C6B73]">本月日均</span>
+            <span className="text-[15px] font-semibold tabular-nums text-[#111315]">
+              ¥{formatAmount(monthSummary.monthDailyAverage)}
+            </span>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const { cycle, summary, recent7Days, onStartNewCycle } = props;
   const maxBarValue = Math.max(
     1,
     ...recent7Days.map((p) => p.expense),
@@ -116,38 +230,7 @@ export function BudgetHeroCard({
           <div className="mt-2">{renderYesterdayFeedback()}</div>
         </div>
 
-        {/* Minimalist 7-day vertical bar chart */}
-        <div
-          className="flex items-end gap-[6px] h-[54px] pb-0.5 shrink-0"
-          aria-label="近 7 日消费趋势"
-        >
-          {recent7Days.map((point, index) => {
-            const ratio = point.inCycle ? point.expense / maxBarValue : 0;
-            const heightPct =
-              point.expense > 0 ? Math.max(18, Math.min(100, Math.round(ratio * 100))) : 12;
-            const isDarkBar = point.isToday || index % 2 === 1;
-            const barColor = !point.inCycle
-              ? 'bg-[#111315]/10'
-              : point.expense === 0
-                ? 'bg-white/80 border border-[#111315]/10'
-                : isDarkBar
-                  ? 'bg-[#111315]'
-                  : 'bg-white/90 border border-white';
-
-            return (
-              <div
-                key={point.date}
-                title={`${point.date} 支出 ¥${formatAmount(point.expense)}`}
-                className="flex flex-col items-center justify-end h-full"
-              >
-                <div
-                  className={`w-[7px] rounded-full transition-all duration-300 ${barColor}`}
-                  style={{ height: `${heightPct}%` }}
-                />
-              </div>
-            );
-          })}
-        </div>
+        <SevenDayBars points={recent7Days} maxBarValue={maxBarValue} />
       </div>
 
       {/* Bottom subtle divider + Total Remaining & Daily Allowance */}

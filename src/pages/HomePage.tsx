@@ -1,71 +1,107 @@
-import { Plus, Sparkles } from 'lucide-react';
-import type { BudgetCycle, Category, Transaction } from '../types/ledger';
+import { useMemo } from 'react';
+import { PenLine, Plus, Sparkles, Wallet } from 'lucide-react';
+import type {
+  AppMode,
+  BudgetCycle,
+  Category,
+  Transaction,
+} from '../types/ledger';
 import {
   formatCycleRangeName,
-  formatSmartAmount,
+  formatYearMonthLabel,
   getBudgetSummary,
+  getCycleTransactions,
+  getMonthSummary,
+  getMonthTransactions,
   getRecent7DaysSpending,
-  getWeekStreak,
+  getYearMonth,
 } from '../core/budget';
 import { BudgetHeroCard } from '../components/BudgetHeroCard';
-import { WeekStreakStrip } from '../components/WeekStreakStrip';
-import { CategoryIcon } from '../utils/icons';
+import { DailyTransactionList } from '../components/DailyTransactionList';
 
 interface HomePageProps {
+  mode: AppMode | null;
   today: string;
   activeCycle: BudgetCycle | null;
   categories: Category[];
   transactions: Transaction[];
+  onSelectMode: (mode: AppMode) => void;
   onOpenQuickAdd: () => void;
   onEditTransaction: (tx: Transaction) => void;
   onOpenCreateCycle: () => void;
 }
 
-function formatTime(timestamp: number): string {
-  const dt = new Date(timestamp);
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
-}
-
 export function HomePage({
+  mode,
   today,
   activeCycle,
   categories,
   transactions,
+  onSelectMode,
   onOpenQuickAdd,
   onEditTransaction,
   onOpenCreateCycle,
 }: HomePageProps) {
-  const categoryMap = new Map(categories.map((c) => [c.id, c]));
+  const currentYearMonth = getYearMonth(today);
 
-  const summary = activeCycle
-    ? getBudgetSummary(activeCycle, transactions, today)
+  const isSimpleMode = mode === 'simple';
+  const isUnselectedNewUser = mode === null && !activeCycle;
+
+  const summary =
+    !isSimpleMode && activeCycle
+      ? getBudgetSummary(activeCycle, transactions, today)
+      : null;
+  const recent7Days =
+    !isSimpleMode && activeCycle
+      ? getRecent7DaysSpending(activeCycle, transactions, today)
+      : [];
+  const monthSummary = isSimpleMode
+    ? getMonthSummary(transactions, currentYearMonth, today)
     : null;
-  const recent7Days = activeCycle
-    ? getRecent7DaysSpending(activeCycle, transactions, today)
-    : [];
-  const weekStreak = activeCycle
-    ? getWeekStreak(activeCycle, transactions, today)
-    : [];
 
-  const todayTransactions = transactions
-    .filter((tx) => tx.date === today)
-    .sort((a, b) => b.createdAt - a.createdAt);
+  const scopedTransactions = useMemo(() => {
+    if (isSimpleMode) {
+      return getMonthTransactions(transactions, currentYearMonth);
+    }
+    if (activeCycle) {
+      return getCycleTransactions(activeCycle, transactions);
+    }
+    return isUnselectedNewUser
+      ? getMonthTransactions(transactions, currentYearMonth)
+      : [];
+  }, [
+    isSimpleMode,
+    activeCycle,
+    isUnselectedNewUser,
+    transactions,
+    currentYearMonth,
+  ]);
+
+  const emptyListText = isSimpleMode
+    ? '本月暂无账单，点击右上角 + 记一笔'
+    : activeCycle
+      ? '当前周期暂无账单，点击右上角 + 记一笔'
+      : '暂无账单记录，点击右上角 + 记一笔';
+
+  const headerSubtitle = isSimpleMode
+    ? formatYearMonthLabel(currentYearMonth)
+    : isUnselectedNewUser
+      ? '选择你的记账方式'
+      : activeCycle
+        ? activeCycle.name ||
+          formatCycleRangeName(activeCycle.startDate, activeCycle.endDate)
+        : '尚未开启记账周期';
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+100px)] space-y-4">
-      {/* Top Header: Title + Cycle date range + Pure circular + button */}
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+      {/* Top Header: Title + Subtitle + Pure circular + button */}
       <header className="flex items-center justify-between px-1">
         <div>
           <h1 className="text-[22px] font-bold tracking-tight text-[#111315] leading-tight">
             日常记账
           </h1>
           <p className="text-[12px] font-medium text-[#5C6B73] mt-0.5 tabular-nums">
-            {activeCycle
-              ? activeCycle.name ||
-                formatCycleRangeName(activeCycle.startDate, activeCycle.endDate)
-              : '尚未开启记账周期'}
+            {headerSubtitle}
           </p>
         </div>
 
@@ -79,8 +115,77 @@ export function HomePage({
         </button>
       </header>
 
-      {/* First-time Onboarding or Core Budget Hero Card */}
-      {!activeCycle || !summary ? (
+      {/* First-time Dual-Mode Onboarding / Simple Hero / Budget Hero */}
+      {isUnselectedNewUser ? (
+        <section className="glass-card p-5 space-y-4">
+          <div className="text-center space-y-1 pt-1">
+            <div className="w-11 h-11 mx-auto rounded-full bg-white/85 flex items-center justify-center text-[#111315] shadow-sm mb-2.5">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <h2 className="text-[17px] font-semibold text-[#111315]">
+              欢迎使用 Nota
+            </h2>
+            <p className="text-[12px] text-[#5C6B73]">
+              选择一种开始方式，随时可在设置中自由切换
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="rounded-[22px] bg-white/60 border border-white/70 p-4 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-2xl bg-white/90 border border-white flex items-center justify-center text-[#111315] shrink-0 mt-0.5">
+                  <PenLine className="w-4 h-4" strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold text-[#111315]">
+                    纯记账
+                  </div>
+                  <p className="text-[12px] text-[#5C6B73] mt-0.5 leading-relaxed">
+                    直接记录每日收支，无需设定预算
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onSelectMode('simple')}
+                className="px-4 h-9 rounded-full bg-[#111315] text-white text-[12px] font-semibold shrink-0 shadow-sm active:scale-95 transition-transform"
+              >
+                选择
+              </button>
+            </div>
+
+            <div className="rounded-[22px] bg-white/60 border border-white/70 p-4 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-2xl bg-white/90 border border-white flex items-center justify-center text-[#111315] shrink-0 mt-0.5">
+                  <Wallet className="w-4 h-4" strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold text-[#111315]">
+                    预算控制
+                  </div>
+                  <p className="text-[12px] text-[#5C6B73] mt-0.5 leading-relaxed">
+                    自定生活费周期，追踪日均可花与昨日省钱
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectMode('budget');
+                  onOpenCreateCycle();
+                }}
+                className="px-4 h-9 rounded-full bg-[#111315] text-white text-[12px] font-semibold shrink-0 shadow-sm active:scale-95 transition-transform"
+              >
+                选择
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : isSimpleMode && monthSummary ? (
+        <BudgetHeroCard mode="simple" monthSummary={monthSummary} />
+      ) : !activeCycle || !summary ? (
         <section className="glass-card p-6 text-center space-y-3.5">
           <div className="w-12 h-12 mx-auto rounded-full bg-white/85 flex items-center justify-center text-[#111315] shadow-sm">
             <Sparkles className="w-5 h-5" />
@@ -103,6 +208,7 @@ export function HomePage({
         </section>
       ) : (
         <BudgetHeroCard
+          mode="budget"
           cycle={activeCycle}
           summary={summary}
           recent7Days={recent7Days}
@@ -110,69 +216,13 @@ export function HomePage({
         />
       )}
 
-      {/* Today's Transactions */}
-      <section className="space-y-2.5">
-        <div className="flex items-baseline justify-between px-1">
-          <h2 className="text-[16px] font-semibold text-[#111315]">今日明细</h2>
-          <span className="text-[12px] text-[#5C6B73] tabular-nums">
-            共 {todayTransactions.length} 笔
-          </span>
-        </div>
-
-        {todayTransactions.length === 0 ? (
-          <div className="glass-item px-4 py-6 text-center">
-            <p className="text-[13px] text-[#5C6B73]">
-              今天还没有消费记录，点右上角 + 按钮 3 秒记一笔
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {todayTransactions.map((tx) => {
-              const cat = categoryMap.get(tx.categoryId);
-              const isIncome = tx.type === 'income';
-              return (
-                <button
-                  key={tx.id}
-                  type="button"
-                  onClick={() => onEditTransaction(tx)}
-                  className="w-full text-left glass-item px-3.5 py-3 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-2xl bg-white/85 border border-white flex items-center justify-center text-[#111315] shrink-0">
-                      <CategoryIcon
-                        name={cat?.icon ?? 'Tag'}
-                        className="w-[18px] h-[18px]"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[15px] font-medium text-[#111315] truncate">
-                        {cat?.name ?? '未分类'}
-                      </div>
-                      <div className="text-[12px] text-[#5C6B73] truncate mt-0.5 tabular-nums">
-                        {tx.note
-                          ? `${tx.note} · ${formatTime(tx.createdAt)}`
-                          : formatTime(tx.createdAt)}
-                      </div>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`px-3 py-1 rounded-full bg-white/85 border border-white text-[14px] font-semibold tabular-nums shrink-0 ${
-                      isIncome ? 'text-[#1E7E4E]' : 'text-[#111315]'
-                    }`}
-                  >
-                    {isIncome ? '+¥' : '-¥'}
-                    {formatSmartAmount(tx.amount)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Week Streak Strip */}
-      {activeCycle && <WeekStreakStrip days={weekStreak} />}
+      {/* Daily Grouped Transaction Feed */}
+      <DailyTransactionList
+        transactions={scopedTransactions}
+        categories={categories}
+        onEditTransaction={onEditTransaction}
+        emptyText={emptyListText}
+      />
     </main>
   );
 }
