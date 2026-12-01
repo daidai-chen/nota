@@ -4,26 +4,33 @@
 
 @layer base {
   :root {
-    color-scheme: light only;
+    color-scheme: dark;
+    --theme-ink: #121d2e;
+    --sky-theme-color: #131e30;
+    --sky-canvas-bg: #080d17;
   }
 
-  html,
+  html {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    /* Keep root transparent so body background-color propagates to the canvas behind -z-10 */
+    background-color: transparent;
+  }
+
   body {
     margin: 0;
     padding: 0;
     min-height: 100%;
-    background-color: #c6d4d9;
-    background-image: linear-gradient(180deg, #c6d4d9 0%, #d7e2e6 100%);
-    background-attachment: fixed;
-    color: #111315;
+    background-color: var(--sky-theme-color, #131e30);
+    color: #ffffff;
     font-family:
+      ui-rounded,
+      'SF Pro Rounded',
+      'Nunito',
       -apple-system,
       BlinkMacSystemFont,
-      'SF Pro Display',
-      'SF Pro Text',
       'PingFang SC',
-      'Hiragino Sans GB',
-      'Microsoft YaHei',
       sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -40,12 +47,68 @@
   }
 }
 
+/* =========================================================
+   Catalina 24h Continuous Sky Light Blob Backdrop
+   ========================================================= */
+.sky-backdrop {
+  transition: background-color 600ms ease;
+}
+
+@supports (height: 100lvh) {
+  .sky-backdrop {
+    bottom: auto;
+    height: 100lvh;
+  }
+}
+
+.sky-blob {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    background-color 600ms ease,
+    opacity 600ms ease;
+}
+
+.sky-grain {
+  position: absolute;
+  inset: -50%;
+  pointer-events: none;
+  opacity: 0.06;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+/* =========================================================
+   Layered Smoked Glass System
+   ========================================================= */
+.hero-glass {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.2) 65%,
+    rgba(255, 255, 255, 0.1) 100%
+  );
+  -webkit-backdrop-filter: blur(40px) saturate(125%);
+  backdrop-filter: blur(40px) saturate(125%);
+}
+
+.hero-legible {
+  text-shadow: 0 1px 10px rgba(8, 10, 20, 0.24);
+}
+
 .glass-card {
-  @apply bg-white/65 backdrop-blur-md border border-white/50 rounded-[28px] shadow-sm;
+  @apply bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] rounded-[24px] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)];
+}
+
+.glass-card-elevated {
+  @apply bg-white/[0.10] backdrop-blur-2xl border border-white/[0.16] rounded-[28px] shadow-[0_16px_40px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.18)];
 }
 
 .glass-item {
-  @apply bg-white/70 backdrop-blur-md border border-white/50 rounded-[22px] shadow-sm;
+  @apply bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] rounded-[22px] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)];
 }
 
 .tabular-nums {
@@ -89,7 +152,9 @@
  * Never uses clip-path so backdrop-filter glass and box-shadow stay intact on iOS Safari.
  * Intentionally excludes .rounded-full / .rounded-t-full pills and circles. */
 @supports (corner-shape: squircle) {
+  .hero-glass,
   .glass-card,
+  .glass-card-elevated,
   .glass-item,
   .squircle,
   .rounded-lg,

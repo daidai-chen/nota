@@ -21,13 +21,12 @@ export default {
       },
       fontFamily: {
         sans: [
+          'ui-rounded',
+          '"SF Pro Rounded"',
+          '"Nunito"',
           '-apple-system',
           'BlinkMacSystemFont',
-          '"SF Pro Display"',
-          '"SF Pro Text"',
           '"PingFang SC"',
-          '"Hiragino Sans GB"',
-          '"Microsoft YaHei"',
           'sans-serif',
         ],
       },

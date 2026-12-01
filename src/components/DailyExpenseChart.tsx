@@ -338,11 +338,11 @@ export function DailyExpenseChart({
   );
 
   return (
-    <section className="glass-card p-5">
+    <section className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[24px] p-5">
       {/* Header: title + optional active category filter pill */}
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2 min-w-0">
-          <h2 className="text-[15px] font-semibold text-[#111315] shrink-0">
+          <h2 className="text-[15px] font-bold text-white shrink-0">
             支出明细
           </h2>
           {filterCategoryName && (
@@ -350,7 +350,7 @@ export function DailyExpenseChart({
               type="button"
               onClick={onClearFilter}
               aria-label={`清除${filterCategoryName}筛选`}
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#111315] text-white text-[11px] font-medium active:opacity-80 transition-opacity max-w-[160px]"
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-[var(--theme-ink)] text-[11px] font-bold shadow-sm active:opacity-80 transition-opacity max-w-[160px]"
             >
               <span className="truncate">{filterCategoryName}</span>
               <X className="w-3 h-3 shrink-0" />
@@ -361,7 +361,7 @@ export function DailyExpenseChart({
 
       {!hasExpense || days.length === 0 ? (
         <div className="h-[164px] flex items-center justify-center">
-          <p className="text-[13px] text-[#5C6B73]">暂无支出数据</p>
+          <p className="text-[13px] text-white/55">暂无支出数据</p>
         </div>
       ) : (
         <div>
@@ -373,27 +373,27 @@ export function DailyExpenseChart({
           >
             {/* Horizontal dashed average line */}
             <div
-              className="absolute inset-x-0 border-t border-dashed border-[#5C6B73]/40 pointer-events-none z-10"
+              className="absolute inset-x-0 border-t border-dashed border-white/25 pointer-events-none z-10"
               style={{ bottom: `${avgHeightPx}px` }}
               aria-hidden="true"
             />
             <div
-              className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-white/75 backdrop-blur-[2px]"
+              className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-black/35 border border-white/[0.12] backdrop-blur-md"
               style={{ bottom: `${avgHeightPx + 3}px` }}
             >
-              <span className="text-[10px] font-medium text-[#5C6B73] leading-none">
+              <span className="text-[10px] font-medium text-white/65 leading-none">
                 平均
               </span>
-              <span className="text-[11px] font-bold text-[#111315] tabular-nums leading-none">
+              <span className="text-[11px] font-bold text-white tabular-nums leading-none">
                 ¥{formatSmartAmount(averageExpense)}
               </span>
             </div>
 
-            {/* Selected Day Tooltip Bubble + Vertical Connector Stem */}
+            {/* Selected Day Pure White Pearl Tooltip Bubble + White Vertical Connector Stem */}
             {selectedDay && (
               <>
                 <div
-                  className={`absolute w-px bg-[#111315]/75 pointer-events-none z-10 ${
+                  className={`absolute w-px bg-white/75 pointer-events-none z-10 ${
                     isScrubbing ? 'transition-none' : 'transition-all duration-150'
                   }`}
                   style={{
@@ -408,7 +408,7 @@ export function DailyExpenseChart({
                 />
                 <div
                   ref={bubbleRef}
-                  className={`absolute top-0 z-20 pointer-events-none bg-[#111315] text-white rounded-[14px] px-2.5 py-1.5 shadow-md whitespace-nowrap ${
+                  className={`absolute top-0 z-20 pointer-events-none bg-white text-[var(--theme-ink)] rounded-[14px] px-2.5 py-1.5 shadow-lg whitespace-nowrap ${
                     isScrubbing
                       ? 'transition-none'
                       : 'transition-[left] duration-150'
@@ -422,10 +422,10 @@ export function DailyExpenseChart({
                         }
                   }
                 >
-                  <div className="text-[10px] text-white/65 leading-tight text-center tabular-nums">
+                  <div className="text-[10px] font-semibold opacity-65 leading-tight text-center tabular-nums">
                     {selectedDay.label}
                   </div>
-                  <div className="text-[13px] font-bold text-white tabular-nums leading-tight mt-0.5 text-center">
+                  <div className="text-[13px] font-extrabold tabular-nums leading-tight mt-0.5 text-center">
                     ¥{formatSmartAmount(selectedDay.amount)}
                   </div>
                 </div>
@@ -434,7 +434,7 @@ export function DailyExpenseChart({
 
             {/* Dashed Baseline */}
             <div
-              className="absolute inset-x-0 bottom-0 border-b border-dashed border-[#5C6B73]/30 pointer-events-none"
+              className="absolute inset-x-0 bottom-0 border-b border-dashed border-white/20 pointer-events-none"
               aria-hidden="true"
             />
 
@@ -473,8 +473,8 @@ export function DailyExpenseChart({
                             : 'transition-all duration-200'
                         } ${
                           isSelected
-                            ? 'bg-[#111315]'
-                            : 'bg-[#5C6B73]/[0.28] group-hover:bg-[#5C6B73]/45'
+                            ? 'bg-white shadow-[0_0_10px_rgba(255,255,255,0.55)]'
+                            : 'bg-white/25 group-hover:bg-white/45'
                         }`}
                         style={{ height: `${barHeightPx}px` }}
                       />
@@ -519,7 +519,7 @@ export function DailyExpenseChart({
               return (
                 <span
                   key={day.date}
-                  className="absolute top-0 text-[11px] font-medium text-[#5C6B73] tabular-nums whitespace-nowrap"
+                  className="absolute top-0 text-[11px] font-medium text-white/55 tabular-nums whitespace-nowrap"
                   style={positionStyle}
                 >
                   {day.label}

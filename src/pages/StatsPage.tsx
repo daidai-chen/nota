@@ -148,10 +148,10 @@ export function StatsPage({
       {/* Header + Cycle or Natural Month Switcher */}
       <header className="flex items-center justify-between gap-2 px-1">
         <div>
-          <h1 className="text-[22px] font-bold tracking-tight text-[#111315] leading-tight">
+          <h1 className="text-[24px] font-extrabold tracking-tight text-white leading-tight">
             {isSimpleMode ? '月度统计' : '周期统计'}
           </h1>
-          <p className="text-[12px] font-medium text-[#5C6B73] mt-0.5 tabular-nums">
+          <p className="text-[12.5px] font-semibold text-white/60 mt-0.5 tabular-nums">
             {isSimpleMode
               ? `${selectedYearMonth}-01 ~ ${selectedYearMonth}-${monthEndDay}`
               : selectedCycle
@@ -161,7 +161,7 @@ export function StatsPage({
         </div>
 
         {isSimpleMode ? (
-          <div className="bg-white/75 border border-white/60 rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm shrink-0">
+          <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm shrink-0">
             <button
               type="button"
               aria-label="上个月"
@@ -169,11 +169,11 @@ export function StatsPage({
                 setSelectedYearMonth((prev) => addMonths(prev, -1));
                 setFilterCategoryId(null);
               }}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-[#111315] active:bg-white/80 transition-colors"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-1.5 text-[12px] font-semibold text-[#111315] tabular-nums min-w-[74px] text-center">
+            <span className="px-1.5 text-[12px] font-bold text-white tabular-nums min-w-[74px] text-center">
               {formatYearMonthLabel(selectedYearMonth)}
             </span>
             <button
@@ -187,8 +187,8 @@ export function StatsPage({
               }}
               className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
                 canGoNextMonth
-                  ? 'text-[#111315] active:bg-white/80'
-                  : 'text-[#5C6B73]/35 cursor-not-allowed'
+                  ? 'text-white active:bg-white/[0.14]'
+                  : 'text-white/25 cursor-not-allowed'
               }`}
             >
               <ChevronRight className="w-4 h-4" />
@@ -204,59 +204,67 @@ export function StatsPage({
                   setSelectedCycleId(e.target.value);
                   setFilterCategoryId(null);
                 }}
-                className="appearance-none bg-white/75 border border-white/60 rounded-full pl-3.5 pr-8 py-2 text-[12px] font-semibold text-[#111315] shadow-sm focus:outline-none max-w-[165px] truncate"
+                className="appearance-none bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full pl-3.5 pr-8 py-2 text-[12px] font-bold text-white shadow-sm focus:outline-none max-w-[165px] truncate [color-scheme:dark]"
               >
                 {cycles.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <option
+                    key={c.id}
+                    value={c.id}
+                    className="bg-[#121524] text-white"
+                  >
                     {c.name || formatCycleRangeName(c.startDate, c.endDate)}
                     {c.id === activeCycleId ? ' (当前)' : ''}
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#5C6B73] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+              <ChevronDown className="w-3.5 h-3.5 text-white/65 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
             </div>
           )
         )}
       </header>
 
       {!isSimpleMode && !selectedCycle ? (
-        <section className="glass-card p-6 text-center text-[13px] text-[#5C6B73]">
+        <section className="glass-card p-6 text-center text-[13px] text-white/55">
           创建周期并记账后，这里将展示收支总览与分类占比。
         </section>
       ) : (
         <>
-          {/* Overview Summary Card */}
-          <section className="glass-card p-5">
+          {/* Overview Summary Card (Elevated Smoked Glass) */}
+          <section className="glass-card-elevated p-5">
             <div className="flex items-center justify-between mb-3.5">
-              <h2 className="text-[15px] font-semibold text-[#111315]">
-                收支总览
-              </h2>
-              <span className="text-[12px] text-[#5C6B73] tabular-nums">
+              <h2 className="text-[15px] font-bold text-white">收支总览</h2>
+              <span className="text-[12px] font-medium text-white/60 tabular-nums">
                 共 {scopedTxs.length} 笔
               </span>
             </div>
 
             {isSimpleMode ? (
               <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-2xl bg-white/55 px-3 py-3">
-                  <div className="text-[12px] text-[#5C6B73]">本月支出</div>
-                  <div className="text-[16px] font-bold text-[#111315] mt-1 tabular-nums leading-tight">
+                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3 py-3">
+                  <div className="text-[12px] font-medium text-white/60">
+                    本月支出
+                  </div>
+                  <div className="text-[16px] font-bold text-white mt-1 tabular-nums leading-tight">
                     ¥{formatAmount(totalExpense)}
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/55 px-3 py-3">
-                  <div className="text-[12px] text-[#5C6B73]">本月收入</div>
-                  <div className="text-[16px] font-bold text-[#1E7E4E] mt-1 tabular-nums leading-tight">
+                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3 py-3">
+                  <div className="text-[12px] font-medium text-white/60">
+                    本月收入
+                  </div>
+                  <div className="text-[16px] font-bold text-[#86EFAC] mt-1 tabular-nums leading-tight">
                     +¥{formatAmount(totalIncome)}
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/55 px-3 py-3">
-                  <div className="text-[12px] text-[#5C6B73]">本月结余</div>
+                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3 py-3">
+                  <div className="text-[12px] font-medium text-white/60">
+                    本月结余
+                  </div>
                   <div
                     className={`text-[16px] font-bold mt-1 tabular-nums leading-tight ${
-                      finalBalance < 0 ? 'text-[#C85A4A]' : 'text-[#111315]'
+                      finalBalance < 0 ? 'text-[#FDA4AF]' : 'text-white'
                     }`}
                   >
                     {finalBalance < 0 ? '-¥' : '¥'}
@@ -266,32 +274,40 @@ export function StatsPage({
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-2xl bg-white/55 px-3.5 py-3">
-                  <div className="text-[12px] text-[#5C6B73]">初始预算</div>
-                  <div className="text-[18px] font-bold text-[#111315] mt-1 tabular-nums">
+                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
+                  <div className="text-[12px] font-medium text-white/60">
+                    初始预算
+                  </div>
+                  <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
                     ¥{formatAmount(selectedCycle?.initialBudget ?? 0)}
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/55 px-3.5 py-3">
-                  <div className="text-[12px] text-[#5C6B73]">累计收入</div>
-                  <div className="text-[18px] font-bold text-[#1E7E4E] mt-1 tabular-nums">
+                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
+                  <div className="text-[12px] font-medium text-white/60">
+                    累计收入
+                  </div>
+                  <div className="text-[18px] font-bold text-[#86EFAC] mt-1 tabular-nums">
                     +¥{formatAmount(totalIncome)}
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/55 px-3.5 py-3">
-                  <div className="text-[12px] text-[#5C6B73]">累计支出</div>
-                  <div className="text-[18px] font-bold text-[#111315] mt-1 tabular-nums">
+                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
+                  <div className="text-[12px] font-medium text-white/60">
+                    累计支出
+                  </div>
+                  <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
                     ¥{formatAmount(totalExpense)}
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/55 px-3.5 py-3">
-                  <div className="text-[12px] text-[#5C6B73]">当前结余</div>
+                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
+                  <div className="text-[12px] font-medium text-white/60">
+                    当前结余
+                  </div>
                   <div
                     className={`text-[18px] font-bold mt-1 tabular-nums ${
-                      finalBalance < 0 ? 'text-[#C85A4A]' : 'text-[#111315]'
+                      finalBalance < 0 ? 'text-[#FDA4AF]' : 'text-white'
                     }`}
                   >
                     {finalBalance < 0 ? '-¥' : '¥'}
@@ -303,16 +319,14 @@ export function StatsPage({
           </section>
 
           {/* Category Breakdown */}
-          <section className="glass-card p-5">
+          <section className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[24px] p-5">
             <div className="flex items-center justify-between mb-3.5">
-              <h2 className="text-[15px] font-semibold text-[#111315]">
-                支出分类占比
-              </h2>
+              <h2 className="text-[15px] font-bold text-white">支出分类占比</h2>
               {filterCategoryId && (
                 <button
                   type="button"
                   onClick={() => setFilterCategoryId(null)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#111315] text-white text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-[var(--theme-ink)] text-[11px] font-bold shadow-sm active:scale-95 transition-transform"
                 >
                   <span>清除筛选</span>
                   <X className="w-3 h-3" />
@@ -321,7 +335,7 @@ export function StatsPage({
             </div>
 
             {categoryBreakdown.length === 0 ? (
-              <p className="text-[13px] text-[#5C6B73] text-center py-4">
+              <p className="text-[13px] text-white/55 text-center py-4">
                 {isSimpleMode ? '本月暂无支出记录' : '本周期暂无支出记录'}
               </p>
             ) : (
@@ -339,38 +353,38 @@ export function StatsPage({
                       }
                       className={`w-full text-left p-2.5 rounded-2xl transition-all ${
                         isSelected
-                          ? 'bg-white/90 ring-1 ring-[#111315]/25 shadow-sm'
-                          : 'bg-white/45 hover:bg-white/65'
+                          ? 'bg-white/[0.14] ring-1 ring-white/30 shadow-sm'
+                          : 'bg-white/[0.05] hover:bg-white/[0.09]'
                       }`}
                     >
                       <div className="flex items-center justify-between text-[13px] mb-1.5">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-7 h-7 rounded-xl bg-white flex items-center justify-center text-[#111315] shrink-0">
+                          <span className="w-7 h-7 rounded-xl bg-white/[0.10] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
                             <CategoryIcon
                               name={item.category?.icon ?? 'Tag'}
                               className="w-3.5 h-3.5"
                             />
                           </span>
-                          <span className="font-medium text-[#111315] truncate">
+                          <span className="font-semibold text-white truncate">
                             {item.category?.name ?? '未分类'}
                           </span>
-                          <span className="text-[11px] text-[#5C6B73]">
+                          <span className="text-[11px] text-white/50">
                             {item.count} 笔
                           </span>
                         </div>
                         <div className="tabular-nums shrink-0">
-                          <span className="font-semibold text-[#111315]">
+                          <span className="font-bold text-white">
                             ¥{formatAmount(item.amount)}
                           </span>
-                          <span className="text-[11px] text-[#5C6B73] ml-1.5">
+                          <span className="text-[11px] text-white/55 ml-1.5">
                             {item.percent.toFixed(1)}%
                           </span>
                         </div>
                       </div>
 
-                      <div className="h-1.5 w-full rounded-full bg-white/80 overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#111315] transition-all duration-300"
+                          className="h-full rounded-full bg-gradient-to-r from-white/75 to-white transition-all duration-300"
                           style={{ width: `${Math.max(4, item.percent)}%` }}
                         />
                       </div>

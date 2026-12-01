@@ -12,6 +12,7 @@ import { generateId, ledgerStorage } from './services/storage';
 import { FloatingNav, type NavTab } from './components/FloatingNav';
 import { QuickAddModal } from './components/QuickAddModal';
 import { CycleModal } from './components/CycleModal';
+import { SkyBackdrop } from './components/SkyBackdrop';
 import { HomePage } from './pages/HomePage';
 import { StatsPage } from './pages/StatsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -274,14 +275,16 @@ export function App() {
 
   if (!loaded) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-[#5C6B73] text-[14px]">
-        加载中...
+      <div className="relative min-h-screen flex items-center justify-center text-white/65 text-[14px]">
+        <SkyBackdrop />
+        <span>加载中...</span>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="relative min-h-screen">
+      <SkyBackdrop />
       {activeTab === 'home' && (
         <HomePage
           mode={mode}

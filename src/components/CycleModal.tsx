@@ -94,23 +94,23 @@ export function CycleModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#111315]/35 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm p-0 sm:p-4"
       onClick={onClose}
     >
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[440px] bg-[#E8EFF1]/95 backdrop-blur-2xl rounded-t-[32px] sm:rounded-[32px] border border-white/80 shadow-2xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] sm:pb-6"
+        className="w-full max-w-[440px] bg-[#121524]/[0.92] backdrop-blur-2xl rounded-t-[32px] sm:rounded-[32px] border border-white/[0.16] shadow-[0_-16px_48px_rgba(0,0,0,0.45)] text-white [color-scheme:dark] p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] sm:pb-6"
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-[17px] font-semibold text-[#111315]">
+          <h3 className="text-[17px] font-bold text-white">
             {mode === 'edit' ? '编辑当前周期' : '开启新记账周期'}
           </h3>
           <button
             type="button"
             aria-label="关闭"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/75 flex items-center justify-center text-[#111315]"
+            className="w-8 h-8 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
           >
             <X className="w-4 h-4" />
           </button>
@@ -128,7 +128,7 @@ export function CycleModal({
                 key={preset.label}
                 type="button"
                 onClick={() => setEndDate(addDays(startDate, preset.days))}
-                className="px-3 py-1 rounded-full bg-white/70 border border-white/60 text-[12px] font-medium text-[#5C6B73] active:bg-[#111315] active:text-white"
+                className="px-3 py-1 rounded-full bg-white/[0.08] border border-white/[0.12] text-[12px] font-semibold text-white/80 active:bg-white active:text-[var(--theme-ink)] transition-colors"
               >
                 {preset.label}
               </button>
@@ -137,20 +137,20 @@ export function CycleModal({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="text-[12px] font-medium text-[#5C6B73]">
+              <span className="text-[12px] font-medium text-white/65">
                 开始日期
               </span>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 w-full h-11 px-3 rounded-2xl bg-white/80 border border-white/70 text-[14px] text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#111315]/20"
+                className="mt-1 w-full h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
                 required
               />
             </label>
 
             <label className="block">
-              <span className="text-[12px] font-medium text-[#5C6B73]">
+              <span className="text-[12px] font-medium text-white/65">
                 结束日期
               </span>
               <input
@@ -158,14 +158,14 @@ export function CycleModal({
                 value={endDate}
                 min={startDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 w-full h-11 px-3 rounded-2xl bg-white/80 border border-white/70 text-[14px] text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#111315]/20"
+                className="mt-1 w-full h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
                 required
               />
             </label>
           </div>
 
           <label className="block">
-            <span className="text-[12px] font-medium text-[#5C6B73]">
+            <span className="text-[12px] font-medium text-white/65">
               本期初始预算（元）
             </span>
             <input
@@ -176,13 +176,13 @@ export function CycleModal({
               value={budgetStr}
               onChange={(e) => setBudgetStr(e.target.value)}
               placeholder="例如 1500"
-              className="mt-1 w-full h-12 px-4 rounded-2xl bg-white/80 border border-white/70 text-[18px] font-semibold text-[#111315] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#111315]/20"
+              className="mt-1 w-full h-12 px-4 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[18px] font-bold text-white placeholder:text-white/35 tabular-nums focus:outline-none focus:ring-2 focus:ring-white/25"
               required
             />
           </label>
 
           <label className="block">
-            <span className="text-[12px] font-medium text-[#5C6B73]">
+            <span className="text-[12px] font-medium text-white/65">
               周期名称（选填）
             </span>
             <input
@@ -195,27 +195,27 @@ export function CycleModal({
                   : '如 11.28 - 12.27'
               }
               maxLength={24}
-              className="mt-1 w-full h-11 px-3.5 rounded-2xl bg-white/80 border border-white/70 text-[14px] text-[#111315] placeholder:text-[#5C6B73]/60 focus:outline-none focus:ring-2 focus:ring-[#111315]/20"
+              className="mt-1 w-full h-11 px-3.5 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-white/25"
             />
           </label>
 
           {daysCount > 0 && (
-            <div className="rounded-2xl bg-white/55 px-3.5 py-2.5 flex items-center justify-between text-[13px]">
-              <span className="text-[#5C6B73]">共 {daysCount} 天 · 初始日均</span>
-              <span className="font-semibold text-[#111315] tabular-nums">
+            <div className="rounded-2xl bg-white/[0.07] border border-white/[0.10] px-3.5 py-2.5 flex items-center justify-between text-[13px]">
+              <span className="text-white/65">共 {daysCount} 天 · 初始日均</span>
+              <span className="font-bold text-white tabular-nums">
                 ¥{previewDaily.toFixed(2)} / 天
               </span>
             </div>
           )}
 
           {error && (
-            <p className="text-[12px] text-[#C85A4A] text-center">{error}</p>
+            <p className="text-[12px] text-[#FDA4AF] text-center">{error}</p>
           )}
         </div>
 
         <button
           type="submit"
-          className="mt-5 w-full h-12 rounded-full bg-[#111315] text-white text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-transform"
+          className="mt-5 w-full h-12 rounded-full bg-white text-[var(--theme-ink)] text-[15px] font-bold shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98] transition-transform"
         >
           {mode === 'edit' ? '保存修改' : '确认开启'}
         </button>

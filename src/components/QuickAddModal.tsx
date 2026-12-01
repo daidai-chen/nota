@@ -335,9 +335,9 @@ export function QuickAddModal({
     : 'translate3d(0, 100%, 0)';
 
   const digitKeyClass =
-    'h-[46px] rounded-[16px] bg-white/85 border border-white/80 text-[19px] font-semibold text-[#111315] tabular-nums shadow-[0_1px_2px_rgba(17,19,21,0.04)] active:scale-[0.96] active:bg-white transition-transform flex items-center justify-center';
+    'h-[46px] rounded-[16px] bg-white/[0.08] border border-white/[0.06] text-[19px] font-semibold text-white tabular-nums active:scale-[0.96] active:bg-white/[0.18] transition-transform flex items-center justify-center';
   const funcKeyClass =
-    'h-[46px] rounded-[16px] bg-[#111315]/[0.06] border border-white/60 text-[#111315] active:scale-[0.96] active:bg-[#111315]/[0.1] transition-transform flex items-center justify-center';
+    'h-[46px] rounded-[16px] bg-white/[0.13] border border-white/[0.10] text-white active:scale-[0.96] active:bg-white/[0.22] transition-transform flex items-center justify-center';
 
   return (
     <div
@@ -347,7 +347,7 @@ export function QuickAddModal({
       {/* Dimmed Backdrop with drag-synced opacity */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-[#111315]/35 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-black/55 backdrop-blur-sm"
         style={{
           opacity: backdropOpacity,
           transition: isDragging
@@ -363,7 +363,7 @@ export function QuickAddModal({
         aria-modal="true"
         aria-label={isEditing ? '编辑账单' : '记一笔'}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[480px] bg-[#E8EFF1]/95 backdrop-blur-2xl rounded-t-[32px] border-t border-white/80 shadow-2xl px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] will-change-transform"
+        className="relative w-full max-w-[480px] bg-[#121524]/[0.92] backdrop-blur-2xl rounded-t-[32px] border-t border-white/[0.16] shadow-[0_-16px_48px_rgba(0,0,0,0.45)] text-white px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] will-change-transform"
         style={{
           transform: sheetTransform,
           transition: isDragging
@@ -381,7 +381,7 @@ export function QuickAddModal({
           }`}
         >
           {toastText && (
-            <div className="px-4 py-1.5 rounded-full bg-[#111315]/92 text-white text-[12px] font-medium shadow-lg whitespace-nowrap tabular-nums backdrop-blur-md">
+            <div className="px-4 py-1.5 rounded-full bg-white/95 text-[var(--theme-ink)] border border-white/40 text-[12px] font-bold shadow-[0_8px_24px_rgba(0,0,0,0.4)] whitespace-nowrap tabular-nums backdrop-blur-xl">
               {toastText}
             </div>
           )}
@@ -400,7 +400,7 @@ export function QuickAddModal({
           <div className="pt-1 pb-2.5 flex justify-center">
             <div
               aria-hidden="true"
-              className="w-9 h-1 rounded-full bg-[#111315]/15"
+              className="w-9 h-1 rounded-full bg-white/25"
             />
           </div>
 
@@ -408,14 +408,14 @@ export function QuickAddModal({
           <div className="flex items-center justify-between">
             <div className="w-9" aria-hidden="true" />
 
-            <div className="bg-white/75 p-1 rounded-full border border-white/60 inline-flex items-center">
+            <div className="bg-white/[0.08] p-1 rounded-full border border-white/[0.12] inline-flex items-center">
               <button
                 type="button"
                 onClick={() => setType('expense')}
-                className={`px-5 py-1.5 rounded-full text-[13px] font-medium transition-all ${
+                className={`px-5 py-1.5 rounded-full text-[13px] transition-all ${
                   type === 'expense'
-                    ? 'bg-[#111315] text-white shadow-sm'
-                    : 'text-[#5C6B73]'
+                    ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
+                    : 'text-white/65 font-medium'
                 }`}
               >
                 支出
@@ -423,10 +423,10 @@ export function QuickAddModal({
               <button
                 type="button"
                 onClick={() => setType('income')}
-                className={`px-5 py-1.5 rounded-full text-[13px] font-medium transition-all ${
+                className={`px-5 py-1.5 rounded-full text-[13px] transition-all ${
                   type === 'income'
-                    ? 'bg-[#111315] text-white shadow-sm'
-                    : 'text-[#5C6B73]'
+                    ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
+                    : 'text-white/65 font-medium'
                 }`}
               >
                 收入
@@ -437,7 +437,7 @@ export function QuickAddModal({
               type="button"
               aria-label="关闭"
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-white/75 flex items-center justify-center text-[#111315] active:scale-95 transition-transform"
+              className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
             >
               <X className="w-4 h-4" />
             </button>
@@ -445,16 +445,16 @@ export function QuickAddModal({
 
           {/* Amount / Expression Display */}
           <div className="mt-2.5 mb-2 px-2 flex items-baseline justify-between gap-2 min-h-[46px]">
-            <span className="text-[13px] font-medium text-[#5C6B73] shrink-0">
+            <span className="text-[13px] font-medium text-white/60 shrink-0">
               {type === 'expense' ? '支出金额' : '收入金额'}
             </span>
             <div
               key={shakeCount}
-              className={`${amountSizeClass} font-bold tracking-tight tabular-nums leading-tight text-right truncate ${
-                type === 'income' ? 'text-[#1E7E4E]' : 'text-[#111315]'
+              className={`${amountSizeClass} font-extrabold tracking-tight tabular-nums leading-tight text-right truncate ${
+                type === 'income' ? 'text-[#86EFAC]' : 'text-white'
               } ${shakeCount > 0 && errorTip ? 'nota-shake' : ''}`}
             >
-              <span className="text-[20px] mr-0.5 font-semibold">
+              <span className="text-[20px] mr-0.5 font-bold opacity-75">
                 {type === 'income' ? '+¥' : '¥'}
               </span>
               {amountExpr}
@@ -463,7 +463,7 @@ export function QuickAddModal({
         </div>
 
         {errorTip && (
-          <p className="text-center text-[12px] font-medium text-[#C85A4A] mb-1.5">
+          <p className="text-center text-[12px] font-medium text-[#FDA4AF] mb-1.5">
             {errorTip}
           </p>
         )}
@@ -479,14 +479,16 @@ export function QuickAddModal({
                 onClick={() => setCategoryId(cat.id)}
                 className={`flex flex-col items-center justify-center gap-1 py-2 rounded-[16px] border transition-all active:scale-95 ${
                   selected
-                    ? 'bg-[#111315] text-white border-[#111315] shadow-sm'
-                    : 'bg-white/70 text-[#111315] border-white/60'
+                    ? 'bg-white text-[var(--theme-ink)] border-white shadow-sm'
+                    : 'bg-white/[0.07] text-white/75 border-white/[0.08]'
                 }`}
               >
                 <CategoryIcon name={cat.icon} className="w-[18px] h-[18px]" />
                 <span
                   className={`text-[11px] truncate max-w-[64px] ${
-                    selected ? 'text-white' : 'text-[#5C6B73]'
+                    selected
+                      ? 'text-[var(--theme-ink)] font-bold'
+                      : 'text-white/70 font-medium'
                   }`}
                 >
                   {cat.name}
@@ -504,7 +506,7 @@ export function QuickAddModal({
             onChange={(e) => setNote(e.target.value)}
             placeholder="写一句备注（选填）"
             maxLength={40}
-            className="w-full h-10 px-3.5 rounded-full bg-white/80 border border-white/70 text-[13px] text-[#111315] placeholder:text-[#5C6B73]/70 focus:outline-none focus:ring-2 focus:ring-[#111315]/20"
+            className="w-full h-10 px-3.5 rounded-full bg-white/[0.07] border border-white/10 text-[13px] text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-white/25"
           />
         </div>
 
@@ -521,8 +523,8 @@ export function QuickAddModal({
               {digit}
             </button>
           ))}
-          <label className="relative h-[46px] rounded-[16px] bg-[#111315]/[0.06] border border-white/60 text-[#111315] active:scale-[0.96] transition-transform flex flex-col items-center justify-center cursor-pointer px-1">
-            <Calendar className="w-3.5 h-3.5 text-[#5C6B73] mb-0.5" strokeWidth={2} />
+          <label className="relative h-[46px] rounded-[16px] bg-white/[0.13] border border-white/[0.10] text-white active:scale-[0.96] active:bg-white/[0.22] transition-transform flex flex-col items-center justify-center cursor-pointer px-1">
+            <Calendar className="w-3.5 h-3.5 text-white/65 mb-0.5" strokeWidth={2} />
             <span className="text-[11px] font-semibold leading-none tabular-nums truncate max-w-full">
               {formatCompactMonthDay(date)}
             </span>
@@ -533,7 +535,7 @@ export function QuickAddModal({
                 if (e.target.value) setDate(e.target.value);
               }}
               aria-label="选择日期"
-              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer [color-scheme:dark]"
             />
           </label>
 
@@ -607,8 +609,8 @@ export function QuickAddModal({
             onClick={() => handleKeyPress('=')}
             className={`h-[46px] rounded-[16px] text-[22px] font-medium active:scale-[0.96] transition-all flex items-center justify-center border ${
               hasOp
-                ? 'bg-[#111315]/[0.14] border-[#111315]/10 text-[#111315]'
-                : 'bg-[#111315]/[0.06] border-white/60 text-[#111315]'
+                ? 'bg-white/[0.24] border-white/25 text-white'
+                : 'bg-white/[0.13] border-white/[0.10] text-white'
             }`}
           >
             =
@@ -630,10 +632,10 @@ export function QuickAddModal({
                     setConfirmDelete(true);
                   }
                 }}
-                className={`h-12 rounded-full inline-flex items-center justify-center gap-1.5 text-[15px] font-medium transition-all active:scale-[0.98] shrink-0 ${
+                className={`h-12 rounded-full inline-flex items-center justify-center gap-1.5 text-[15px] transition-all active:scale-[0.98] shrink-0 ${
                   confirmDelete
-                    ? 'px-5 bg-[#C85A4A] text-white shadow-sm'
-                    : 'px-5 bg-[#C85A4A]/[0.12] text-[#C85A4A]'
+                    ? 'px-5 bg-[#FDA4AF] text-[#2B0F17] font-bold shadow-sm'
+                    : 'px-5 bg-[#FDA4AF]/15 text-[#FDA4AF] font-semibold'
                 }`}
               >
                 <Trash2 className="w-4 h-4" />
@@ -643,7 +645,7 @@ export function QuickAddModal({
             <button
               type="button"
               onClick={() => handleSaveEntry(false)}
-              className="flex-1 h-12 rounded-full bg-[#111315] text-white text-[15px] font-medium tracking-wide shadow-sm active:scale-[0.98] transition-transform"
+              className="flex-1 h-12 rounded-full bg-white text-[var(--theme-ink)] text-[15px] font-bold tracking-wide shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98] transition-transform"
             >
               保存
             </button>
@@ -653,14 +655,14 @@ export function QuickAddModal({
             <button
               type="button"
               onClick={() => handleSaveEntry(true)}
-              className="h-12 rounded-full bg-[#111315]/[0.08] text-[#111315] text-[15px] font-medium tracking-wide active:scale-[0.98] transition-transform"
+              className="h-12 rounded-full bg-white/[0.12] border border-white/[0.12] text-white text-[15px] font-semibold tracking-wide active:scale-[0.98] active:bg-white/[0.20] transition-transform"
             >
               再记
             </button>
             <button
               type="button"
               onClick={() => handleSaveEntry(false)}
-              className="h-12 rounded-full bg-[#111315] text-white text-[15px] font-medium tracking-wide shadow-sm active:scale-[0.98] transition-transform"
+              className="h-12 rounded-full bg-white text-[var(--theme-ink)] text-[15px] font-bold tracking-wide shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98] transition-transform"
             >
               记一笔
             </button>

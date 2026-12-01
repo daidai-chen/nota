@@ -90,8 +90,10 @@ const NAV_ITEMS: {
 ];
 
 const TRACK_PADDING = 3;
+const TRACK_BORDER = 1;
 const NAV_WIDTH = 228;
-const DEFAULT_SLOT_WIDTH = (NAV_WIDTH - TRACK_PADDING * 2) / NAV_ITEMS.length;
+const DEFAULT_SLOT_WIDTH =
+  (NAV_WIDTH - TRACK_BORDER * 2 - TRACK_PADDING * 2) / NAV_ITEMS.length;
 const DRAG_THRESHOLD_PX = 4;
 const HOLD_MORPH_MS = 140;
 const EDGE_RUBBER_DAMPING = 0.22;
@@ -168,11 +170,13 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
     if (!el) return;
 
     const rect = el.getBoundingClientRect();
+    const borderLeft = el.clientLeft || TRACK_BORDER;
+    const innerWidth = el.clientWidth || rect.width - TRACK_BORDER * 2;
     const slotWidth = Math.max(
       1,
-      (rect.width - TRACK_PADDING * 2) / NAV_ITEMS.length,
+      (innerWidth - TRACK_PADDING * 2) / NAV_ITEMS.length,
     );
-    const localX = e.clientX - rect.left - TRACK_PADDING;
+    const localX = e.clientX - (rect.left + borderLeft) - TRACK_PADDING;
     const downIndex = clampIndex(Math.floor(localX / slotWidth));
     const activeStartX = activeIndex * slotWidth;
     const startedOnActive = downIndex === activeIndex;
@@ -189,7 +193,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
     gestureRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
-      rectLeft: rect.left,
+      rectLeft: rect.left + borderLeft,
       slotWidth,
       grabOffset,
       downIndex,
@@ -282,9 +286,9 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
         onPointerUp={(e) => finishGesture(e, false)}
         onPointerCancel={(e) => finishGesture(e, true)}
         style={{ touchAction: 'none' }}
-        className="relative w-[228px] h-[52px] rounded-full p-[3px] bg-[#111315]/[0.06] backdrop-blur-2xl backdrop-saturate-150 ring-1 ring-[#111315]/[0.08] shadow-[0_8px_24px_rgba(17,19,21,0.08)] grid grid-cols-3 select-none"
+        className="relative w-[228px] h-[52px] rounded-full p-[3px] bg-white/[0.14] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.22] shadow-[0_12px_32px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)] grid grid-cols-3 select-none"
       >
-        {/* Pure white liquid-glass sliding droplet (outer tracks X, inner morphs scale smoothly) */}
+        {/* Pure white pearl liquid-glass sliding droplet (outer tracks X, inner morphs scale smoothly) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc((100%-6px)/3)] will-change-transform"
@@ -296,10 +300,10 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
           }}
         >
           <div
-            className={`w-full h-full rounded-full bg-white/[0.88] backdrop-blur-md transition-[transform,box-shadow] duration-200 ${
+            className={`w-full h-full rounded-full bg-white transition-[transform,box-shadow] duration-200 ${
               isDragging
-                ? 'shadow-[0_6px_18px_rgba(17,19,21,0.14)]'
-                : 'shadow-[0_2px_10px_rgba(17,19,21,0.08)]'
+                ? 'shadow-[0_6px_20px_rgba(0,0,0,0.28)]'
+                : 'shadow-[0_2px_12px_rgba(0,0,0,0.20)]'
             }`}
             style={{
               transform: isDragging ? 'scale(1.12)' : 'scale(1)',
@@ -322,7 +326,9 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
                 if (gestureRef.current.suppressNextClick) return;
                 onChange(id);
               }}
-              className="relative z-10 h-full rounded-full flex items-center justify-center text-[#111315] focus:outline-none touch-none"
+              className={`relative z-10 h-full rounded-full flex items-center justify-center transition-colors duration-200 focus:outline-none touch-none ${
+                isHighlighted ? 'text-[var(--theme-ink)]' : 'text-white/75'
+              }`}
             >
               <span
                 className="inline-flex items-center justify-center transition-transform duration-200"

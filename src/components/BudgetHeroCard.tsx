@@ -21,6 +21,54 @@ type BudgetHeroCardProps =
       monthSummary: MonthSummary;
     };
 
+function StaggeredHeroAmount({
+  amount,
+  overspent = false,
+}: {
+  amount: number;
+  overspent?: boolean;
+}) {
+  const formatted = formatSmartAmount(amount);
+  const dotIdx = formatted.indexOf('.');
+  const intPart = dotIdx >= 0 ? formatted.slice(0, dotIdx) : formatted;
+  const decPart = dotIdx >= 0 ? formatted.slice(dotIdx) : '';
+
+  const intSizeClass =
+    intPart.length >= 7
+      ? 'text-[36px]'
+      : intPart.length >= 6
+        ? 'text-[42px]'
+        : 'text-[48px]';
+
+  return (
+    <div className="hero-legible flex items-baseline tabular-nums leading-none min-w-0">
+      <span
+        className={`text-[22px] font-bold leading-none mr-1 ${
+          overspent ? 'text-[#FDA4AF]/75' : 'text-white/70'
+        }`}
+      >
+        ¥
+      </span>
+      <span
+        className={`${intSizeClass} font-extrabold leading-none tracking-tight ${
+          overspent ? 'text-[#FDA4AF]' : 'text-white'
+        }`}
+      >
+        {intPart}
+      </span>
+      {decPart && (
+        <span
+          className={`text-[22px] font-bold leading-none ml-0.5 ${
+            overspent ? 'text-[#FDA4AF]/75' : 'text-white/70'
+          }`}
+        >
+          {decPart}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function SevenDayBars({
   points,
   maxBarValue,
@@ -33,20 +81,20 @@ function SevenDayBars({
       className="flex items-end gap-[6px] h-[54px] pb-0.5 shrink-0"
       aria-label="近 7 日消费趋势"
     >
-      {points.map((point, index) => {
+      {points.map((point) => {
         const ratio = point.inCycle ? point.expense / maxBarValue : 0;
         const heightPct =
           point.expense > 0
             ? Math.max(18, Math.min(100, Math.round(ratio * 100)))
             : 12;
-        const isDarkBar = point.isToday || index % 2 === 1;
-        const barColor = !point.inCycle
-          ? 'bg-[#111315]/10'
-          : point.expense === 0
-            ? 'bg-white/80 border border-[#111315]/10'
-            : isDarkBar
-              ? 'bg-[#111315]'
-              : 'bg-white/90 border border-white';
+
+        const barClass = !point.inCycle
+          ? 'bg-white/10'
+          : point.isToday
+            ? 'bg-white shadow-[0_0_10px_rgba(255,255,255,0.65)]'
+            : point.expense === 0
+              ? 'bg-white/[0.15]'
+              : 'bg-white/25';
 
         return (
           <div
@@ -55,7 +103,7 @@ function SevenDayBars({
             className="flex flex-col items-center justify-end h-full"
           >
             <div
-              className={`w-[7px] rounded-full transition-all duration-300 ${barColor}`}
+              className={`w-[7px] rounded-full transition-all duration-300 ${barClass}`}
               style={{ height: `${heightPct}%` }}
             />
           </div>
@@ -64,6 +112,9 @@ function SevenDayBars({
     </div>
   );
 }
+
+const HERO_CARD_CLASS =
+  'hero-glass rounded-[28px] p-5 backdrop-blur-2xl backdrop-saturate-125 border border-white/30 shadow-[0_20px_50px_rgba(0,0,0,0.28),inset_0_1px_1px_rgba(255,255,255,0.38)]';
 
 export function BudgetHeroCard(props: BudgetHeroCardProps) {
   if (props.mode === 'simple') {
@@ -77,31 +128,29 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
     );
 
     return (
-      <section className="glass-card p-5">
-        {/* Top row: icon + title + monthly tx count pill */}
+      <section className={HERO_CARD_CLASS}>
+        {/* Top row: icon + title + pure white pearl monthly tx count pill */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-white/80 flex items-center justify-center text-[#111315]">
-              <Wallet className="w-3.5 h-3.5" strokeWidth={2} />
+            <div className="w-7 h-7 rounded-full bg-white/[0.16] border border-white/[0.22] flex items-center justify-center text-white/95">
+              <Wallet className="w-3.5 h-3.5" strokeWidth={2.1} />
             </div>
-            <span className="text-[14px] font-medium text-[#5C6B73]">
+            <span className="hero-legible text-[14px] font-bold text-white/90">
               今日支出
             </span>
           </div>
 
-          <span className="bg-[#111315] text-white rounded-full px-3 py-1 text-[12px] font-medium tracking-wide tabular-nums">
+          <span className="bg-white text-[var(--theme-ink)] rounded-full px-3 py-1 text-[12px] font-bold tracking-wide tabular-nums shadow-[0_4px_14px_rgba(0,0,0,0.2)]">
             本月 {monthSummary.monthTxCount} 笔
           </span>
         </div>
 
-        {/* Main row: Today's spending figure (always charcoal black) + 7-day mini bar chart */}
+        {/* Main row: Today's spending staggered figure + 7-day mini bar chart */}
         <div className="mt-4 flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="text-[38px] leading-[1.08] font-bold tracking-tight tabular-nums text-[#111315]">
-              ¥{formatSmartAmount(monthSummary.todayExpense)}
-            </div>
-            <div className="mt-2">
-              <p className="text-[13px] font-medium text-[#5C6B73] tabular-nums">
+            <StaggeredHeroAmount amount={monthSummary.todayExpense} />
+            <div className="mt-2.5">
+              <p className="hero-legible text-[13px] font-semibold text-white/65 tabular-nums">
                 昨天支出 ¥{formatSmartAmount(monthSummary.yesterdayExpense)}
               </p>
             </div>
@@ -113,18 +162,22 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
           />
         </div>
 
-        {/* Bottom subtle divider + Month Expense & Month Daily Average */}
-        <div className="mt-5 pt-3.5 border-t border-[#111315]/[0.08] grid grid-cols-2 gap-3">
-          <div className="flex items-baseline justify-between bg-white/45 rounded-2xl px-3.5 py-2.5">
-            <span className="text-[12px] text-[#5C6B73]">本月支出</span>
-            <span className="text-[15px] font-semibold tabular-nums text-[#111315]">
+        {/* Bottom 2-column inset dark glass capsules */}
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <div className="flex items-baseline justify-between gap-2 bg-black/[0.16] border border-white/[0.14] rounded-[18px] px-3.5 py-2.5">
+            <span className="hero-legible text-[12px] font-semibold text-white/65 shrink-0">
+              本月支出
+            </span>
+            <span className="hero-legible text-[15px] font-bold tabular-nums text-white">
               ¥{formatAmount(monthSummary.monthExpense)}
             </span>
           </div>
 
-          <div className="flex items-baseline justify-between bg-white/45 rounded-2xl px-3.5 py-2.5">
-            <span className="text-[12px] text-[#5C6B73]">本月日均</span>
-            <span className="text-[15px] font-semibold tabular-nums text-[#111315]">
+          <div className="flex items-baseline justify-between gap-2 bg-black/[0.16] border border-white/[0.14] rounded-[18px] px-3.5 py-2.5">
+            <span className="hero-legible text-[12px] font-semibold text-white/65 shrink-0">
+              本月日均
+            </span>
+            <span className="hero-legible text-[15px] font-bold tabular-nums text-white">
               ¥{formatAmount(monthSummary.monthDailyAverage)}
             </span>
           </div>
@@ -152,33 +205,33 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
     switch (ys.status) {
       case 'saved':
         return (
-          <p className="text-[13px] font-medium text-[#1E7E4E] tabular-nums flex items-center gap-1">
-            <span>▲</span>
+          <p className="hero-legible text-[13px] font-bold text-[#86EFAC] tabular-nums flex items-center gap-1">
+            <span className="text-[10px]">▲</span>
             <span>昨天为自己省了 ¥{formatAmount(ys.amount)}</span>
           </p>
         );
       case 'exact':
         return (
-          <p className="text-[13px] font-medium text-[#5C6B73]">
+          <p className="hero-legible text-[13px] font-semibold text-white/65">
             昨天刚好卡点花完预算
           </p>
         );
       case 'overspent':
         return (
-          <p className="text-[13px] font-medium text-[#C85A4A] tabular-nums flex items-center gap-1">
-            <span>▼</span>
+          <p className="hero-legible text-[13px] font-bold text-[#FDA4AF] tabular-nums flex items-center gap-1">
+            <span className="text-[10px]">▼</span>
             <span>昨天多花了 ¥{formatAmount(Math.abs(ys.amount))}</span>
           </p>
         );
       case 'first_day':
         return (
-          <p className="text-[13px] font-medium text-[#5C6B73]">
+          <p className="hero-legible text-[13px] font-semibold text-white/65">
             新周期第 1 天 · 开启省钱节奏
           </p>
         );
       case 'cycle_upcoming':
         return (
-          <p className="text-[13px] font-medium text-[#5C6B73]">
+          <p className="hero-legible text-[13px] font-semibold text-white/65">
             将于 {cycle.startDate} 正式开始
           </p>
         );
@@ -187,7 +240,7 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
           <button
             type="button"
             onClick={onStartNewCycle}
-            className="text-[13px] font-medium text-[#111315] underline underline-offset-4 decoration-[#111315]/30 active:opacity-70"
+            className="hero-legible text-[13px] font-bold text-white underline underline-offset-4 decoration-white/40 active:opacity-75"
           >
             本周期已结束 · 开启新周期 →
           </button>
@@ -196,19 +249,19 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
   };
 
   return (
-    <section className="glass-card p-5">
-      {/* Top row: icon + title + remaining days pill */}
+    <section className={HERO_CARD_CLASS}>
+      {/* Top row: icon + title + pure white pearl remaining days pill */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-full bg-white/80 flex items-center justify-center text-[#111315]">
-            <Wallet className="w-3.5 h-3.5" strokeWidth={2} />
+          <div className="w-7 h-7 rounded-full bg-white/[0.16] border border-white/[0.22] flex items-center justify-center text-white/95">
+            <Wallet className="w-3.5 h-3.5" strokeWidth={2.1} />
           </div>
-          <span className="text-[14px] font-medium text-[#5C6B73]">
+          <span className="hero-legible text-[14px] font-bold text-white/90">
             {summary.cycleStatus === 'ended' ? '本周期已结束' : '今日支出'}
           </span>
         </div>
 
-        <span className="bg-[#111315] text-white rounded-full px-3 py-1 text-[12px] font-medium tracking-wide tabular-nums">
+        <span className="bg-white text-[var(--theme-ink)] rounded-full px-3 py-1 text-[12px] font-bold tracking-wide tabular-nums shadow-[0_4px_14px_rgba(0,0,0,0.2)]">
           {summary.cycleStatus === 'ended'
             ? '已结束'
             : summary.cycleStatus === 'upcoming'
@@ -217,29 +270,28 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
         </span>
       </div>
 
-      {/* Main row: Today's spending figure + 7-day mini bar chart */}
+      {/* Main row: Today's spending staggered figure + 7-day mini bar chart */}
       <div className="mt-4 flex items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div
-            className={`text-[38px] leading-[1.08] font-bold tracking-tight tabular-nums ${
-              isTodayOverspent ? 'text-[#C85A4A]' : 'text-[#111315]'
-            }`}
-          >
-            ¥{formatSmartAmount(summary.todayExpense)}
-          </div>
-          <div className="mt-2">{renderYesterdayFeedback()}</div>
+          <StaggeredHeroAmount
+            amount={summary.todayExpense}
+            overspent={isTodayOverspent}
+          />
+          <div className="mt-2.5">{renderYesterdayFeedback()}</div>
         </div>
 
         <SevenDayBars points={recent7Days} maxBarValue={maxBarValue} />
       </div>
 
-      {/* Bottom subtle divider + Total Remaining & Daily Allowance */}
-      <div className="mt-5 pt-3.5 border-t border-[#111315]/[0.08] grid grid-cols-2 gap-3">
-        <div className="flex items-baseline justify-between bg-white/45 rounded-2xl px-3.5 py-2.5">
-          <span className="text-[12px] text-[#5C6B73]">总剩余</span>
+      {/* Bottom 2-column inset dark glass capsules */}
+      <div className="mt-5 grid grid-cols-2 gap-2.5">
+        <div className="flex items-baseline justify-between gap-2 bg-black/[0.16] border border-white/[0.14] rounded-[18px] px-3.5 py-2.5">
+          <span className="hero-legible text-[12px] font-semibold text-white/65 shrink-0">
+            总剩余
+          </span>
           <span
-            className={`text-[15px] font-semibold tabular-nums ${
-              isNegativeTotalRemaining ? 'text-[#C85A4A]' : 'text-[#111315]'
+            className={`hero-legible text-[15px] font-bold tabular-nums ${
+              isNegativeTotalRemaining ? 'text-[#FDA4AF]' : 'text-white'
             }`}
           >
             {isNegativeTotalRemaining ? '-¥' : '¥'}
@@ -247,11 +299,13 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
           </span>
         </div>
 
-        <div className="flex items-baseline justify-between bg-white/45 rounded-2xl px-3.5 py-2.5">
-          <span className="text-[12px] text-[#5C6B73]">日均可花</span>
+        <div className="flex items-baseline justify-between gap-2 bg-black/[0.16] border border-white/[0.14] rounded-[18px] px-3.5 py-2.5">
+          <span className="hero-legible text-[12px] font-semibold text-white/65 shrink-0">
+            日均可花
+          </span>
           <span
-            className={`text-[15px] font-semibold tabular-nums ${
-              isNegativeAllowance ? 'text-[#C85A4A]' : 'text-[#111315]'
+            className={`hero-legible text-[15px] font-bold tabular-nums ${
+              isNegativeAllowance ? 'text-[#FDA4AF]' : 'text-white'
             }`}
           >
             {isNegativeAllowance ? '-¥' : '¥'}

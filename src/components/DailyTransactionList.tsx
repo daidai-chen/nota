@@ -77,8 +77,8 @@ export function DailyTransactionList({
   if (dailyGroups.length === 0) {
     return (
       <section aria-label="每日明细">
-        <div className="bg-white/65 backdrop-blur-md border border-white/50 rounded-[22px] shadow-sm px-4 py-7 text-center">
-          <p className="text-[13px] text-[#5C6B73]">{emptyText}</p>
+        <div className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[22px] px-4 py-7 text-center">
+          <p className="text-[13px] text-white/55">{emptyText}</p>
         </div>
       </section>
     );
@@ -90,17 +90,17 @@ export function DailyTransactionList({
         <div key={group.date} className="space-y-1.5">
           {/* Single-day header outside the card */}
           <div className="flex items-center justify-between px-1.5 text-[12px]">
-            <span className="font-medium text-[#5C6B73] tabular-nums">
+            <span className="font-semibold text-white/60 tabular-nums">
               {group.label}
             </span>
             <div className="flex items-center gap-3 tabular-nums">
-              <span className="text-[#5C6B73]">
+              <span className="text-white/60">
                 支{' '}
                 <span
                   className={
                     group.dayExpense > 0
-                      ? 'font-medium text-[#111315]'
-                      : 'font-medium text-[#5C6B73]'
+                      ? 'font-semibold text-white/90'
+                      : 'font-medium text-white/50'
                   }
                 >
                   {group.dayExpense > 0
@@ -108,13 +108,13 @@ export function DailyTransactionList({
                     : '0'}
                 </span>
               </span>
-              <span className="text-[#5C6B73]">
+              <span className="text-white/60">
                 收{' '}
                 <span
                   className={
                     group.dayIncome > 0
-                      ? 'font-medium text-[#111315]'
-                      : 'font-medium text-[#5C6B73]'
+                      ? 'font-semibold text-white/90'
+                      : 'font-medium text-white/50'
                   }
                 >
                   {group.dayIncome > 0
@@ -125,8 +125,8 @@ export function DailyTransactionList({
             </div>
           </div>
 
-          {/* Merged frosted-glass card for the day's transactions */}
-          <div className="bg-white/65 backdrop-blur-md border border-white/50 rounded-[22px] shadow-sm overflow-hidden divide-y divide-[#111315]/[0.06]">
+          {/* Merged dark smoked glass card for the day's transactions */}
+          <div className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[22px] overflow-hidden divide-y divide-white/[0.08]">
             {group.items.map((tx) => {
               const cat = categoryMap.get(tx.categoryId);
               const isIncome = tx.type === 'income';
@@ -139,28 +139,28 @@ export function DailyTransactionList({
                   key={tx.id}
                   type="button"
                   onClick={() => onEditTransaction(tx)}
-                  className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 active:bg-white/45 transition-colors"
+                  className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 active:bg-white/[0.08] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-[14px] bg-white/85 border border-white flex items-center justify-center text-[#111315] shrink-0">
+                    <div className="w-10 h-10 rounded-[14px] bg-white/[0.10] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
                       <CategoryIcon
                         name={cat?.icon ?? 'Tag'}
                         className="w-[18px] h-[18px]"
                       />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[15px] font-medium text-[#111315] truncate">
+                      <div className="text-[15px] font-semibold text-white truncate">
                         {cat?.name ?? '未分类'}
                       </div>
-                      <div className="text-[12px] text-[#5C6B73] truncate mt-0.5 tabular-nums">
+                      <div className="text-[12px] text-white/50 truncate mt-0.5 tabular-nums">
                         {metaText}
                       </div>
                     </div>
                   </div>
 
                   <span
-                    className={`text-[15px] font-semibold tabular-nums shrink-0 ${
-                      isIncome ? 'text-[#1E7E4E]' : 'text-[#111315]'
+                    className={`text-[15px] font-bold tabular-nums shrink-0 ${
+                      isIncome ? 'text-[#86EFAC]' : 'text-white'
                     }`}
                   >
                     {isIncome ? '+¥' : '-¥'}

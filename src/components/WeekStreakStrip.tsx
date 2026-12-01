@@ -11,8 +11,8 @@ export function WeekStreakStrip({ days }: WeekStreakStripProps) {
   return (
     <section className="glass-card px-4 py-4">
       <div className="flex items-center justify-between mb-3 px-1">
-        <h2 className="text-[15px] font-semibold text-[#111315]">本周节奏</h2>
-        <span className="text-[12px] text-[#5C6B73] tabular-nums">
+        <h2 className="text-[15px] font-bold text-white">本周节奏</h2>
+        <span className="text-[12px] text-white/60 tabular-nums">
           已达标 {passedCount} 天
         </span>
       </div>
@@ -26,7 +26,7 @@ export function WeekStreakStrip({ days }: WeekStreakStripProps) {
             <div key={day.date} className="flex flex-col items-center gap-1.5">
               <span
                 className={`text-[11px] font-medium ${
-                  day.isToday ? 'text-[#111315] font-semibold' : 'text-[#5C6B73]'
+                  day.isToday ? 'text-white font-bold' : 'text-white/55'
                 }`}
               >
                 {day.weekdayLabel}
@@ -35,10 +35,10 @@ export function WeekStreakStrip({ days }: WeekStreakStripProps) {
               <div
                 className={`relative w-9 h-9 rounded-full flex items-center justify-center text-[13px] tabular-nums transition-all ${
                   day.isToday
-                    ? 'bg-white/95 border border-[#111315]/30 text-[#111315] font-semibold shadow-sm'
+                    ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
                     : isFutureOrOutside
-                      ? 'bg-white/45 border border-white/40 text-[#5C6B73]/75'
-                      : 'bg-white/80 border border-white/60 text-[#111315] font-medium'
+                      ? 'bg-white/[0.06] border border-white/[0.08] text-white/40'
+                      : 'bg-white/[0.12] border border-white/[0.14] text-white font-semibold'
                 }`}
               >
                 <span>{day.dayOfMonth}</span>
@@ -46,7 +46,7 @@ export function WeekStreakStrip({ days }: WeekStreakStripProps) {
                 {day.status === 'passed' && (
                   <span
                     aria-label="已达标"
-                    className="absolute -bottom-0.5 -right-0.5 w-[15px] h-[15px] rounded-full bg-[#111315] text-white flex items-center justify-center shadow-sm"
+                    className="absolute -bottom-0.5 -right-0.5 w-[15px] h-[15px] rounded-full bg-[#86EFAC] text-[var(--theme-ink)] flex items-center justify-center shadow-sm"
                   >
                     <Check className="w-2.5 h-2.5" strokeWidth={3} />
                   </span>
@@ -55,7 +55,7 @@ export function WeekStreakStrip({ days }: WeekStreakStripProps) {
                 {day.status === 'overspent' && (
                   <span
                     aria-label="已超支"
-                    className="absolute -bottom-0.5 -right-0.5 w-[13px] h-[13px] rounded-full bg-[#C85A4A] border-2 border-white shadow-sm"
+                    className="absolute -bottom-0.5 -right-0.5 w-[13px] h-[13px] rounded-full bg-[#FDA4AF] border-2 border-[#121524] shadow-sm"
                   />
                 )}
               </div>
