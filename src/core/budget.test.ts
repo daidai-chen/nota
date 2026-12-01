@@ -349,7 +349,7 @@ describe('week streak and 7-day bar chart', () => {
 });
 
 describe('natural month summary for simple mode (getMonthSummary)', () => {
-  it('computes current month metrics using elapsed days up to todayStr', () => {
+  it('computes current month daily average by distinct expense days (multi-day spending)', () => {
     const txs: Transaction[] = [
       createTx({ date: '2026-11-01', amount: 100, type: 'expense' }),
       createTx({ date: '2026-11-05', amount: 50.1, type: 'expense' }),
@@ -366,8 +366,8 @@ describe('natural month summary for simple mode (getMonthSummary)', () => {
     expect(summary.monthIncome).toBe(500);
     expect(summary.monthNet).toBe(200);
     expect(summary.monthTxCount).toBe(5);
-    // Elapsed days = 10 -> 300 / 10 = 30
-    expect(summary.monthDailyAverage).toBe(30);
+    // 4 distinct expense days (11-01, 11-05, 11-09, 11-10) -> 300 / 4 = 75
+    expect(summary.monthDailyAverage).toBe(75);
     expect(summary.todayExpense).toBe(100);
     expect(summary.yesterdayExpense).toBe(49.9);
     expect(summary.last7DaysBars).toHaveLength(7);
@@ -380,8 +380,38 @@ describe('natural month summary for simple mode (getMonthSummary)', () => {
     expect(summary.last7DaysBars.every((b) => b.inCycle)).toBe(true);
   });
 
-  it('computes historical month daily average using full days of that month, including leap-year February', () => {
-    // Leap year February 2028 (29 days)
+  it('computes single-day spending and deduplicates multiple expenses on the same day', () => {
+    // Single-day spending with multiple transactions on the same day
+    const sameDayTxs: Transaction[] = [
+      createTx({ date: '2026-11-08', amount: 18.5, type: 'expense' }),
+      createTx({ date: '2026-11-08', amount: 31.5, type: 'expense' }),
+      createTx({ date: '2026-11-08', amount: 25, type: 'expense' }),
+      // Income on another day must NOT count as an expense day
+      createTx({ date: '2026-11-02', amount: 800, type: 'income' }),
+    ];
+    const singleDay = getMonthSummary(sameDayTxs, '2026-11', '2026-11-20');
+    expect(singleDay.monthExpense).toBe(75);
+    expect(singleDay.monthIncome).toBe(800);
+    expect(singleDay.monthTxCount).toBe(4);
+    // Only 1 distinct expense day (11-08) -> 75 / 1 = 75
+    expect(singleDay.monthDailyAverage).toBe(75);
+
+    // Multi-day with duplicate dates (3 distinct days across 5 expense entries)
+    const multiDupTxs: Transaction[] = [
+      createTx({ date: '2026-11-01', amount: 20, type: 'expense' }),
+      createTx({ date: '2026-11-01', amount: 30, type: 'expense' }),
+      createTx({ date: '2026-11-05', amount: 25, type: 'expense' }),
+      createTx({ date: '2026-11-05', amount: 15, type: 'expense' }),
+      createTx({ date: '2026-11-12', amount: 10, type: 'expense' }),
+    ];
+    const multiDup = getMonthSummary(multiDupTxs, '2026-11', '2026-11-30');
+    expect(multiDup.monthExpense).toBe(100);
+    // 3 distinct expense days -> 100 / 3 = 33.33
+    expect(multiDup.monthDailyAverage).toBe(33.33);
+  });
+
+  it('computes historical month daily average using distinct expense days (consistent with DailyExpenseChart)', () => {
+    // Leap year February 2028 (29 calendar days, 2 distinct expense days)
     const leapTxs: Transaction[] = [
       createTx({ date: '2028-02-01', amount: 145, type: 'expense' }),
       createTx({ date: '2028-02-29', amount: 145, type: 'expense' }),
@@ -393,27 +423,32 @@ describe('natural month summary for simple mode (getMonthSummary)', () => {
     expect(leapFeb.monthIncome).toBe(100);
     expect(leapFeb.monthNet).toBe(-190);
     expect(leapFeb.monthTxCount).toBe(3);
-    // 290 / 29 = 10
-    expect(leapFeb.monthDailyAverage).toBe(10);
+    // 2 distinct expense days -> 290 / 2 = 145
+    expect(leapFeb.monthDailyAverage).toBe(145);
 
-    // Non-leap year February 2026 (28 days)
+    // Historical month with single-day expense
     const nonLeapTxs: Transaction[] = [
       createTx({ date: '2026-02-14', amount: 280, type: 'expense' }),
     ];
     const nonLeapFeb = getMonthSummary(nonLeapTxs, '2026-02', '2026-11-30');
     expect(getDaysInMonth('2026-02')).toBe(28);
-    expect(nonLeapFeb.monthDailyAverage).toBe(10);
+    // 1 distinct expense day -> 280 / 1 = 280
+    expect(nonLeapFeb.monthDailyAverage).toBe(280);
 
-    // 31-day historical month (2026-10)
+    // Historical month with 3 expense days (including same-day duplicates)
     const octTxs: Transaction[] = [
-      createTx({ date: '2026-10-12', amount: 310, type: 'expense' }),
+      createTx({ date: '2026-10-03', amount: 60, type: 'expense' }),
+      createTx({ date: '2026-10-03', amount: 40, type: 'expense' }),
+      createTx({ date: '2026-10-12', amount: 120, type: 'expense' }),
+      createTx({ date: '2026-10-25', amount: 90, type: 'expense' }),
     ];
     const oct = getMonthSummary(octTxs, '2026-10', '2026-11-30');
     expect(getDaysInMonth('2026-10')).toBe(31);
-    expect(oct.monthDailyAverage).toBe(10);
+    // 3 distinct expense days -> 310 / 3 = 103.33
+    expect(oct.monthDailyAverage).toBe(103.33);
   });
 
-  it('handles cross-month boundary on day 1 for yesterdayExpense, last7DaysBars, and elapsedDays=1', () => {
+  it('handles cross-month boundary on day 1 for yesterdayExpense, last7DaysBars, and deduplicated day-1 expenses', () => {
     const txs: Transaction[] = [
       createTx({ date: '2026-11-26', amount: 15, type: 'expense' }),
       createTx({ date: '2026-11-30', amount: 42.5, type: 'expense' }),
@@ -424,7 +459,7 @@ describe('natural month summary for simple mode (getMonthSummary)', () => {
     const summary = getMonthSummary(txs, '2026-12', '2026-12-01');
     expect(summary.monthExpense).toBe(18.3);
     expect(summary.monthTxCount).toBe(2);
-    // Day 1 of current month -> elapsedDays = 1
+    // 2 expenses on the same day -> 1 distinct expense day -> 18.3 / 1 = 18.3
     expect(summary.monthDailyAverage).toBe(18.3);
     expect(summary.todayExpense).toBe(18.3);
     // Yesterday is 2026-11-30 across month boundary
@@ -444,17 +479,33 @@ describe('natural month summary for simple mode (getMonthSummary)', () => {
     expect(summary.last7DaysBars[6].expense).toBe(18.3);
   });
 
-  it('handles empty transactions boundary cleanly with zeroed totals and 7 empty bars', () => {
-    const summary = getMonthSummary([], '2026-11', '2026-11-15');
-    expect(summary.monthExpense).toBe(0);
-    expect(summary.monthIncome).toBe(0);
-    expect(summary.monthNet).toBe(0);
-    expect(summary.monthTxCount).toBe(0);
-    expect(summary.monthDailyAverage).toBe(0);
-    expect(summary.todayExpense).toBe(0);
-    expect(summary.yesterdayExpense).toBe(0);
-    expect(summary.last7DaysBars).toHaveLength(7);
-    expect(summary.last7DaysBars.every((b) => b.expense === 0)).toBe(true);
+  it('returns 0 monthDailyAverage when month has no expenses (empty or income-only)', () => {
+    const emptySummary = getMonthSummary([], '2026-11', '2026-11-15');
+    expect(emptySummary.monthExpense).toBe(0);
+    expect(emptySummary.monthIncome).toBe(0);
+    expect(emptySummary.monthNet).toBe(0);
+    expect(emptySummary.monthTxCount).toBe(0);
+    expect(emptySummary.monthDailyAverage).toBe(0);
+    expect(emptySummary.todayExpense).toBe(0);
+    expect(emptySummary.yesterdayExpense).toBe(0);
+    expect(emptySummary.last7DaysBars).toHaveLength(7);
+    expect(emptySummary.last7DaysBars.every((b) => b.expense === 0)).toBe(true);
+
+    // Month with only income and zero expenses
+    const incomeOnlyTxs: Transaction[] = [
+      createTx({ date: '2026-11-05', amount: 1200, type: 'income' }),
+      createTx({ date: '2026-11-10', amount: 300, type: 'income' }),
+    ];
+    const incomeOnlySummary = getMonthSummary(
+      incomeOnlyTxs,
+      '2026-11',
+      '2026-11-15',
+    );
+    expect(incomeOnlySummary.monthExpense).toBe(0);
+    expect(incomeOnlySummary.monthIncome).toBe(1500);
+    expect(incomeOnlySummary.monthNet).toBe(1500);
+    expect(incomeOnlySummary.monthTxCount).toBe(2);
+    expect(incomeOnlySummary.monthDailyAverage).toBe(0);
   });
 
   it('shifts months across year boundaries and formats labels accurately', () => {

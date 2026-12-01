@@ -142,7 +142,7 @@ export function DailyTransactionList({
                   className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 active:bg-white/45 transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-2xl bg-white/85 border border-white flex items-center justify-center text-[#111315] shrink-0">
+                    <div className="w-10 h-10 rounded-[14px] bg-white/85 border border-white flex items-center justify-center text-[#111315] shrink-0">
                       <CategoryIcon
                         name={cat?.icon ?? 'Tag'}
                         className="w-[18px] h-[18px]"

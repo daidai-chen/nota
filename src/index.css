@@ -60,3 +60,44 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Gentle horizontal shake for invalid calculator input feedback */
+@keyframes nota-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+  88% {
+    transform: translateX(2px);
+  }
+}
+
+.nota-shake {
+  animation: nota-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Progressive enhancement: Apple continuous-curvature Squircle on supported browsers.
+ * Never uses clip-path so backdrop-filter glass and box-shadow stay intact on iOS Safari.
+ * Intentionally excludes .rounded-full / .rounded-t-full pills and circles. */
+@supports (corner-shape: squircle) {
+  .glass-card,
+  .glass-item,
+  .squircle,
+  .rounded-lg,
+  .rounded-xl,
+  .rounded-2xl,
+  .rounded-3xl,
+  [class*='rounded-['],
+  [class*='rounded-t-['] {
+    corner-shape: squircle;
+  }
+}

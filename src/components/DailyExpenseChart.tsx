@@ -1,9 +1,11 @@
 import {
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { X } from 'lucide-react';
 import type { Transaction } from '../types/ledger';
@@ -160,6 +162,105 @@ export function DailyExpenseChart({
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const [chartWidth, setChartWidth] = useState(0);
   const [bubbleSize, setBubbleSize] = useState({ width: 0, height: 44 });
+  const [isScrubbing, setIsScrubbing] = useState(false);
+
+  const scrubRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    active: boolean;
+    verticalLocked: boolean;
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    active: false,
+    verticalLocked: false,
+  });
+
+  const selectDayAtClientX = useCallback(
+    (clientX: number) => {
+      const el = chartAreaRef.current;
+      if (!el || days.length === 0) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = (clientX - rect.left) / rect.width;
+      const clampedIdx = Math.max(
+        0,
+        Math.min(days.length - 1, Math.floor(ratio * days.length)),
+      );
+      const targetDay = days[clampedIdx];
+      if (!targetDay) return;
+      setSelection((prev) =>
+        prev?.scopeKey === scopeKey && prev.date === targetDay.date
+          ? prev
+          : { scopeKey, date: targetDay.date },
+      );
+    },
+    [days, scopeKey],
+  );
+
+  const handleBarsPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (days.length === 0) return;
+    scrubRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      verticalLocked: false,
+    };
+    if (e.pointerType === 'mouse') {
+      scrubRef.current.active = true;
+      setIsScrubbing(true);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      selectDayAtClientX(e.clientX);
+    }
+  };
+
+  const handleBarsPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const s = scrubRef.current;
+    if (s.pointerId !== e.pointerId || s.verticalLocked) return;
+
+    if (!s.active) {
+      const dx = Math.abs(e.clientX - s.startX);
+      const dy = Math.abs(e.clientY - s.startY);
+      if (dy > 10 && dy > dx * 1.2) {
+        s.verticalLocked = true;
+        return;
+      }
+      if (dx >= 5 && dx >= dy) {
+        s.active = true;
+        setIsScrubbing(true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        selectDayAtClientX(e.clientX);
+      }
+      return;
+    }
+
+    selectDayAtClientX(e.clientX);
+  };
+
+  const finishScrub = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    isCancel: boolean,
+  ) => {
+    const s = scrubRef.current;
+    if (s.pointerId !== e.pointerId) return;
+
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    if (!isCancel && !s.active && !s.verticalLocked) {
+      selectDayAtClientX(e.clientX);
+    }
+
+    s.pointerId = null;
+    s.active = false;
+    s.verticalLocked = false;
+    setIsScrubbing(false);
+  };
 
   useLayoutEffect(() => {
     const el = chartAreaRef.current;
@@ -237,7 +338,7 @@ export function DailyExpenseChart({
   );
 
   return (
-    <section className="bg-white/65 backdrop-blur-md border border-white/50 rounded-[28px] p-5 shadow-sm">
+    <section className="glass-card p-5">
       {/* Header: title + optional active category filter pill */}
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -292,7 +393,9 @@ export function DailyExpenseChart({
             {selectedDay && (
               <>
                 <div
-                  className="absolute w-px bg-[#111315]/75 pointer-events-none z-10 transition-all duration-150"
+                  className={`absolute w-px bg-[#111315]/75 pointer-events-none z-10 ${
+                    isScrubbing ? 'transition-none' : 'transition-all duration-150'
+                  }`}
                   style={{
                     left: hasMeasuredLayout
                       ? `${barCenterX}px`
@@ -305,7 +408,11 @@ export function DailyExpenseChart({
                 />
                 <div
                   ref={bubbleRef}
-                  className="absolute top-0 z-20 pointer-events-none bg-[#111315] text-white rounded-xl px-2.5 py-1.5 shadow-md whitespace-nowrap transition-[left] duration-150"
+                  className={`absolute top-0 z-20 pointer-events-none bg-[#111315] text-white rounded-[14px] px-2.5 py-1.5 shadow-md whitespace-nowrap ${
+                    isScrubbing
+                      ? 'transition-none'
+                      : 'transition-[left] duration-150'
+                  }`}
                   style={
                     hasMeasuredLayout
                       ? { left: `${clampedBubbleLeft}px` }
@@ -331,10 +438,14 @@ export function DailyExpenseChart({
               aria-hidden="true"
             />
 
-            {/* Daily Bars Row */}
+            {/* Daily Bars Row (supports tap + horizontal pointer scrub with vertical pan-y preserved) */}
             <div
-              className="absolute inset-x-0 bottom-0 flex items-end"
-              style={{ height: `${PLOT_HEIGHT}px` }}
+              onPointerDown={handleBarsPointerDown}
+              onPointerMove={handleBarsPointerMove}
+              onPointerUp={(e) => finishScrub(e, false)}
+              onPointerCancel={(e) => finishScrub(e, true)}
+              className="absolute inset-x-0 bottom-0 flex items-end cursor-ew-resize"
+              style={{ height: `${PLOT_HEIGHT}px`, touchAction: 'pan-y' }}
               role="listbox"
               aria-label="每日支出柱状图"
             >
@@ -352,11 +463,15 @@ export function DailyExpenseChart({
                     onClick={() =>
                       setSelection({ scopeKey, date: day.date })
                     }
-                    className="flex-1 min-w-0 h-full flex items-end justify-center focus:outline-none group"
+                    className="flex-1 min-w-0 h-full flex items-end justify-center focus:outline-none group touch-pan-y"
                   >
                     {barHeightPx > 0 ? (
                       <span
-                        className={`block ${barWidthClass} rounded-t-full transition-all duration-200 ${
+                        className={`block ${barWidthClass} rounded-t-full ${
+                          isScrubbing
+                            ? 'transition-none'
+                            : 'transition-all duration-200'
+                        } ${
                           isSelected
                             ? 'bg-[#111315]'
                             : 'bg-[#5C6B73]/[0.28] group-hover:bg-[#5C6B73]/45'

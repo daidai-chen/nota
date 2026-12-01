@@ -131,9 +131,9 @@ export function HomePage({
           </div>
 
           <div className="space-y-2.5">
-            <div className="rounded-[22px] bg-white/60 border border-white/70 p-4 flex items-center justify-between gap-3">
+            <div className="rounded-[20px] bg-white/60 border border-white/70 p-4 flex items-center justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-2xl bg-white/90 border border-white flex items-center justify-center text-[#111315] shrink-0 mt-0.5">
+                <div className="w-9 h-9 rounded-xl bg-white/90 border border-white flex items-center justify-center text-[#111315] shrink-0 mt-0.5">
                   <PenLine className="w-4 h-4" strokeWidth={2} />
                 </div>
                 <div className="min-w-0">
@@ -155,9 +155,9 @@ export function HomePage({
               </button>
             </div>
 
-            <div className="rounded-[22px] bg-white/60 border border-white/70 p-4 flex items-center justify-between gap-3">
+            <div className="rounded-[20px] bg-white/60 border border-white/70 p-4 flex items-center justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-2xl bg-white/90 border border-white flex items-center justify-center text-[#111315] shrink-0 mt-0.5">
+                <div className="w-9 h-9 rounded-xl bg-white/90 border border-white flex items-center justify-center text-[#111315] shrink-0 mt-0.5">
                   <Wallet className="w-4 h-4" strokeWidth={2} />
                 </div>
                 <div className="min-w-0">

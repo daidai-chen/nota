@@ -557,12 +557,16 @@ export function getMonthSummary(
   let monthIncomeRaw = 0;
   let monthTxCount = 0;
   const expenseByDate = new Map<string, number>();
+  const monthExpenseDates = new Set<string>();
 
   for (const tx of transactions) {
     if (tx.date.slice(0, 7) === yearMonth) {
       monthTxCount += 1;
       if (tx.type === 'expense') {
         monthExpenseRaw += tx.amount;
+        if (tx.amount > 0) {
+          monthExpenseDates.add(tx.date);
+        }
       } else if (tx.type === 'income') {
         monthIncomeRaw += tx.amount;
       }
@@ -576,12 +580,9 @@ export function getMonthSummary(
   const monthIncome = roundMoney(monthIncomeRaw);
   const monthNet = roundMoney(monthIncome - monthExpense);
 
-  const currentYearMonth = getYearMonth(todayStr);
-  const divisorDays =
-    yearMonth === currentYearMonth
-      ? Math.max(1, parseDateString(todayStr).day)
-      : Math.max(1, getDaysInMonth(yearMonth));
-  const monthDailyAverage = roundMoney(monthExpense / divisorDays);
+  const daysWithExpense = monthExpenseDates.size;
+  const monthDailyAverage =
+    daysWithExpense > 0 ? roundMoney(monthExpense / daysWithExpense) : 0;
 
   const todayExpense = roundMoney(expenseByDate.get(todayStr) ?? 0);
   const yesterdayExpense = roundMoney(expenseByDate.get(yesterdayStr) ?? 0);
