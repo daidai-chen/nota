@@ -1,6 +1,25 @@
 import { useEffect, useState } from 'react';
 import { getSkyThemeForDate, type SkyThemeColors } from '../core/skyTheme';
 
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace(/^#/, '').trim();
+  const expanded =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : clean;
+  const r = parseInt(expanded.slice(0, 2), 16);
+  const g = parseInt(expanded.slice(2, 4), 16);
+  const b = parseInt(expanded.slice(4, 6), 16);
+  return [
+    Number.isFinite(r) ? r : 0,
+    Number.isFinite(g) ? g : 0,
+    Number.isFinite(b) ? b : 0,
+  ];
+}
+
 function syncDocumentSkyTheme(theme: SkyThemeColors) {
   const root = document.documentElement;
   root.style.setProperty('--sky-canvas-bg', theme.canvasBg);
@@ -19,6 +38,7 @@ function syncDocumentSkyTheme(theme: SkyThemeColors) {
   root.style.setProperty('--sky-vignette-bottom', theme.vignetteBottom);
   root.style.setProperty('--theme-ink', theme.themeInk);
 
+  root.style.backgroundColor = theme.themeColor;
   document.body.style.backgroundColor = theme.themeColor;
 
   let metaTheme = document.querySelector<HTMLMetaElement>(
@@ -60,6 +80,9 @@ export function SkyBackdrop() {
       window.clearInterval(timer);
     };
   }, []);
+
+  const [r, g, b] = hexToRgb(theme.themeColor);
+  const topBlendGradient = `linear-gradient(180deg, rgba(${r}, ${g}, ${b}, 1) 0%, rgba(${r}, ${g}, ${b}, 0.72) 28%, rgba(${r}, ${g}, ${b}, 0.25) 60%, rgba(${r}, ${g}, ${b}, 0) 100%)`;
 
   return (
     <div
@@ -128,6 +151,15 @@ export function SkyBackdrop() {
           opacity: theme.blob1Opacity,
           WebkitFilter: 'blur(105px)',
           filter: 'blur(105px)',
+        }}
+      />
+
+      {/* Top Seamless Status-Bar / Dynamic Island Blend Layer */}
+      <div
+        className="absolute top-0 left-0 right-0 pointer-events-none"
+        style={{
+          height: 'calc(env(safe-area-inset-top, 0px) + 140px)',
+          background: topBlendGradient,
         }}
       />
 

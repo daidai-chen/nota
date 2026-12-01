@@ -136,21 +136,21 @@ export function CycleModal({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="text-[12px] font-medium text-white/65">
+            <label className="block min-w-0 w-full overflow-hidden">
+              <span className="block text-[12px] font-medium text-white/65">
                 开始日期
               </span>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 w-full h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
                 required
               />
             </label>
 
-            <label className="block">
-              <span className="text-[12px] font-medium text-white/65">
+            <label className="block min-w-0 w-full overflow-hidden">
+              <span className="block text-[12px] font-medium text-white/65">
                 结束日期
               </span>
               <input
@@ -158,7 +158,7 @@ export function CycleModal({
                 value={endDate}
                 min={startDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 w-full h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
                 required
               />
             </label>
