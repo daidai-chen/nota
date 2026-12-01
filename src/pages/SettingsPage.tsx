@@ -391,7 +391,7 @@ export function SettingsPage({
   };
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+14px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
       {/* App Mode Switcher (Minimalist card + Liquid Spring Capsule) */}
       <section className="glass-card p-5 space-y-3.5">
         <h2 className="text-[15px] font-bold text-white">记账模式</h2>

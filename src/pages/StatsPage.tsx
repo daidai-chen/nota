@@ -245,7 +245,7 @@ export function StatsPage({
   }, [drawerTarget, categoryMap, scopedTxs, activeScopeLabel]);
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+14px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
       {/* Minimalist Top Bar: Spacer + Centered Period/Month Switcher + Search Button */}
       <header className="flex items-center justify-between gap-2 px-1">
         <div className="w-10 h-10 shrink-0" aria-hidden="true" />
