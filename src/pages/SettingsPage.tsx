@@ -1,6 +1,10 @@
-import { useRef, useState } from 'react';
 import {
-  AlertCircle,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import {
   Check,
   Download,
   Pencil,
@@ -29,7 +33,6 @@ interface SettingsPageProps {
   cycles: BudgetCycle[];
   activeCycle: BudgetCycle | null;
   categories: Category[];
-  transactionCount: number;
   lastBackupAt?: string;
   onChangeMode: (mode: AppMode) => void;
   onEditCurrentCycle: () => void;
@@ -42,14 +45,274 @@ interface SettingsPageProps {
   onConfirmImportBackup: (data: LedgerBackupData) => Promise<void>;
 }
 
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const MODE_OPTIONS: { id: AppMode; label: string }[] = [
+  { id: 'budget', label: '预算模式' },
+  { id: 'simple', label: '纯记账' },
+];
+
+const TRACK_PADDING = 3;
+const TRACK_BORDER = 1;
+const DRAG_THRESHOLD_PX = 4;
+const HOLD_MORPH_MS = 140;
+const EDGE_RUBBER_DAMPING = 0.22;
+const SPRING_CURVE = 'cubic-bezier(0.34, 1.4, 0.64, 1)';
+
+function clampModeIndex(idx: number): number {
+  return Math.max(0, Math.min(MODE_OPTIONS.length - 1, idx));
+}
+
+interface ModeLiquidSwitchProps {
+  mode: AppMode | null;
+  onChange: (mode: AppMode) => void;
+}
+
+function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
+  const activeIndex = MODE_OPTIONS.findIndex((item) => item.id === mode);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragOffsetPx, setDragOffsetPx] = useState<number | null>(null);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+
+  const gestureRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    rectLeft: number;
+    slotWidth: number;
+    grabOffset: number;
+    didDrag: boolean;
+    holdTimer: number | null;
+    suppressNextClick: boolean;
+  }>({
+    pointerId: null,
+    startX: 0,
+    rectLeft: 0,
+    slotWidth: 160,
+    grabOffset: 80,
+    didDrag: false,
+    holdTimer: null,
+    suppressNextClick: false,
+  });
+
+  useEffect(() => {
+    return () => {
+      if (gestureRef.current.holdTimer !== null) {
+        window.clearTimeout(gestureRef.current.holdTimer);
+      }
+    };
+  }, []);
+
+  const clearHoldTimer = () => {
+    if (gestureRef.current.holdTimer !== null) {
+      window.clearTimeout(gestureRef.current.holdTimer);
+      gestureRef.current.holdTimer = null;
+    }
+  };
+
+  const computeDampedOffset = (clientX: number) => {
+    const g = gestureRef.current;
+    const maxOffset = g.slotWidth * (MODE_OPTIONS.length - 1);
+    const raw = clientX - g.rectLeft - TRACK_PADDING - g.grabOffset;
+    if (raw < 0) {
+      return raw * EDGE_RUBBER_DAMPING;
+    }
+    if (raw > maxOffset) {
+      return maxOffset + (raw - maxOffset) * EDGE_RUBBER_DAMPING;
+    }
+    return raw;
+  };
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = trackRef.current;
+    if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    const borderLeft = el.clientLeft || TRACK_BORDER;
+    const innerWidth = el.clientWidth || rect.width - TRACK_BORDER * 2;
+    const slotWidth = Math.max(
+      1,
+      (innerWidth - TRACK_PADDING * 2) / MODE_OPTIONS.length,
+    );
+    const localX = e.clientX - (rect.left + borderLeft) - TRACK_PADDING;
+    const downIndex = clampModeIndex(Math.floor(localX / slotWidth));
+    const startedOnActive = activeIndex >= 0 && downIndex === activeIndex;
+    const activeStartX = Math.max(0, activeIndex) * slotWidth;
+    const grabOffset = startedOnActive
+      ? Math.max(
+          slotWidth * 0.25,
+          Math.min(slotWidth * 0.75, localX - activeStartX),
+        )
+      : slotWidth / 2;
+
+    el.setPointerCapture(e.pointerId);
+    clearHoldTimer();
+
+    gestureRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      rectLeft: rect.left + borderLeft,
+      slotWidth,
+      grabOffset,
+      didDrag: false,
+      holdTimer: window.setTimeout(() => {
+        if (gestureRef.current.pointerId !== e.pointerId) return;
+        gestureRef.current.didDrag = true;
+        const offset = computeDampedOffset(gestureRef.current.startX);
+        setIsDragging(true);
+        setDragOffsetPx(offset);
+        setHoveredIndex(clampModeIndex(Math.round(offset / slotWidth)));
+      }, HOLD_MORPH_MS),
+      suppressNextClick: false,
+    };
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (g.pointerId !== e.pointerId) return;
+
+    if (!g.didDrag && Math.abs(e.clientX - g.startX) >= DRAG_THRESHOLD_PX) {
+      clearHoldTimer();
+      g.didDrag = true;
+      setIsDragging(true);
+    }
+
+    if (g.didDrag) {
+      const offset = computeDampedOffset(e.clientX);
+      setDragOffsetPx(offset);
+      setHoveredIndex(clampModeIndex(Math.round(offset / g.slotWidth)));
+    }
+  };
+
+  const finishGesture = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    cancelled: boolean,
+  ) => {
+    const g = gestureRef.current;
+    if (g.pointerId !== e.pointerId) return;
+
+    clearHoldTimer();
+    const el = trackRef.current;
+    if (el && el.hasPointerCapture(e.pointerId)) {
+      el.releasePointerCapture(e.pointerId);
+    }
+
+    let targetIndex = activeIndex;
+    if (!cancelled) {
+      if (g.didDrag) {
+        const finalOffset = computeDampedOffset(e.clientX);
+        targetIndex = clampModeIndex(Math.round(finalOffset / g.slotWidth));
+      } else {
+        const localX = e.clientX - g.rectLeft - TRACK_PADDING;
+        targetIndex = clampModeIndex(Math.floor(localX / g.slotWidth));
+      }
+      g.suppressNextClick = true;
+      window.setTimeout(() => {
+        gestureRef.current.suppressNextClick = false;
+      }, 80);
+    }
+
+    g.pointerId = null;
+    g.didDrag = false;
+    setIsDragging(false);
+    setDragOffsetPx(null);
+    setHoveredIndex(null);
+
+    if (!cancelled) {
+      const nextMode = MODE_OPTIONS[targetIndex]?.id;
+      if (nextMode && nextMode !== mode) {
+        onChange(nextMode);
+      }
+    }
+  };
+
+  const highlightedIndex =
+    isDragging && hoveredIndex !== null ? hoveredIndex : activeIndex;
+  const showThumb = isDragging || activeIndex >= 0;
+
+  const thumbTransform =
+    isDragging && dragOffsetPx !== null
+      ? `translate3d(${dragOffsetPx}px, 0, 0)`
+      : `translate3d(${Math.max(0, activeIndex) * 100}%, 0, 0)`;
+
+  return (
+    <div
+      ref={trackRef}
+      role="tablist"
+      aria-label="记账模式切换"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={(e) => finishGesture(e, false)}
+      onPointerCancel={(e) => finishGesture(e, true)}
+      style={{ touchAction: 'none' }}
+      className="relative w-full h-[46px] rounded-full p-[3px] bg-white/[0.08] backdrop-blur-xl border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] grid grid-cols-2 select-none"
+    >
+      {/* Pure white pearl liquid-glass sliding droplet (concentric capsule, no overflow-hidden) */}
+      {showThumb && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc((100%-6px)/2)] will-change-transform"
+          style={{
+            transform: thumbTransform,
+            transition: isDragging
+              ? 'none'
+              : `transform 380ms ${SPRING_CURVE}`,
+          }}
+        >
+          <div
+            className={`w-full h-full rounded-full bg-white transition-[transform,box-shadow] duration-200 ${
+              isDragging
+                ? 'shadow-[0_6px_20px_rgba(0,0,0,0.28)]'
+                : 'shadow-[0_2px_12px_rgba(0,0,0,0.20)]'
+            }`}
+            style={{
+              transform: isDragging ? 'scale(1.06)' : 'scale(1)',
+              transitionTimingFunction: SPRING_CURVE,
+            }}
+          />
+        </div>
+      )}
+
+      {MODE_OPTIONS.map((opt, index) => {
+        const isActive = mode === opt.id;
+        const isHighlighted = highlightedIndex === index;
+
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            onClick={() => {
+              if (gestureRef.current.suppressNextClick) return;
+              onChange(opt.id);
+            }}
+            className={`relative z-10 h-full rounded-full flex items-center justify-center text-[13px] transition-colors duration-200 focus:outline-none touch-none ${
+              isHighlighted
+                ? 'text-[var(--theme-ink)] font-bold'
+                : 'text-white/75 font-semibold'
+            }`}
+          >
+            <span
+              className="inline-block transition-transform duration-200"
+              style={{
+                transform: isHighlighted ? 'scale(1.03)' : 'scale(1)',
+                transitionTimingFunction: SPRING_CURVE,
+              }}
+            >
+              {opt.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function SettingsPage({
   mode,
   cycles,
   activeCycle,
   categories,
-  transactionCount,
   lastBackupAt,
   onChangeMode,
   onEditCurrentCycle,
@@ -78,13 +341,6 @@ export function SettingsPage({
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const needsBackupReminder = (() => {
-    if (cycles.length === 0 && transactionCount === 0) return false;
-    if (!lastBackupAt) return true;
-    const elapsed = Date.now() - new Date(lastBackupAt).getTime();
-    return Number.isNaN(elapsed) || elapsed > SEVEN_DAYS_MS;
-  })();
 
   const filteredCats = categories.filter((c) => c.type === catTab);
 
@@ -157,89 +413,12 @@ export function SettingsPage({
     setShowAddCat(false);
   };
 
-  const isSimpleMode = mode === 'simple';
-
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
-      <header className="px-1">
-        <h1 className="text-[24px] font-extrabold tracking-tight text-white leading-tight">
-          设置
-        </h1>
-        <p className="text-[12.5px] font-semibold text-white/60 mt-0.5">
-          {isSimpleMode
-            ? '记账模式 · 自定义分类 · 本地备份'
-            : '记账模式 · 周期管理 · 自定义分类 · 本地备份'}
-        </p>
-      </header>
-
-      {/* Gentle 7-day backup reminder */}
-      {needsBackupReminder && (
-        <div className="bg-white/[0.08] backdrop-blur-xl border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] rounded-[22px] px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <AlertCircle className="w-4 h-4 text-white/75 shrink-0" />
-            <p className="text-[12px] text-white/85 leading-snug">
-              {lastBackupAt
-                ? '距离上次备份已超过 7 天，建议导出一份 JSON 备份'
-                : '数据仅保存在本机浏览器，建议定期导出 JSON 备份'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleExport}
-            className="px-3 py-1 rounded-full bg-white text-[var(--theme-ink)] text-[11px] font-bold shrink-0 shadow-sm active:scale-95 transition-transform"
-          >
-            去备份
-          </button>
-        </div>
-      )}
-
-      {/* App Mode Switcher */}
-      <section className="glass-card p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-bold text-white">记账模式</h2>
-          <span className="text-[12px] text-white/55">账单与分类完全共用</span>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="记账模式切换"
-          className="bg-white/[0.08] p-1 rounded-full border border-white/[0.12] grid grid-cols-2 gap-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'budget'}
-            onClick={() => onChangeMode('budget')}
-            className={`h-9 rounded-full text-[13px] transition-all ${
-              mode === 'budget'
-                ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
-                : 'text-white/65 font-semibold'
-            }`}
-          >
-            预算模式
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'simple'}
-            onClick={() => onChangeMode('simple')}
-            className={`h-9 rounded-full text-[13px] transition-all ${
-              mode === 'simple'
-                ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
-                : 'text-white/65 font-semibold'
-            }`}
-          >
-            纯记账
-          </button>
-        </div>
-
-        <p className="text-[12px] text-white/60 leading-relaxed">
-          {mode === 'simple'
-            ? '当前为纯记账模式，按自然月统计每日收支与月度日均，无需设置预算。'
-            : mode === 'budget'
-              ? '当前为预算模式，按自定义生活费周期追踪日均可花、总剩余与昨日省钱。'
-              : '请选择适合你的记账模式，随时可自由切换，历史账单与分类完全互通。'}
-        </p>
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+      {/* App Mode Switcher (Minimalist card + Liquid Spring Capsule) */}
+      <section className="glass-card p-5 space-y-3.5">
+        <h2 className="text-[15px] font-bold text-white">记账模式</h2>
+        <ModeLiquidSwitch mode={mode} onChange={onChangeMode} />
       </section>
 
       {/* Cycle & Budget Management (shown in budget mode) */}

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import type {
   AppMode,
   BudgetCycle,
@@ -10,6 +10,7 @@ import {
   addMonths,
   formatAmount,
   formatCycleRangeName,
+  formatSmartAmount,
   formatYearMonthLabel,
   getCycleTotalExpense,
   getCycleTotalIncome,
@@ -21,7 +22,10 @@ import {
   getYearMonth,
   roundMoney,
 } from '../core/budget';
+import { formatDayHeadingWithWeekday } from '../core/search';
 import { DailyExpenseChart } from '../components/DailyExpenseChart';
+import { TransactionDrawer } from '../components/TransactionDrawer';
+import { GlobalSearchDrawer } from '../components/GlobalSearchDrawer';
 import { CategoryIcon } from '../utils/icons';
 
 interface StatsPageProps {
@@ -31,7 +35,13 @@ interface StatsPageProps {
   activeCycleId: string | null;
   categories: Category[];
   transactions: Transaction[];
+  onEditTransaction: (tx: Transaction) => void;
 }
+
+type DrillDownTarget =
+  | { type: 'category'; categoryId: string }
+  | { type: 'day'; date: string }
+  | null;
 
 export function StatsPage({
   mode,
@@ -40,6 +50,7 @@ export function StatsPage({
   activeCycleId,
   categories,
   transactions,
+  onEditTransaction,
 }: StatsPageProps) {
   const isSimpleMode = mode === 'simple';
   const currentYearMonth = getYearMonth(today);
@@ -50,7 +61,21 @@ export function StatsPage({
   const [selectedYearMonth, setSelectedYearMonth] = useState<string>(
     () => currentYearMonth,
   );
-  const [filterCategoryId, setFilterCategoryId] = useState<string | null>(null);
+  const [drawerTarget, setDrawerTarget] = useState<DrillDownTarget>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  // Order cycles chronologically (oldest -> newest) so '<' moves back and '>' moves forward
+  const orderedCycles = useMemo(() => {
+    return [...cycles].sort((a, b) => {
+      if (a.startDate !== b.startDate) {
+        return a.startDate < b.startDate ? -1 : 1;
+      }
+      if (a.endDate !== b.endDate) {
+        return a.endDate < b.endDate ? -1 : 1;
+      }
+      return a.createdAt - b.createdAt;
+    });
+  }, [cycles]);
 
   useEffect(() => {
     if (!selectedCycleId || !cycles.some((c) => c.id === selectedCycleId)) {
@@ -68,6 +93,18 @@ export function StatsPage({
     () => cycles.find((c) => c.id === selectedCycleId) ?? null,
     [cycles, selectedCycleId],
   );
+
+  const currentCycleIndex = useMemo(
+    () =>
+      selectedCycle
+        ? orderedCycles.findIndex((c) => c.id === selectedCycle.id)
+        : -1,
+    [orderedCycles, selectedCycle],
+  );
+
+  const canGoPrevCycle = currentCycleIndex > 0;
+  const canGoNextCycle =
+    currentCycleIndex >= 0 && currentCycleIndex < orderedCycles.length - 1;
 
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -139,88 +176,182 @@ export function StatsPage({
   const chartEndDate = isSimpleMode
     ? `${selectedYearMonth}-${monthEndDay}`
     : (selectedCycle?.endDate ?? '');
-  const filterCategoryName = filterCategoryId
-    ? (categoryMap.get(filterCategoryId)?.name ?? '未分类')
-    : null;
+
+  const activeScopeLabel = isSimpleMode
+    ? formatYearMonthLabel(selectedYearMonth)
+    : selectedCycle
+      ? selectedCycle.name ||
+        formatCycleRangeName(selectedCycle.startDate, selectedCycle.endDate)
+      : '';
+
+  const handleCloseDrawer = useCallback(() => {
+    setDrawerTarget(null);
+  }, []);
+
+  const handleSelectDayDetail = useCallback((date: string) => {
+    setDrawerTarget({ type: 'day', date });
+  }, []);
+
+  // Derive live drill-down drawer content from current scoped transactions
+  const drawerView = useMemo(() => {
+    if (!drawerTarget) {
+      return {
+        open: false,
+        title: '',
+        subtitle: '',
+        iconName: undefined as string | undefined,
+        displayMode: 'category' as const,
+        transactions: [] as Transaction[],
+        emptyText: '暂无账单明细',
+      };
+    }
+
+    if (drawerTarget.type === 'category') {
+      const cat = categoryMap.get(drawerTarget.categoryId);
+      const list = scopedTxs.filter(
+        (tx) => tx.type === 'expense' && tx.categoryId === drawerTarget.categoryId,
+      );
+      const total = roundMoney(list.reduce((sum, tx) => sum + tx.amount, 0));
+      return {
+        open: true,
+        title: cat?.name ?? '未分类',
+        subtitle: `${activeScopeLabel} · 共 ${list.length} 笔 · 合计 ¥${formatSmartAmount(total)}`,
+        iconName: cat?.icon ?? 'Tag',
+        displayMode: 'category' as const,
+        transactions: list,
+        emptyText: '该分类暂无支出明细',
+      };
+    }
+
+    const dayList = scopedTxs.filter((tx) => tx.date === drawerTarget.date);
+    let dayExpenseRaw = 0;
+    let dayIncomeRaw = 0;
+    for (const tx of dayList) {
+      if (tx.type === 'expense') dayExpenseRaw += tx.amount;
+      else dayIncomeRaw += tx.amount;
+    }
+    const dayExpense = roundMoney(dayExpenseRaw);
+    const dayIncome = roundMoney(dayIncomeRaw);
+
+    return {
+      open: true,
+      title: formatDayHeadingWithWeekday(drawerTarget.date),
+      subtitle: `支 ¥${formatSmartAmount(dayExpense)} · 收 ¥${formatSmartAmount(dayIncome)} · 共 ${dayList.length} 笔`,
+      iconName: undefined,
+      displayMode: 'day' as const,
+      transactions: dayList,
+      emptyText: '当天暂无收支记录',
+    };
+  }, [drawerTarget, categoryMap, scopedTxs, activeScopeLabel]);
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
-      {/* Header + Cycle or Natural Month Switcher */}
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+      {/* Minimalist Top Bar: Spacer + Centered Period/Month Switcher + Search Button */}
       <header className="flex items-center justify-between gap-2 px-1">
-        <div>
-          <h1 className="text-[24px] font-extrabold tracking-tight text-white leading-tight">
-            {isSimpleMode ? '月度统计' : '周期统计'}
-          </h1>
-          <p className="text-[12.5px] font-semibold text-white/60 mt-0.5 tabular-nums">
-            {isSimpleMode
-              ? `${selectedYearMonth}-01 ~ ${selectedYearMonth}-${monthEndDay}`
-              : selectedCycle
-                ? `${selectedCycle.startDate} ~ ${selectedCycle.endDate}`
-                : '暂无周期数据'}
-          </p>
+        <div className="w-10 h-10 shrink-0" aria-hidden="true" />
+
+        {/* Centered Compact Period / Month Switcher */}
+        <div className="min-w-0 flex-1 flex justify-center">
+          {isSimpleMode ? (
+            <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+              <button
+                type="button"
+                aria-label="上个月"
+                onClick={() => {
+                  setSelectedYearMonth((prev) => addMonths(prev, -1));
+                  setDrawerTarget(null);
+                }}
+                className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="px-2 text-[13px] font-bold text-white tabular-nums min-w-[78px] text-center truncate">
+                {formatYearMonthLabel(selectedYearMonth)}
+              </span>
+              <button
+                type="button"
+                aria-label="下个月"
+                disabled={!canGoNextMonth}
+                onClick={() => {
+                  if (!canGoNextMonth) return;
+                  setSelectedYearMonth((prev) => addMonths(prev, 1));
+                  setDrawerTarget(null);
+                }}
+                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                  canGoNextMonth
+                    ? 'text-white active:bg-white/[0.14]'
+                    : 'text-white/25 cursor-not-allowed'
+                }`}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : orderedCycles.length > 0 && selectedCycle ? (
+            <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+              <button
+                type="button"
+                aria-label="上一个周期"
+                disabled={!canGoPrevCycle}
+                onClick={() => {
+                  if (!canGoPrevCycle) return;
+                  const prevCycle = orderedCycles[currentCycleIndex - 1];
+                  if (prevCycle) {
+                    setSelectedCycleId(prevCycle.id);
+                    setDrawerTarget(null);
+                  }
+                }}
+                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                  canGoPrevCycle
+                    ? 'text-white active:bg-white/[0.14]'
+                    : 'text-white/25 cursor-not-allowed'
+                }`}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="px-2 text-[13px] font-bold text-white tabular-nums text-center truncate max-w-[164px]">
+                {selectedCycle.name ||
+                  formatCycleRangeName(
+                    selectedCycle.startDate,
+                    selectedCycle.endDate,
+                  )}
+              </span>
+              <button
+                type="button"
+                aria-label="下一个周期"
+                disabled={!canGoNextCycle}
+                onClick={() => {
+                  if (!canGoNextCycle) return;
+                  const nextCycle = orderedCycles[currentCycleIndex + 1];
+                  if (nextCycle) {
+                    setSelectedCycleId(nextCycle.id);
+                    setDrawerTarget(null);
+                  }
+                }}
+                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                  canGoNextCycle
+                    ? 'text-white active:bg-white/[0.14]'
+                    : 'text-white/25 cursor-not-allowed'
+                }`}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <span className="text-[14px] font-bold text-white/75 tracking-tight">
+              暂无周期
+            </span>
+          )}
         </div>
 
-        {isSimpleMode ? (
-          <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm shrink-0">
-            <button
-              type="button"
-              aria-label="上个月"
-              onClick={() => {
-                setSelectedYearMonth((prev) => addMonths(prev, -1));
-                setFilterCategoryId(null);
-              }}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="px-1.5 text-[12px] font-bold text-white tabular-nums min-w-[74px] text-center">
-              {formatYearMonthLabel(selectedYearMonth)}
-            </span>
-            <button
-              type="button"
-              aria-label="下个月"
-              disabled={!canGoNextMonth}
-              onClick={() => {
-                if (!canGoNextMonth) return;
-                setSelectedYearMonth((prev) => addMonths(prev, 1));
-                setFilterCategoryId(null);
-              }}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
-                canGoNextMonth
-                  ? 'text-white active:bg-white/[0.14]'
-                  : 'text-white/25 cursor-not-allowed'
-              }`}
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        ) : (
-          cycles.length > 0 && (
-            <div className="relative">
-              <select
-                aria-label="切换周期"
-                value={selectedCycleId ?? ''}
-                onChange={(e) => {
-                  setSelectedCycleId(e.target.value);
-                  setFilterCategoryId(null);
-                }}
-                className="appearance-none bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full pl-3.5 pr-8 py-2 text-[12px] font-bold text-white shadow-sm focus:outline-none max-w-[165px] truncate [color-scheme:dark]"
-              >
-                {cycles.map((c) => (
-                  <option
-                    key={c.id}
-                    value={c.id}
-                    className="bg-[#121524] text-white"
-                  >
-                    {c.name || formatCycleRangeName(c.startDate, c.endDate)}
-                    {c.id === activeCycleId ? ' (当前)' : ''}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-white/65 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
-            </div>
-          )
-        )}
+        {/* Smoked Glass Global Search Button */}
+        <button
+          type="button"
+          aria-label="搜索历史账单"
+          onClick={() => setSearchOpen(true)}
+          className="w-10 h-10 rounded-full bg-white/[0.14] backdrop-blur-xl border border-white/[0.22] text-white flex items-center justify-center active:scale-95 transition-transform shrink-0 shadow-[0_6px_20px_rgba(0,0,0,0.18)]"
+        >
+          <Search className="w-[18px] h-[18px]" strokeWidth={2.2} />
+        </button>
       </header>
 
       {!isSimpleMode && !selectedCycle ? (
@@ -318,20 +449,10 @@ export function StatsPage({
             )}
           </section>
 
-          {/* Category Breakdown */}
+          {/* Category Breakdown — tap row to drill down into bottom TransactionDrawer */}
           <section className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[24px] p-5">
             <div className="flex items-center justify-between mb-3.5">
               <h2 className="text-[15px] font-bold text-white">支出分类占比</h2>
-              {filterCategoryId && (
-                <button
-                  type="button"
-                  onClick={() => setFilterCategoryId(null)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-[var(--theme-ink)] text-[11px] font-bold shadow-sm active:scale-95 transition-transform"
-                >
-                  <span>清除筛选</span>
-                  <X className="w-3 h-3" />
-                </button>
-              )}
             </div>
 
             {categoryBreakdown.length === 0 ? (
@@ -340,72 +461,92 @@ export function StatsPage({
               </p>
             ) : (
               <div className="space-y-3">
-                {categoryBreakdown.map((item) => {
-                  const isSelected = filterCategoryId === item.categoryId;
-                  return (
-                    <button
-                      key={item.categoryId}
-                      type="button"
-                      onClick={() =>
-                        setFilterCategoryId((prev) =>
-                          prev === item.categoryId ? null : item.categoryId,
-                        )
-                      }
-                      className={`w-full text-left p-2.5 rounded-2xl transition-all ${
-                        isSelected
-                          ? 'bg-white/[0.14] ring-1 ring-white/30 shadow-sm'
-                          : 'bg-white/[0.05] hover:bg-white/[0.09]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[13px] mb-1.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-7 h-7 rounded-xl bg-white/[0.10] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
-                            <CategoryIcon
-                              name={item.category?.icon ?? 'Tag'}
-                              className="w-3.5 h-3.5"
-                            />
-                          </span>
-                          <span className="font-semibold text-white truncate">
-                            {item.category?.name ?? '未分类'}
-                          </span>
-                          <span className="text-[11px] text-white/50">
-                            {item.count} 笔
-                          </span>
-                        </div>
-                        <div className="tabular-nums shrink-0">
-                          <span className="font-bold text-white">
-                            ¥{formatAmount(item.amount)}
-                          </span>
-                          <span className="text-[11px] text-white/55 ml-1.5">
-                            {item.percent.toFixed(1)}%
-                          </span>
-                        </div>
+                {categoryBreakdown.map((item) => (
+                  <button
+                    key={item.categoryId}
+                    type="button"
+                    onClick={() =>
+                      setDrawerTarget({
+                        type: 'category',
+                        categoryId: item.categoryId,
+                      })
+                    }
+                    className="w-full text-left p-2.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.09] active:bg-white/[0.12] active:scale-[0.99] transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[13px] mb-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-7 h-7 rounded-xl bg-white/[0.10] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
+                          <CategoryIcon
+                            name={item.category?.icon ?? 'Tag'}
+                            className="w-3.5 h-3.5"
+                          />
+                        </span>
+                        <span className="font-semibold text-white truncate">
+                          {item.category?.name ?? '未分类'}
+                        </span>
+                        <span className="text-[11px] text-white/50 shrink-0 tabular-nums">
+                          {item.count} 笔
+                        </span>
                       </div>
-
-                      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-white/75 to-white transition-all duration-300"
-                          style={{ width: `${Math.max(4, item.percent)}%` }}
+                      <div className="flex items-center gap-1 tabular-nums shrink-0">
+                        <span className="font-bold text-white">
+                          ¥{formatAmount(item.amount)}
+                        </span>
+                        <span className="text-[11px] text-white/55 ml-0.5">
+                          {item.percent.toFixed(1)}%
+                        </span>
+                        <ChevronRight
+                          className="w-4 h-4 text-white/40 shrink-0"
+                          aria-hidden="true"
                         />
                       </div>
-                    </button>
-                  );
-                })}
+                    </div>
+
+                    <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-white/75 to-white transition-all duration-300"
+                        style={{ width: `${Math.max(4, item.percent)}%` }}
+                      />
+                    </div>
+                  </button>
+                ))}
               </div>
             )}
           </section>
 
-          {/* Daily Expense Bar Chart */}
+          {/* Daily Expense Bar Chart — tap selected day's floating bubble for single-day drill-down */}
           <DailyExpenseChart
             startDate={chartStartDate}
             endDate={chartEndDate}
             transactions={scopedTxs}
-            filterCategoryId={filterCategoryId}
-            filterCategoryName={filterCategoryName}
-            onClearFilter={() => setFilterCategoryId(null)}
+            onSelectDayDetail={handleSelectDayDetail}
           />
         </>
       )}
+
+      {/* Unified Dark Smoked Glass Drill-down Drawer */}
+      <TransactionDrawer
+        open={drawerView.open}
+        title={drawerView.title}
+        subtitle={drawerView.subtitle}
+        iconName={drawerView.iconName}
+        displayMode={drawerView.displayMode}
+        transactions={drawerView.transactions}
+        categories={categories}
+        emptyText={drawerView.emptyText}
+        onClose={handleCloseDrawer}
+        onEditTransaction={onEditTransaction}
+      />
+
+      {/* Global Historical Transaction Search Drawer */}
+      <GlobalSearchDrawer
+        open={searchOpen}
+        today={today}
+        transactions={transactions}
+        categories={categories}
+        onClose={() => setSearchOpen(false)}
+        onEditTransaction={onEditTransaction}
+      />
     </main>
   );
 }

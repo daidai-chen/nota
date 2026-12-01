@@ -316,6 +316,10 @@ export function App() {
           activeCycleId={activeCycleId}
           categories={categories}
           transactions={transactions}
+          onEditTransaction={(tx) => {
+            setEditingTx(tx);
+            setQuickAddOpen(true);
+          }}
         />
       )}
 
@@ -325,7 +329,6 @@ export function App() {
           cycles={cycles}
           activeCycle={activeCycle}
           categories={categories}
-          transactionCount={transactions.length}
           lastBackupAt={lastBackupAt}
           onChangeMode={handleChangeMode}
           onEditCurrentCycle={() => {

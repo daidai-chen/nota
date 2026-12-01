@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { X } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import type { Transaction } from '../types/ledger';
 import {
   addDays,
@@ -24,6 +24,7 @@ export interface DailyExpenseChartProps {
   filterCategoryId?: string | null;
   filterCategoryName?: string | null;
   onClearFilter?: () => void;
+  onSelectDayDetail?: (date: string) => void;
 }
 
 interface DayPoint {
@@ -69,6 +70,7 @@ export function DailyExpenseChart({
   filterCategoryId = null,
   filterCategoryName = null,
   onClearFilter,
+  onSelectDayDetail,
 }: DailyExpenseChartProps) {
   const scopeKey = `${startDate}|${endDate}|${filterCategoryId ?? ''}`;
 
@@ -159,7 +161,7 @@ export function DailyExpenseChart({
   );
 
   const chartAreaRef = useRef<HTMLDivElement | null>(null);
-  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const bubbleRef = useRef<HTMLButtonElement | null>(null);
   const [chartWidth, setChartWidth] = useState(0);
   const [bubbleSize, setBubbleSize] = useState({ width: 0, height: 44 });
   const [isScrubbing, setIsScrubbing] = useState(false);
@@ -280,6 +282,8 @@ export function DailyExpenseChart({
     return () => window.removeEventListener('resize', measure);
   }, [hasExpense]);
 
+  const hasDetailAction = Boolean(onSelectDayDetail);
+
   useLayoutEffect(() => {
     const el = bubbleRef.current;
     if (!el) return;
@@ -287,7 +291,7 @@ export function DailyExpenseChart({
       width: el.offsetWidth,
       height: el.offsetHeight,
     });
-  }, [selectedDay?.date, selectedDay?.amount, chartWidth, hasExpense]);
+  }, [selectedDay?.date, selectedDay?.amount, chartWidth, hasExpense, hasDetailAction]);
 
   const tickIndices = useMemo(
     () => getXAxisTickIndices(days.length),
@@ -406,12 +410,25 @@ export function DailyExpenseChart({
                   }}
                   aria-hidden="true"
                 />
-                <div
+                <button
                   ref={bubbleRef}
-                  className={`absolute top-0 z-20 pointer-events-none bg-white text-[var(--theme-ink)] rounded-[14px] px-2.5 py-1.5 shadow-lg whitespace-nowrap ${
+                  type="button"
+                  disabled={!onSelectDayDetail}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onSelectDayDetail) {
+                      onSelectDayDetail(selectedDay.date);
+                    }
+                  }}
+                  aria-label={`查看 ${selectedDay.label} 收支明细`}
+                  className={`absolute top-0 z-20 bg-white text-[var(--theme-ink)] rounded-[14px] pl-2.5 ${
+                    onSelectDayDetail
+                      ? 'pr-1.5 pointer-events-auto cursor-pointer active:scale-95'
+                      : 'pr-2.5 pointer-events-none'
+                  } py-1.5 shadow-lg whitespace-nowrap inline-flex items-center gap-1 ${
                     isScrubbing
                       ? 'transition-none'
-                      : 'transition-[left] duration-150'
+                      : 'transition-[left,transform] duration-150'
                   }`}
                   style={
                     hasMeasuredLayout
@@ -422,13 +439,22 @@ export function DailyExpenseChart({
                         }
                   }
                 >
-                  <div className="text-[10px] font-semibold opacity-65 leading-tight text-center tabular-nums">
-                    {selectedDay.label}
+                  <div className="text-center">
+                    <div className="text-[10px] font-semibold opacity-65 leading-tight tabular-nums">
+                      {selectedDay.label}
+                    </div>
+                    <div className="text-[13px] font-extrabold tabular-nums leading-tight mt-0.5">
+                      ¥{formatSmartAmount(selectedDay.amount)}
+                    </div>
                   </div>
-                  <div className="text-[13px] font-extrabold tabular-nums leading-tight mt-0.5 text-center">
-                    ¥{formatSmartAmount(selectedDay.amount)}
-                  </div>
-                </div>
+                  {onSelectDayDetail && (
+                    <ChevronRight
+                      className="w-3.5 h-3.5 opacity-45 shrink-0"
+                      strokeWidth={2.4}
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
               </>
             )}
 

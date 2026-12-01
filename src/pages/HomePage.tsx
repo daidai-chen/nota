@@ -15,6 +15,7 @@ import {
   getMonthTransactions,
   getRecent7DaysSpending,
   getYearMonth,
+  parseDateString,
 } from '../core/budget';
 import { BudgetHeroCard } from '../components/BudgetHeroCard';
 import { DailyTransactionList } from '../components/DailyTransactionList';
@@ -83,33 +84,40 @@ export function HomePage({
       ? '当前周期暂无账单，点击右上角 + 记一笔'
       : '暂无账单记录，点击右上角 + 记一笔';
 
-  const headerSubtitle = isSimpleMode
-    ? formatYearMonthLabel(currentYearMonth)
-    : isUnselectedNewUser
-      ? '选择你的记账方式'
-      : activeCycle
-        ? activeCycle.name ||
-          formatCycleRangeName(activeCycle.startDate, activeCycle.endDate)
-        : '尚未开启记账周期';
+  const { month: currentMonth } = parseDateString(today);
+  const showBudgetHeader = !isSimpleMode && activeCycle !== null;
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
-      {/* Top Header: Title + Subtitle + Pure White Pearl '+' Button */}
-      <header className="flex items-center justify-between px-1">
-        <div>
-          <h1 className="text-[24px] font-extrabold tracking-tight text-white leading-tight">
-            日常记账
-          </h1>
-          <p className="text-[12.5px] font-semibold text-white/60 mt-0.5 tabular-nums">
-            {headerSubtitle}
-          </p>
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+      {/* Minimalist Top Bar: Spacer + Centered Stacked Month/Cycle + Pure White Pearl '+' Button */}
+      <header className="flex items-center justify-between gap-2 px-1">
+        <div className="w-10 h-10 shrink-0" aria-hidden="true" />
+
+        <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center">
+          {showBudgetHeader ? (
+            <>
+              <span className="block text-[15px] font-extrabold text-white tracking-tight leading-tight">
+                {currentMonth}月
+              </span>
+              <span className="block text-[11px] font-medium text-white/60 tabular-nums mt-0.5 leading-tight truncate max-w-full">
+                {formatCycleRangeName(
+                  activeCycle.startDate,
+                  activeCycle.endDate,
+                )}
+              </span>
+            </>
+          ) : (
+            <span className="block text-[15px] font-extrabold text-white tracking-tight tabular-nums leading-tight truncate max-w-full">
+              {formatYearMonthLabel(currentYearMonth)}
+            </span>
+          )}
         </div>
 
         <button
           type="button"
           aria-label="记一笔"
           onClick={onOpenQuickAdd}
-          className="w-10 h-10 rounded-full bg-white shadow-[0_6px_20px_rgba(0,0,0,0.22)] flex items-center justify-center text-[var(--theme-ink)] active:scale-95 transition-transform"
+          className="w-10 h-10 rounded-full bg-white shadow-[0_6px_20px_rgba(0,0,0,0.22)] flex items-center justify-center text-[var(--theme-ink)] active:scale-95 transition-transform shrink-0"
         >
           <Plus className="w-5 h-5" strokeWidth={2.5} />
         </button>
