@@ -6,7 +6,7 @@
   :root {
     color-scheme: dark;
     --theme-ink: #121d2e;
-    --sky-theme-color: #131e30;
+    --sky-theme-color: #1b293f;
     --sky-canvas-bg: #080d17;
   }
 
@@ -22,7 +22,7 @@
     margin: 0;
     padding: 0;
     min-height: 100%;
-    background-color: var(--sky-theme-color, #131e30);
+    background-color: var(--sky-theme-color, #1b293f);
     color: #ffffff;
     font-family:
       ui-rounded,

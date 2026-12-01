@@ -21,13 +21,7 @@ type BudgetHeroCardProps =
       monthSummary: MonthSummary;
     };
 
-function StaggeredHeroAmount({
-  amount,
-  overspent = false,
-}: {
-  amount: number;
-  overspent?: boolean;
-}) {
+function StaggeredHeroAmount({ amount }: { amount: number }) {
   const formatted = formatSmartAmount(amount);
   const dotIdx = formatted.indexOf('.');
   const intPart = dotIdx >= 0 ? formatted.slice(0, dotIdx) : formatted;
@@ -42,26 +36,16 @@ function StaggeredHeroAmount({
 
   return (
     <div className="hero-legible flex items-baseline tabular-nums leading-none min-w-0">
-      <span
-        className={`text-[22px] font-bold leading-none mr-1 ${
-          overspent ? 'text-[#FDA4AF]/75' : 'text-white/70'
-        }`}
-      >
+      <span className="text-[22px] font-bold leading-none mr-1 text-white/70">
         ¥
       </span>
       <span
-        className={`${intSizeClass} font-extrabold leading-none tracking-tight ${
-          overspent ? 'text-[#FDA4AF]' : 'text-white'
-        }`}
+        className={`${intSizeClass} font-extrabold leading-none tracking-tight text-white`}
       >
         {intPart}
       </span>
       {decPart && (
-        <span
-          className={`text-[22px] font-bold leading-none ml-0.5 ${
-            overspent ? 'text-[#FDA4AF]/75' : 'text-white/70'
-          }`}
-        >
+        <span className="text-[22px] font-bold leading-none ml-0.5 text-white/70">
           {decPart}
         </span>
       )}
@@ -195,10 +179,6 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
 
   const isNegativeAllowance = summary.todayAllowance < 0;
   const isNegativeTotalRemaining = summary.totalRemainingBudget < 0;
-  const isTodayOverspent =
-    summary.cycleStatus === 'active' &&
-    summary.todayExpense > 0 &&
-    summary.todayExpense > summary.todayAllowance;
 
   const renderYesterdayFeedback = () => {
     const ys = summary.yesterdaySaving;
@@ -273,10 +253,7 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
       {/* Main row: Today's spending staggered figure + 7-day mini bar chart */}
       <div className="mt-4 flex items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <StaggeredHeroAmount
-            amount={summary.todayExpense}
-            overspent={isTodayOverspent}
-          />
+          <StaggeredHeroAmount amount={summary.todayExpense} />
           <div className="mt-2.5">{renderYesterdayFeedback()}</div>
         </div>
 

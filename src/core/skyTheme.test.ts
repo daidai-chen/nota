@@ -54,9 +54,12 @@ describe('skyTheme 24-hour Catalina interpolation', () => {
     // Midpoint between 06:00 (360) and 12:00 (720) -> 09:00 (540)
     const mid = getSkyThemeForMinutes(540);
     assertValidTheme(mid);
-    expect(mid.blob1Opacity).toBeCloseTo((0.85 + 0.82) / 2, 4);
-    expect(mid.themeColor).not.toBe('#161734');
-    expect(mid.themeColor).not.toBe('#122B45');
+    expect(mid.blob1Opacity).toBeCloseTo(
+      (SKY_KEYFRAMES[0].blob1Opacity + SKY_KEYFRAMES[1].blob1Opacity) / 2,
+      4,
+    );
+    expect(mid.themeColor).not.toBe(SKY_KEYFRAMES[0].themeColor);
+    expect(mid.themeColor).not.toBe(SKY_KEYFRAMES[1].themeColor);
   });
 
   it('wraps cleanly across midnight from 23:30 to 06:00 without NaN', () => {
@@ -71,8 +74,14 @@ describe('skyTheme 24-hour Catalina interpolation', () => {
     assertValidTheme(preDawn);
 
     // 23:30 -> 06:00 spans 390 minutes; 02:45 is 195 minutes past 23:30 (t = 0.5)
-    expect(deepNight.blob1Opacity).toBeCloseTo((0.46 + 0.85) / 2, 4);
-    expect(deepNight.blob4Opacity).toBeCloseTo((0.94 + 0.9) / 2, 4);
+    expect(deepNight.blob1Opacity).toBeCloseTo(
+      (SKY_KEYFRAMES[4].blob1Opacity + SKY_KEYFRAMES[0].blob1Opacity) / 2,
+      4,
+    );
+    expect(deepNight.blob4Opacity).toBeCloseTo(
+      (SKY_KEYFRAMES[4].blob4Opacity + SKY_KEYFRAMES[0].blob4Opacity) / 2,
+      4,
+    );
   });
 
   it('handles out-of-range, negative, and NaN inputs safely', () => {

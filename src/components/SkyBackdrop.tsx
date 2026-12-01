@@ -71,47 +71,47 @@ export function SkyBackdrop() {
       <div
         className="sky-blob"
         style={{
-          top: '26%',
-          left: '-20%',
-          width: '70vw',
-          height: '36vh',
+          top: '24%',
+          left: '-22%',
+          width: '78vw',
+          height: '42vh',
           transform: 'translateZ(0)',
           background: theme.blob3,
           opacity: theme.blob3Opacity,
-          WebkitFilter: 'blur(85px)',
-          filter: 'blur(85px)',
+          WebkitFilter: 'blur(105px)',
+          filter: 'blur(105px)',
         }}
       />
 
-      {/* Blob 2: Top-Right Bright Saturated Halo */}
+      {/* Blob 2: Top-Right Soft Atmospheric Halo */}
       <div
         className="sky-blob"
         style={{
-          top: '-8%',
-          right: '-12%',
-          width: '75vw',
-          height: '38vh',
+          top: '-18%',
+          right: '-18%',
+          width: '96vw',
+          height: '54vh',
           transform: 'translateZ(0)',
           background: theme.blob2,
           opacity: theme.blob2Opacity,
-          WebkitFilter: 'blur(80px)',
-          filter: 'blur(80px)',
+          WebkitFilter: 'blur(115px)',
+          filter: 'blur(115px)',
         }}
       />
 
-      {/* Blob 4: Top-Left Deep Anchor Darkening Zone */}
+      {/* Blob 4: Top-Left Soft Anchor Glow (wide, high-blur for seamless Dynamic Island transition) */}
       <div
         className="sky-blob"
         style={{
-          top: '-10%',
-          left: '-15%',
-          width: '65vw',
-          height: '32vh',
+          top: '-22%',
+          left: '-20%',
+          width: '92vw',
+          height: '52vh',
           transform: 'translateZ(0)',
           background: theme.blob4,
           opacity: theme.blob4Opacity,
-          WebkitFilter: 'blur(65px)',
-          filter: 'blur(65px)',
+          WebkitFilter: 'blur(118px)',
+          filter: 'blur(118px)',
         }}
       />
 
@@ -119,15 +119,15 @@ export function SkyBackdrop() {
       <div
         className="sky-blob"
         style={{
-          top: '18%',
-          right: '-18%',
-          width: '92vw',
-          height: '42vh',
+          top: '21%',
+          right: '-20%',
+          width: '96vw',
+          height: '46vh',
           transform: 'rotate(-16deg) translateZ(0)',
           background: `linear-gradient(135deg, ${theme.blob1Start} 0%, ${theme.blob1End} 100%)`,
           opacity: theme.blob1Opacity,
-          WebkitFilter: 'blur(72px)',
-          filter: 'blur(72px)',
+          WebkitFilter: 'blur(105px)',
+          filter: 'blur(105px)',
         }}
       />
 

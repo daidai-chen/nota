@@ -50,7 +50,7 @@ const MODE_OPTIONS: { id: AppMode; label: string }[] = [
   { id: 'simple', label: '纯记账' },
 ];
 
-const TRACK_PADDING = 3;
+const TRACK_PADDING = 4;
 const TRACK_BORDER = 1;
 const DRAG_THRESHOLD_PX = 4;
 const HOLD_MORPH_MS = 140;
@@ -71,7 +71,6 @@ function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState<number | null>(null);
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const gestureRef = useRef<{
     pointerId: number | null;
@@ -160,7 +159,6 @@ function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
         const offset = computeDampedOffset(gestureRef.current.startX);
         setIsDragging(true);
         setDragOffsetPx(offset);
-        setHoveredIndex(clampModeIndex(Math.round(offset / slotWidth)));
       }, HOLD_MORPH_MS),
       suppressNextClick: false,
     };
@@ -179,7 +177,6 @@ function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
     if (g.didDrag) {
       const offset = computeDampedOffset(e.clientX);
       setDragOffsetPx(offset);
-      setHoveredIndex(clampModeIndex(Math.round(offset / g.slotWidth)));
     }
   };
 
@@ -215,7 +212,6 @@ function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
     g.didDrag = false;
     setIsDragging(false);
     setDragOffsetPx(null);
-    setHoveredIndex(null);
 
     if (!cancelled) {
       const nextMode = MODE_OPTIONS[targetIndex]?.id;
@@ -225,8 +221,6 @@ function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
     }
   };
 
-  const highlightedIndex =
-    isDragging && hoveredIndex !== null ? hoveredIndex : activeIndex;
   const showThumb = isDragging || activeIndex >= 0;
 
   const thumbTransform =
@@ -244,13 +238,13 @@ function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
       onPointerUp={(e) => finishGesture(e, false)}
       onPointerCancel={(e) => finishGesture(e, true)}
       style={{ touchAction: 'none' }}
-      className="relative w-full h-[46px] rounded-full p-[3px] bg-white/[0.08] backdrop-blur-xl border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] grid grid-cols-2 select-none"
+      className="relative w-full h-[46px] rounded-full p-[4px] bg-white/[0.14] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.22] shadow-[0_12px_32px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)] grid grid-cols-2 select-none"
     >
-      {/* Pure white pearl liquid-glass sliding droplet (concentric capsule, no overflow-hidden) */}
+      {/* Luminous translucent frosted-glass sliding droplet (concentric capsule, no overflow-hidden) */}
       {showThumb && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc((100%-6px)/2)] will-change-transform"
+          className="pointer-events-none absolute top-[4px] bottom-[4px] left-[4px] w-[calc((100%-8px)/2)] will-change-transform"
           style={{
             transform: thumbTransform,
             transition: isDragging
@@ -259,11 +253,7 @@ function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
           }}
         >
           <div
-            className={`w-full h-full rounded-full bg-white transition-[transform,box-shadow] duration-200 ${
-              isDragging
-                ? 'shadow-[0_6px_20px_rgba(0,0,0,0.28)]'
-                : 'shadow-[0_2px_12px_rgba(0,0,0,0.20)]'
-            }`}
+            className="w-full h-full rounded-full bg-white/[0.34] backdrop-blur-md border border-white/45 shadow-[0_0_12px_rgba(255,255,255,0.22),0_4px_12px_rgba(0,0,0,0.14),inset_0_1px_1px_rgba(255,255,255,0.65)] transition-transform duration-200"
             style={{
               transform: isDragging ? 'scale(1.06)' : 'scale(1)',
               transitionTimingFunction: SPRING_CURVE,
@@ -272,9 +262,8 @@ function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
         </div>
       )}
 
-      {MODE_OPTIONS.map((opt, index) => {
+      {MODE_OPTIONS.map((opt) => {
         const isActive = mode === opt.id;
-        const isHighlighted = highlightedIndex === index;
 
         return (
           <button
@@ -286,21 +275,9 @@ function ModeLiquidSwitch({ mode, onChange }: ModeLiquidSwitchProps) {
               if (gestureRef.current.suppressNextClick) return;
               onChange(opt.id);
             }}
-            className={`relative z-10 h-full rounded-full flex items-center justify-center text-[13px] transition-colors duration-200 focus:outline-none touch-none ${
-              isHighlighted
-                ? 'text-[var(--theme-ink)] font-bold'
-                : 'text-white/75 font-semibold'
-            }`}
+            className="relative z-10 h-full rounded-full flex items-center justify-center text-[13px] text-white font-semibold focus:outline-none touch-none"
           >
-            <span
-              className="inline-block transition-transform duration-200"
-              style={{
-                transform: isHighlighted ? 'scale(1.03)' : 'scale(1)',
-                transitionTimingFunction: SPRING_CURVE,
-              }}
-            >
-              {opt.label}
-            </span>
+            {opt.label}
           </button>
         );
       })}
@@ -414,7 +391,7 @@ export function SettingsPage({
   };
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+14px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
       {/* App Mode Switcher (Minimalist card + Liquid Spring Capsule) */}
       <section className="glass-card p-5 space-y-3.5">
         <h2 className="text-[15px] font-bold text-white">记账模式</h2>

@@ -20,7 +20,7 @@ interface NavIconProps {
 /**
  * Refined geometric icons with harmonized 24x24 optical proportions.
  */
-function HomeNavIcon({ className, strokeWidth = 1.85 }: NavIconProps) {
+function HomeNavIcon({ className, strokeWidth = 2.1 }: NavIconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -39,7 +39,7 @@ function HomeNavIcon({ className, strokeWidth = 1.85 }: NavIconProps) {
   );
 }
 
-function StatsNavIcon({ className, strokeWidth = 1.85 }: NavIconProps) {
+function StatsNavIcon({ className, strokeWidth = 2.1 }: NavIconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -57,7 +57,7 @@ function StatsNavIcon({ className, strokeWidth = 1.85 }: NavIconProps) {
   );
 }
 
-function SettingsNavIcon({ className, strokeWidth = 1.85 }: NavIconProps) {
+function SettingsNavIcon({ className, strokeWidth = 2.1 }: NavIconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -89,9 +89,9 @@ const NAV_ITEMS: {
   { id: 'settings', label: '设置', icon: SettingsNavIcon },
 ];
 
-const TRACK_PADDING = 3;
+const TRACK_PADDING = 4;
 const TRACK_BORDER = 1;
-const NAV_WIDTH = 228;
+const NAV_WIDTH = 264;
 const DEFAULT_SLOT_WIDTH =
   (NAV_WIDTH - TRACK_BORDER * 2 - TRACK_PADDING * 2) / NAV_ITEMS.length;
 const DRAG_THRESHOLD_PX = 4;
@@ -112,7 +112,6 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState<number | null>(null);
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const gestureRef = useRef<{
     pointerId: number | null;
@@ -204,7 +203,6 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
         const offset = computeDampedOffset(gestureRef.current.startX);
         setIsDragging(true);
         setDragOffsetPx(offset);
-        setHoveredIndex(clampIndex(Math.round(offset / slotWidth)));
       }, HOLD_MORPH_MS),
       suppressNextClick: false,
     };
@@ -223,11 +221,13 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
     if (g.didDrag) {
       const offset = computeDampedOffset(e.clientX);
       setDragOffsetPx(offset);
-      setHoveredIndex(clampIndex(Math.round(offset / g.slotWidth)));
     }
   };
 
-  const finishGesture = (e: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
+  const finishGesture = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    cancelled: boolean,
+  ) => {
     const g = gestureRef.current;
     if (g.pointerId !== e.pointerId) return;
 
@@ -256,7 +256,6 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
     g.didDrag = false;
     setIsDragging(false);
     setDragOffsetPx(null);
-    setHoveredIndex(null);
 
     if (!cancelled) {
       const nextTab = NAV_ITEMS[targetIndex]?.id;
@@ -265,9 +264,6 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
       }
     }
   };
-
-  const highlightedIndex =
-    isDragging && hoveredIndex !== null ? hoveredIndex : activeIndex;
 
   const thumbTranslateX =
     isDragging && dragOffsetPx !== null
@@ -286,12 +282,12 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
         onPointerUp={(e) => finishGesture(e, false)}
         onPointerCancel={(e) => finishGesture(e, true)}
         style={{ touchAction: 'none' }}
-        className="relative w-[228px] h-[52px] rounded-full p-[3px] bg-white/[0.14] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.22] shadow-[0_12px_32px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)] grid grid-cols-3 select-none"
+        className="relative w-[264px] h-[62px] rounded-full p-[4px] bg-white/[0.14] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.22] shadow-[0_12px_32px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)] grid grid-cols-3 select-none"
       >
-        {/* Pure white pearl liquid-glass sliding droplet (outer tracks X, inner morphs scale smoothly) */}
+        {/* Luminous translucent frosted-glass sliding droplet (outer tracks X, inner morphs scale smoothly) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc((100%-6px)/3)] will-change-transform"
+          className="pointer-events-none absolute top-[4px] bottom-[4px] left-[4px] w-[calc((100%-8px)/3)] will-change-transform"
           style={{
             transform: `translate3d(${thumbTranslateX}, 0, 0)`,
             transition: isDragging
@@ -300,11 +296,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
           }}
         >
           <div
-            className={`w-full h-full rounded-full bg-white transition-[transform,box-shadow] duration-200 ${
-              isDragging
-                ? 'shadow-[0_6px_20px_rgba(0,0,0,0.28)]'
-                : 'shadow-[0_2px_12px_rgba(0,0,0,0.20)]'
-            }`}
+            className="w-full h-full rounded-full bg-white/[0.34] backdrop-blur-md border border-white/45 shadow-[0_0_12px_rgba(255,255,255,0.22),0_4px_12px_rgba(0,0,0,0.14),inset_0_1px_1px_rgba(255,255,255,0.65)] transition-transform duration-200"
             style={{
               transform: isDragging ? 'scale(1.12)' : 'scale(1)',
               transitionTimingFunction: SPRING_CURVE,
@@ -312,9 +304,8 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
           />
         </div>
 
-        {NAV_ITEMS.map(({ id, label, icon: Icon }, index) => {
+        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isActive = activeTab === id;
-          const isHighlighted = highlightedIndex === index;
 
           return (
             <button
@@ -326,22 +317,9 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
                 if (gestureRef.current.suppressNextClick) return;
                 onChange(id);
               }}
-              className={`relative z-10 h-full rounded-full flex items-center justify-center transition-colors duration-200 focus:outline-none touch-none ${
-                isHighlighted ? 'text-[var(--theme-ink)]' : 'text-white/75'
-              }`}
+              className="relative z-10 h-full rounded-full flex items-center justify-center text-white focus:outline-none touch-none"
             >
-              <span
-                className="inline-flex items-center justify-center transition-transform duration-200"
-                style={{
-                  transform: isHighlighted ? 'scale(1.06)' : 'scale(1)',
-                  transitionTimingFunction: SPRING_CURVE,
-                }}
-              >
-                <Icon
-                  className="w-[22px] h-[22px]"
-                  strokeWidth={isHighlighted ? 2.2 : 1.85}
-                />
-              </span>
+              <Icon className="w-6 h-6" strokeWidth={2.1} />
             </button>
           );
         })}
