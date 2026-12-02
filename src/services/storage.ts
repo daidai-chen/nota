@@ -7,7 +7,9 @@ import {
   type LedgerState,
   type Transaction,
 } from '../types/ledger';
-import { isValidDateString, roundMoney } from '../core/budget';
+import { formatAmount, isValidDateString, roundMoney } from '../core/budget';
+import type { HiddenNotesMap } from '../core/noteSuggestions';
+import { sortTransactionsDesc } from '../core/search';
 
 const PREFIX = 'minimal_ledger_v1_';
 
@@ -18,6 +20,7 @@ const KEYS = {
   transactions: `${PREFIX}transactions`,
   activeCycleId: `${PREFIX}active_cycle_id`,
   lastBackupAt: `${PREFIX}last_backup_at`,
+  hiddenNotes: `${PREFIX}hidden_notes`,
 } as const;
 
 export interface StorageAdapter {
@@ -28,8 +31,59 @@ export interface StorageAdapter {
   saveTransactions(transactions: Transaction[]): Promise<void>;
   saveActiveCycleId(activeCycleId: string | null): Promise<void>;
   saveLastBackupAt(isoDate: string): Promise<void>;
+  loadHiddenNotes(): Promise<HiddenNotesMap>;
+  saveHiddenNotes(hiddenNotes: HiddenNotesMap): Promise<void>;
   exportBackup(): Promise<LedgerBackupData>;
+  exportTransactionsCsv(): Promise<{ csv: string; count: number }>;
   importBackup(backup: LedgerBackupData): Promise<LedgerState>;
+}
+
+const CSV_UTF8_BOM = '\uFEFF';
+const CSV_HEADER = '日期,时间,收支类型,分类,金额,备注';
+
+export function escapeCsvCell(value: string): string {
+  if (/[",\r\n]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+function formatCsvTime(timestamp: number): string {
+  const dt = new Date(timestamp);
+  if (!Number.isFinite(dt.getTime())) return '00:00';
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Serialize full historical transactions to UTF-8 BOM CSV sorted by date desc, createdAt desc.
+ */
+export function buildTransactionsCsv(
+  transactions: Transaction[],
+  categories: Category[],
+): string {
+  const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
+  const sorted = sortTransactionsDesc(transactions);
+
+  const lines: string[] = [CSV_HEADER];
+  for (const tx of sorted) {
+    const dateCol = escapeCsvCell(tx.date);
+    const timeCol = escapeCsvCell(formatCsvTime(tx.createdAt));
+    const typeCol = tx.type === 'income' ? '收入' : '支出';
+    const categoryCol = escapeCsvCell(categoryMap.get(tx.categoryId) ?? '未分类');
+    const amountCol =
+      tx.type === 'expense'
+        ? `-${formatAmount(tx.amount)}`
+        : formatAmount(tx.amount);
+    const noteCol = escapeCsvCell(tx.note);
+
+    lines.push(
+      `${dateCol},${timeCol},${typeCol},${categoryCol},${amountCol},${noteCol}`,
+    );
+  }
+
+  return `${CSV_UTF8_BOM}${lines.join('\r\n')}`;
 }
 
 function safeReadJSON<T>(key: string, fallback: T): T {
@@ -270,6 +324,33 @@ export class LocalStorageAdapter implements StorageAdapter {
     safeWriteJSON(KEYS.lastBackupAt, isoDate);
   }
 
+  async loadHiddenNotes(): Promise<HiddenNotesMap> {
+    const raw = safeReadJSON<unknown>(KEYS.hiddenNotes, {});
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return {};
+    }
+    const clean: HiddenNotesMap = {};
+    for (const [key, list] of Object.entries(raw as Record<string, unknown>)) {
+      if (!Array.isArray(list)) continue;
+      const validItems = Array.from(
+        new Set(
+          list
+            .filter((item): item is string => typeof item === 'string')
+            .map((item) => item.trim())
+            .filter(Boolean),
+        ),
+      );
+      if (validItems.length > 0) {
+        clean[key] = validItems;
+      }
+    }
+    return clean;
+  }
+
+  async saveHiddenNotes(hiddenNotes: HiddenNotesMap): Promise<void> {
+    safeWriteJSON(KEYS.hiddenNotes, hiddenNotes);
+  }
+
   async exportBackup(): Promise<LedgerBackupData> {
     const state = await this.loadState();
     const nowIso = new Date().toISOString();
@@ -283,6 +364,14 @@ export class LocalStorageAdapter implements StorageAdapter {
       cycles: state.cycles,
       categories: state.categories,
       transactions: state.transactions,
+    };
+  }
+
+  async exportTransactionsCsv(): Promise<{ csv: string; count: number }> {
+    const state = await this.loadState();
+    return {
+      csv: buildTransactionsCsv(state.transactions, state.categories),
+      count: state.transactions.length,
     };
   }
 

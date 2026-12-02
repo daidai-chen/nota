@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PenLine, Plus, Sparkles, Wallet } from 'lucide-react';
 import type {
   AppMode,
@@ -8,6 +8,7 @@ import type {
 } from '../types/ledger';
 import {
   formatCycleRangeName,
+  formatSmartAmount,
   formatYearMonthLabel,
   getBudgetSummary,
   getCycleTransactions,
@@ -29,6 +30,8 @@ interface HomePageProps {
   onSelectMode: (mode: AppMode) => void;
   onOpenQuickAdd: () => void;
   onEditTransaction: (tx: Transaction) => void;
+  onDuplicateTransaction: (tx: Transaction) => void;
+  onDeleteTransaction: (id: string) => void;
   onOpenCreateCycle: () => void;
 }
 
@@ -41,8 +44,46 @@ export function HomePage({
   onSelectMode,
   onOpenQuickAdd,
   onEditTransaction,
+  onDuplicateTransaction,
+  onDeleteTransaction,
   onOpenCreateCycle,
 }: HomePageProps) {
+  const [toastText, setToastText] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = useCallback((message: string) => {
+    setToastText(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastText(null);
+      toastTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  const handleDuplicate = useCallback(
+    (tx: Transaction) => {
+      onDuplicateTransaction(tx);
+      const catName =
+        categories.find((c) => c.id === tx.categoryId)?.name ?? '未分类';
+      const amountLabel =
+        tx.type === 'income'
+          ? `+¥${formatSmartAmount(tx.amount)}`
+          : `¥${formatSmartAmount(tx.amount)}`;
+      showToast(`已复制再记 · ${catName} ${amountLabel}`);
+    },
+    [onDuplicateTransaction, categories, showToast],
+  );
+
   const currentYearMonth = getYearMonth(today);
 
   const isSimpleMode = mode === 'simple';
@@ -89,6 +130,22 @@ export function HomePage({
 
   return (
     <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+      {/* Lightweight Floating Toast Pill for Quick Actions */}
+      <div
+        aria-live="polite"
+        className={`pointer-events-none fixed left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top)+18px)] z-50 transition-all duration-200 ease-out ${
+          toastText
+            ? 'opacity-100 translate-y-0 scale-100'
+            : 'opacity-0 -translate-y-2 scale-95'
+        }`}
+      >
+        {toastText && (
+          <div className="px-4 py-1.5 rounded-full bg-white/95 text-[var(--theme-ink)] border border-white/40 text-[12px] font-bold shadow-[0_8px_24px_rgba(0,0,0,0.35)] whitespace-nowrap tabular-nums backdrop-blur-xl">
+            {toastText}
+          </div>
+        )}
+      </div>
+
       {/* Minimalist Top Bar: Spacer + Centered Stacked Month/Cycle + Pure White Pearl '+' Button */}
       <header className="flex items-center justify-between gap-2 px-1">
         <div className="w-10 h-10 shrink-0" aria-hidden="true" />
@@ -227,6 +284,8 @@ export function HomePage({
         transactions={scopedTransactions}
         categories={categories}
         onEditTransaction={onEditTransaction}
+        onDuplicateTransaction={handleDuplicate}
+        onDeleteTransaction={onDeleteTransaction}
         emptyText={emptyListText}
       />
     </main>

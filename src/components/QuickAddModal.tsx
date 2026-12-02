@@ -20,11 +20,21 @@ import {
   hasCalcOperator,
   type CalcKey,
 } from '../core/calculator';
+import {
+  extractCategoryNoteSuggestions,
+  getHiddenNotesKey,
+  isNoteSuggestionActive,
+  toggleNoteSuggestion,
+  type HiddenNotesMap,
+} from '../core/noteSuggestions';
 import { CategoryIcon } from '../utils/icons';
 
 interface QuickAddModalProps {
   open: boolean;
   categories: Category[];
+  transactions?: Transaction[];
+  hiddenNotes?: HiddenNotesMap;
+  today?: string;
   editingTransaction?: Transaction | null;
   onClose: () => void;
   onSave: (payload: {
@@ -36,6 +46,11 @@ interface QuickAddModalProps {
     date: string;
   }) => void;
   onDelete?: (id: string) => void;
+  onHideNoteSuggestion?: (
+    type: TransactionType,
+    categoryId: string,
+    note: string,
+  ) => void;
 }
 
 const SHEET_SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -43,6 +58,8 @@ const SHEET_TRANSITION_MS = 380;
 const FALLBACK_SHEET_HEIGHT = 560;
 const DISMISS_HEIGHT_RATIO = 0.5;
 const UPWARD_DAMPING = 0.18;
+const NOTE_LONG_PRESS_MS = 450;
+const NOTE_LONG_PRESS_MOVE_LIMIT = 8;
 
 function formatCompactMonthDay(dateStr: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
@@ -53,10 +70,14 @@ function formatCompactMonthDay(dateStr: string): string {
 export function QuickAddModal({
   open,
   categories,
+  transactions = [],
+  hiddenNotes = {},
+  today,
   editingTransaction,
   onClose,
   onSave,
   onDelete,
+  onHideNoteSuggestion,
 }: QuickAddModalProps) {
   // Mount/unmount animation states for spring enter & exit
   const [rendered, setRendered] = useState(open);
@@ -76,6 +97,23 @@ export function QuickAddModal({
   // Continuous bookkeeping toast pill
   const [toastText, setToastText] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Note suggestion capsule long-press manage mode
+  const [isManagingNotes, setIsManagingNotes] = useState<boolean>(false);
+  const suppressNextNoteClickRef = useRef<boolean>(false);
+  const longPressRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    timer: number | null;
+    triggered: boolean;
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    timer: null,
+    triggered: false,
+  });
 
   // Vertical drag-to-dismiss state
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -100,6 +138,46 @@ export function QuickAddModal({
     [categories, type],
   );
 
+  const referenceToday = today || getTodayDateString();
+  const currentHiddenNotes = useMemo(
+    () => hiddenNotes[getHiddenNotesKey(type, categoryId)] ?? [],
+    [hiddenNotes, type, categoryId],
+  );
+  const frequentNotes = useMemo(
+    () =>
+      extractCategoryNoteSuggestions(
+        transactions,
+        type,
+        categoryId,
+        referenceToday,
+        6,
+        currentHiddenNotes,
+      ),
+    [transactions, type, categoryId, referenceToday, currentHiddenNotes],
+  );
+
+  const cancelLongPress = useCallback(() => {
+    const lp = longPressRef.current;
+    if (lp.timer !== null) {
+      window.clearTimeout(lp.timer);
+      lp.timer = null;
+    }
+    lp.pointerId = null;
+    lp.triggered = false;
+  }, []);
+
+  const handleSwitchType = useCallback(
+    (nextType: TransactionType) => {
+      if (nextType === type) return;
+      cancelLongPress();
+      setIsManagingNotes(false);
+      setType(nextType);
+      const firstCat = categories.find((c) => c.type === nextType);
+      setCategoryId(firstCat?.id ?? '');
+    },
+    [type, categories, cancelLongPress],
+  );
+
   // Handle mount/enter/exit lifecycle
   useEffect(() => {
     if (open) {
@@ -109,6 +187,8 @@ export function QuickAddModal({
       setErrorTip('');
       setConfirmDelete(false);
       setToastText(null);
+      setIsManagingNotes(false);
+      cancelLongPress();
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
@@ -146,12 +226,21 @@ export function QuickAddModal({
 
     setEntered(false);
     setIsDragging(false);
+    setIsManagingNotes(false);
+    cancelLongPress();
     const timer = window.setTimeout(() => {
       setRendered(false);
       setDragY(0);
     }, SHEET_TRANSITION_MS + 20);
     return () => window.clearTimeout(timer);
-  }, [open, editingTransaction, categories]);
+  }, [open, editingTransaction, categories, cancelLongPress]);
+
+  // Auto-exit note manage mode when no frequent notes remain
+  useEffect(() => {
+    if (isManagingNotes && frequentNotes.length === 0) {
+      setIsManagingNotes(false);
+    }
+  }, [isManagingNotes, frequentNotes.length]);
 
   // Keep selected category valid when switching expense/income
   useEffect(() => {
@@ -161,14 +250,92 @@ export function QuickAddModal({
     }
   }, [filteredCategories, categoryId, open]);
 
-  // Cleanup toast timer on unmount
+  // Cleanup toast & long-press timers on unmount
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current);
       }
+      cancelLongPress();
     };
-  }, []);
+  }, [cancelLongPress]);
+
+  const handleNotePillPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (!onHideNoteSuggestion || isManagingNotes) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      cancelLongPress();
+      const pointerId = e.pointerId;
+      longPressRef.current = {
+        pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        triggered: false,
+        timer: window.setTimeout(() => {
+          const lp = longPressRef.current;
+          if (lp.pointerId !== pointerId) return;
+          lp.timer = null;
+          lp.triggered = true;
+          suppressNextNoteClickRef.current = true;
+          setIsManagingNotes(true);
+          if (
+            typeof navigator !== 'undefined' &&
+            typeof navigator.vibrate === 'function'
+          ) {
+            navigator.vibrate(12);
+          }
+        }, NOTE_LONG_PRESS_MS),
+      };
+    },
+    [onHideNoteSuggestion, isManagingNotes, cancelLongPress],
+  );
+
+  const handleNotePillPointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLButtonElement>) => {
+      const lp = longPressRef.current;
+      if (lp.pointerId !== e.pointerId || lp.timer === null) return;
+
+      const dx = Math.abs(e.clientX - lp.startX);
+      const dy = Math.abs(e.clientY - lp.startY);
+      if (
+        dx >= NOTE_LONG_PRESS_MOVE_LIMIT ||
+        dy >= NOTE_LONG_PRESS_MOVE_LIMIT ||
+        Math.hypot(dx, dy) >= NOTE_LONG_PRESS_MOVE_LIMIT
+      ) {
+        cancelLongPress();
+      }
+    },
+    [cancelLongPress],
+  );
+
+  const handleNotePillPointerEnd = useCallback(
+    (e: ReactPointerEvent<HTMLButtonElement>) => {
+      const lp = longPressRef.current;
+      if (lp.pointerId !== e.pointerId) return;
+      const wasTriggered = lp.triggered;
+      cancelLongPress();
+      if (wasTriggered) {
+        window.setTimeout(() => {
+          suppressNextNoteClickRef.current = false;
+        }, 120);
+      }
+    },
+    [cancelLongPress],
+  );
+
+  const handleRemoveNotePill = useCallback(
+    (suggestion: string) => {
+      if (!onHideNoteSuggestion || !categoryId) return;
+      onHideNoteSuggestion(type, categoryId, suggestion);
+      setNote((prev) =>
+        isNoteSuggestionActive(prev, suggestion)
+          ? toggleNoteSuggestion(prev, suggestion)
+          : prev,
+      );
+    },
+    [onHideNoteSuggestion, type, categoryId],
+  );
 
   const showToast = useCallback((message: string) => {
     setToastText(message);
@@ -362,7 +529,15 @@ export function QuickAddModal({
         role="dialog"
         aria-modal="true"
         aria-label={isEditing ? '编辑账单' : '记一笔'}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (isManagingNotes) {
+            const target = e.target as HTMLElement | null;
+            if (!target?.closest('[data-note-pill="true"]')) {
+              setIsManagingNotes(false);
+            }
+          }
+        }}
         className="relative w-full max-w-[480px] bg-[#121524]/[0.92] backdrop-blur-2xl rounded-t-[32px] border-t border-white/[0.16] shadow-[0_-16px_48px_rgba(0,0,0,0.45)] text-white px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] will-change-transform"
         style={{
           transform: sheetTransform,
@@ -411,7 +586,7 @@ export function QuickAddModal({
             <div className="bg-white/[0.08] p-1 rounded-full border border-white/[0.12] inline-flex items-center">
               <button
                 type="button"
-                onClick={() => setType('expense')}
+                onClick={() => handleSwitchType('expense')}
                 className={`px-5 py-1.5 rounded-full text-[13px] transition-all ${
                   type === 'expense'
                     ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
@@ -422,7 +597,7 @@ export function QuickAddModal({
               </button>
               <button
                 type="button"
-                onClick={() => setType('income')}
+                onClick={() => handleSwitchType('income')}
                 className={`px-5 py-1.5 rounded-full text-[13px] transition-all ${
                   type === 'income'
                     ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
@@ -468,27 +643,36 @@ export function QuickAddModal({
           </p>
         )}
 
-        {/* 4-column Category Grid */}
-        <div className="grid grid-cols-4 gap-2 max-h-[144px] overflow-y-auto no-scrollbar py-1">
+        {/* 4-column iOS Squircle Category Grid */}
+        <div className="grid grid-cols-4 gap-x-2 gap-y-2.5 max-h-[156px] overflow-y-auto no-scrollbar py-1">
           {filteredCategories.map((cat) => {
             const selected = cat.id === categoryId;
             return (
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => setCategoryId(cat.id)}
-                className={`flex flex-col items-center justify-center gap-1 py-2 rounded-[16px] border transition-all active:scale-95 ${
-                  selected
-                    ? 'bg-white text-[var(--theme-ink)] border-white shadow-sm'
-                    : 'bg-white/[0.07] text-white/75 border-white/[0.08]'
-                }`}
+                aria-pressed={selected}
+                onClick={() => {
+                  cancelLongPress();
+                  setIsManagingNotes(false);
+                  setCategoryId(cat.id);
+                }}
+                className="flex flex-col items-center justify-start min-w-0 transition-all duration-150 active:scale-95"
               >
-                <CategoryIcon name={cat.icon} className="w-[18px] h-[18px]" />
-                <span
-                  className={`text-[11px] truncate max-w-[64px] ${
+                <div
+                  className={`w-[46px] h-[46px] rounded-[13px] squircle border flex items-center justify-center transition-all duration-150 ${
                     selected
-                      ? 'text-[var(--theme-ink)] font-bold'
-                      : 'text-white/70 font-medium'
+                      ? 'bg-white text-[var(--theme-ink)] border-white shadow-[0_6px_16px_rgba(0,0,0,0.24),inset_0_1px_1px_rgba(255,255,255,0.9)]'
+                      : 'bg-white/[0.08] border-white/[0.14] shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.18)] text-white/80'
+                  }`}
+                >
+                  <CategoryIcon name={cat.icon} className="w-[21px] h-[21px]" />
+                </div>
+                <span
+                  className={`mt-1.5 text-[11px] leading-tight truncate max-w-full transition-colors duration-150 ${
+                    selected
+                      ? 'text-white font-bold'
+                      : 'text-white/65 font-medium'
                   }`}
                 >
                   {cat.name}
@@ -497,6 +681,75 @@ export function QuickAddModal({
             );
           })}
         </div>
+
+        {/* Category-linked Frequent Note Capsules (hidden when no history) */}
+        {frequentNotes.length > 0 && (
+          <div
+            role="group"
+            aria-label={
+              isManagingNotes ? '管理常用备注（点击删除）' : '高频备注快捷选择'
+            }
+            className="mt-0.5 -mb-0.5 -mx-1.5 px-1.5 pt-2 pb-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+          >
+            {frequentNotes.map((suggestion, idx) => {
+              const isActive =
+                !isManagingNotes && isNoteSuggestionActive(note, suggestion);
+              return (
+                <button
+                  key={suggestion}
+                  type="button"
+                  data-note-pill="true"
+                  aria-pressed={isManagingNotes ? undefined : isActive}
+                  aria-label={
+                    isManagingNotes ? `删除常用备注 ${suggestion}` : suggestion
+                  }
+                  onPointerDown={handleNotePillPointerDown}
+                  onPointerMove={handleNotePillPointerMove}
+                  onPointerUp={handleNotePillPointerEnd}
+                  onPointerCancel={handleNotePillPointerEnd}
+                  onPointerLeave={handleNotePillPointerEnd}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onClick={() => {
+                    if (suppressNextNoteClickRef.current) {
+                      suppressNextNoteClickRef.current = false;
+                      return;
+                    }
+                    if (isManagingNotes) {
+                      handleRemoveNotePill(suggestion);
+                      return;
+                    }
+                    setNote((prev) => toggleNoteSuggestion(prev, suggestion));
+                  }}
+                  style={{
+                    WebkitTouchCallout: 'none',
+                    ...(isManagingNotes
+                      ? { animationDelay: `${(idx % 3) * 70}ms` }
+                      : {}),
+                  }}
+                  className={`relative shrink-0 px-3 py-1 rounded-full border text-[12px] leading-snug whitespace-nowrap select-none transition-all duration-150 active:scale-95 ${
+                    isManagingNotes
+                      ? 'nota-pill-wiggle bg-white/[0.12] text-white/90 border-white/25 font-medium'
+                      : isActive
+                        ? 'bg-white/[0.24] text-white border-white/45 font-semibold'
+                        : 'bg-white/[0.08] text-white/75 border-white/[0.12] hover:bg-white/[0.14] font-medium'
+                  }`}
+                >
+                  <span className="block max-w-[188px] truncate">
+                    {suggestion}
+                  </span>
+                  {isManagingNotes && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#FDA4AF] text-[#121524] shadow-[0_2px_6px_rgba(0,0,0,0.35)] flex items-center justify-center"
+                    >
+                      <X className="w-2.5 h-2.5" strokeWidth={3} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Minimalist Single-row Note Input */}
         <div className="mt-2">

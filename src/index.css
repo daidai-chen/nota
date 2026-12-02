@@ -148,6 +148,27 @@
   animation: nota-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
+/* Subtle iOS-like breathing/wiggle cue for note capsule manage mode */
+@keyframes nota-pill-wiggle {
+  0%,
+  100% {
+    transform: rotate(-1deg) scale(1);
+  }
+  50% {
+    transform: rotate(1deg) scale(0.985);
+  }
+}
+
+.nota-pill-wiggle {
+  animation: nota-pill-wiggle 320ms ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nota-pill-wiggle {
+    animation: none;
+  }
+}
+
 /* Progressive enhancement: Apple continuous-curvature Squircle on supported browsers.
  * Never uses clip-path so backdrop-filter glass and box-shadow stay intact on iOS Safari.
  * Intentionally excludes .rounded-full / .rounded-t-full pills and circles. */

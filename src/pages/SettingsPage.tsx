@@ -7,6 +7,7 @@ import {
 import {
   Check,
   Download,
+  FileSpreadsheet,
   Pencil,
   Plus,
   Trash2,
@@ -42,6 +43,7 @@ interface SettingsPageProps {
   onRenameCategory: (id: string, newName: string) => void;
   onDeleteCategory: (id: string) => void;
   onExportBackup: () => Promise<LedgerBackupData>;
+  onExportCsv: () => Promise<{ csv: string; count: number }>;
   onConfirmImportBackup: (data: LedgerBackupData) => Promise<void>;
 }
 
@@ -299,6 +301,7 @@ export function SettingsPage({
   onRenameCategory,
   onDeleteCategory,
   onExportBackup,
+  onExportCsv,
   onConfirmImportBackup,
 }: SettingsPageProps) {
   const [catTab, setCatTab] = useState<TransactionType>('expense');
@@ -340,6 +343,32 @@ export function SettingsPage({
       setFeedback({
         type: 'error',
         text: err instanceof Error ? err.message : '导出失败',
+      });
+    }
+  };
+
+  const handleExportCsv = async () => {
+    try {
+      const { csv, count } = await onExportCsv();
+      const blob = new Blob([csv], {
+        type: 'text/csv;charset=utf-8;',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `nota-transactions-${getTodayDateString()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setFeedback({
+        type: 'success',
+        text: `已导出全部 ${count} 笔账单（CSV）`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : '导出 CSV 失败',
       });
     }
   };
@@ -675,23 +704,34 @@ export function SettingsPage({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={handleExport}
-            className="h-11 rounded-full bg-white text-[var(--theme-ink)] text-[13px] font-bold shadow-[0_6px_18px_rgba(0,0,0,0.22)] inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
-          >
-            <Download className="w-4 h-4" />
-            <span>导出 JSON</span>
-          </button>
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleExport}
+              className="h-11 rounded-full bg-white text-[var(--theme-ink)] text-[13px] font-bold shadow-[0_6px_18px_rgba(0,0,0,0.22)] inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+            >
+              <Download className="w-4 h-4" />
+              <span>导出 JSON</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="h-11 rounded-full bg-white/[0.10] border border-white/[0.16] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>导出 CSV</span>
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="h-11 rounded-full bg-white/[0.10] border border-white/[0.16] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+            className="w-full h-11 rounded-full bg-white/[0.08] border border-white/[0.14] text-white/90 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
           >
             <Upload className="w-4 h-4" />
-            <span>导入恢复</span>
+            <span>导入 JSON 恢复</span>
           </button>
           <input
             ref={fileInputRef}

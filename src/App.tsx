@@ -8,6 +8,11 @@ import type {
   TransactionType,
 } from './types/ledger';
 import { getTodayDateString } from './core/budget';
+import {
+  hideNoteSuggestion,
+  unhideMatchingNotes,
+  type HiddenNotesMap,
+} from './core/noteSuggestions';
 import { generateId, ledgerStorage } from './services/storage';
 import { FloatingNav, type NavTab } from './components/FloatingNav';
 import { QuickAddModal } from './components/QuickAddModal';
@@ -34,6 +39,7 @@ export function App() {
   const [activeCycleId, setActiveCycleId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [hiddenNotes, setHiddenNotes] = useState<HiddenNotesMap>({});
   const [lastBackupAt, setLastBackupAt] = useState<string | undefined>(
     undefined,
   );
@@ -49,13 +55,17 @@ export function App() {
   // Bootstrap from storage adapter
   useEffect(() => {
     let mounted = true;
-    ledgerStorage.loadState().then((state) => {
+    Promise.all([
+      ledgerStorage.loadState(),
+      ledgerStorage.loadHiddenNotes(),
+    ]).then(([state, loadedHiddenNotes]) => {
       if (!mounted) return;
       setMode(state.mode);
       setCycles(state.cycles);
       setActiveCycleId(state.activeCycleId);
       setCategories(state.categories);
       setTransactions(state.transactions);
+      setHiddenNotes(loadedHiddenNotes);
       setLastBackupAt(state.lastBackupAt);
       setLoaded(true);
     });
@@ -147,6 +157,34 @@ export function App() {
         void ledgerStorage.saveTransactions(next);
         return next;
       });
+
+      if (payload.note.trim()) {
+        setHiddenNotes((prev) => {
+          const next = unhideMatchingNotes(
+            prev,
+            payload.type,
+            payload.categoryId,
+            payload.note,
+          );
+          if (next !== prev) {
+            void ledgerStorage.saveHiddenNotes(next);
+          }
+          return next;
+        });
+      }
+    },
+    [],
+  );
+
+  const handleHideNoteSuggestion = useCallback(
+    (type: TransactionType, categoryId: string, note: string) => {
+      setHiddenNotes((prev) => {
+        const next = hideNoteSuggestion(prev, type, categoryId, note);
+        if (next !== prev) {
+          void ledgerStorage.saveHiddenNotes(next);
+        }
+        return next;
+      });
     },
     [],
   );
@@ -158,6 +196,19 @@ export function App() {
       return next;
     });
   }, []);
+
+  const handleDuplicateTransaction = useCallback(
+    (tx: Transaction) => {
+      handleSaveTransaction({
+        type: tx.type,
+        amount: tx.amount,
+        categoryId: tx.categoryId,
+        note: tx.note,
+        date: getTodayDateString(),
+      });
+    },
+    [handleSaveTransaction],
+  );
 
   // Cycle CRUD
   const handleSaveCycle = useCallback(
@@ -260,6 +311,10 @@ export function App() {
     return data;
   }, []);
 
+  const handleExportCsv = useCallback(async () => {
+    return ledgerStorage.exportTransactionsCsv();
+  }, []);
+
   const handleConfirmImportBackup = useCallback(
     async (data: LedgerBackupData) => {
       const restored = await ledgerStorage.importBackup(data);
@@ -301,6 +356,8 @@ export function App() {
             setEditingTx(tx);
             setQuickAddOpen(true);
           }}
+          onDuplicateTransaction={handleDuplicateTransaction}
+          onDeleteTransaction={handleDeleteTransaction}
           onOpenCreateCycle={() => {
             setCycleModalMode('create');
             setCycleModalOpen(true);
@@ -344,6 +401,7 @@ export function App() {
           onRenameCategory={handleRenameCategory}
           onDeleteCategory={handleDeleteCategory}
           onExportBackup={handleExportBackup}
+          onExportCsv={handleExportCsv}
           onConfirmImportBackup={handleConfirmImportBackup}
         />
       )}
@@ -353,6 +411,9 @@ export function App() {
       <QuickAddModal
         open={quickAddOpen}
         categories={categories}
+        transactions={transactions}
+        hiddenNotes={hiddenNotes}
+        today={today}
         editingTransaction={editingTx}
         onClose={() => {
           setQuickAddOpen(false);
@@ -360,6 +421,7 @@ export function App() {
         }}
         onSave={handleSaveTransaction}
         onDelete={handleDeleteTransaction}
+        onHideNoteSuggestion={handleHideNoteSuggestion}
       />
 
       <CycleModal
