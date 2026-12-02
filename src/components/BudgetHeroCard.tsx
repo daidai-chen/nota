@@ -134,7 +134,7 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
           <div className="min-w-0 flex-1">
             <StaggeredHeroAmount amount={monthSummary.todayExpense} />
             <div className="mt-2.5">
-              <p className="hero-legible text-[13px] font-semibold text-white/65 tabular-nums">
+              <p className="hero-legible text-[13px] font-semibold text-white/75 tabular-nums">
                 昨天支出 ¥{formatSmartAmount(monthSummary.yesterdayExpense)}
               </p>
             </div>
@@ -185,33 +185,33 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
     switch (ys.status) {
       case 'saved':
         return (
-          <p className="hero-legible text-[13px] font-bold text-[#86EFAC] tabular-nums flex items-center gap-1">
-            <span className="text-[10px]">▲</span>
+          <p className="hero-legible text-[13px] font-semibold text-white/75 tabular-nums flex items-center gap-1">
+            <span className="text-[10px] text-white/55">▲</span>
             <span>昨天为自己省了 ¥{formatAmount(ys.amount)}</span>
           </p>
         );
       case 'exact':
         return (
-          <p className="hero-legible text-[13px] font-semibold text-white/65">
+          <p className="hero-legible text-[13px] font-semibold text-white/75">
             昨天刚好卡点花完预算
           </p>
         );
       case 'overspent':
         return (
-          <p className="hero-legible text-[13px] font-bold text-[#FDA4AF] tabular-nums flex items-center gap-1">
-            <span className="text-[10px]">▼</span>
+          <p className="hero-legible text-[13px] font-semibold text-white/75 tabular-nums flex items-center gap-1">
+            <span className="text-[10px] text-white/55">▼</span>
             <span>昨天多花了 ¥{formatAmount(Math.abs(ys.amount))}</span>
           </p>
         );
       case 'first_day':
         return (
-          <p className="hero-legible text-[13px] font-semibold text-white/65">
+          <p className="hero-legible text-[13px] font-semibold text-white/75">
             新周期第 1 天 · 开启省钱节奏
           </p>
         );
       case 'cycle_upcoming':
         return (
-          <p className="hero-legible text-[13px] font-semibold text-white/65">
+          <p className="hero-legible text-[13px] font-semibold text-white/75">
             将于 {cycle.startDate} 正式开始
           </p>
         );
@@ -266,11 +266,7 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
           <span className="hero-legible text-[12px] font-semibold text-white/65 shrink-0">
             总剩余
           </span>
-          <span
-            className={`hero-legible text-[15px] font-bold tabular-nums ${
-              isNegativeTotalRemaining ? 'text-[#FDA4AF]' : 'text-white'
-            }`}
-          >
+          <span className="hero-legible text-[15px] font-bold tabular-nums text-white">
             {isNegativeTotalRemaining ? '-¥' : '¥'}
             {formatAmount(Math.abs(summary.totalRemainingBudget))}
           </span>
@@ -280,11 +276,7 @@ export function BudgetHeroCard(props: BudgetHeroCardProps) {
           <span className="hero-legible text-[12px] font-semibold text-white/65 shrink-0">
             日均可花
           </span>
-          <span
-            className={`hero-legible text-[15px] font-bold tabular-nums ${
-              isNegativeAllowance ? 'text-[#FDA4AF]' : 'text-white'
-            }`}
-          >
+          <span className="hero-legible text-[15px] font-bold tabular-nums text-white">
             {isNegativeAllowance ? '-¥' : '¥'}
             {formatAmount(Math.abs(summary.todayAllowance))}
           </span>

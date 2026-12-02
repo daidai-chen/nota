@@ -782,8 +782,8 @@ export function SettingsPage({
           <p
             className={`text-[12px] font-semibold text-center ${
               feedback.type === 'success'
-                ? 'text-[#86EFAC]'
-                : 'text-[#FDA4AF]'
+                ? 'text-white/90'
+                : 'text-white/70'
             }`}
           >
             {feedback.text}

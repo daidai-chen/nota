@@ -16,20 +16,27 @@ import {
   parseDateString,
   roundMoney,
 } from '../core/budget';
+import {
+  listYearMonthsInRange,
+  shouldUseMonthlyChart,
+} from '../core/statsPeriod';
 
 export interface DailyExpenseChartProps {
   startDate: string;
   endDate: string;
   transactions: Transaction[];
+  granularity?: 'auto' | 'day' | 'month';
   filterCategoryId?: string | null;
   filterCategoryName?: string | null;
   onClearFilter?: () => void;
   onSelectDayDetail?: (date: string) => void;
+  onSelectMonthDetail?: (yearMonth: string) => void;
 }
 
-interface DayPoint {
-  date: string;
+interface ChartBucket {
+  key: string; // "YYYY-MM-DD" in day mode, "YYYY-MM" in month mode
   label: string;
+  tickLabel: string;
   amount: number;
   index: number;
 }
@@ -43,57 +50,129 @@ function formatMonthDay(dateStr: string): string {
   return `${month}月${day}日`;
 }
 
-function getXAxisTickIndices(totalDays: number): number[] {
-  if (totalDays <= 0) return [];
-  if (totalDays <= 4) {
-    return Array.from({ length: totalDays }, (_, i) => i);
+function getXAxisTickIndices(totalCount: number, isMonthly: boolean): number[] {
+  if (totalCount <= 0) return [];
+  if (totalCount <= 4 || (isMonthly && totalCount <= 6)) {
+    return Array.from({ length: totalCount }, (_, i) => i);
   }
-  const idx1 = Math.round(totalDays / 3);
-  const idx2 = Math.round((totalDays * 2) / 3);
-  return Array.from(new Set([0, idx1, idx2, totalDays - 1])).sort(
+  const idx1 = Math.round(totalCount / 3);
+  const idx2 = Math.round((totalCount * 2) / 3);
+  return Array.from(new Set([0, idx1, idx2, totalCount - 1])).sort(
     (a, b) => a - b,
   );
 }
 
-function getBarWidthClass(totalDays: number): string {
-  if (totalDays <= 7) return 'w-[14px]';
-  if (totalDays <= 14) return 'w-[10px]';
-  if (totalDays <= 24) return 'w-[7px]';
-  if (totalDays <= 35) return 'w-[5px]';
-  return 'w-[70%] max-w-[4px] min-w-[2px]';
+function getBarShapeClass(totalCount: number): string {
+  if (totalCount === 1) return 'w-[34px] rounded-t-[10px]';
+  if (totalCount <= 7) return 'w-[14px] rounded-t-full';
+  if (totalCount <= 14) return 'w-[12px] rounded-t-full';
+  if (totalCount <= 24) return 'w-[7px] rounded-t-full';
+  if (totalCount <= 35) return 'w-[5px] rounded-t-full';
+  return 'w-[70%] max-w-[4px] min-w-[2px] rounded-t-full';
 }
 
 export function DailyExpenseChart({
   startDate,
   endDate,
   transactions,
+  granularity = 'auto',
   filterCategoryId = null,
   filterCategoryName = null,
   onClearFilter,
   onSelectDayDetail,
+  onSelectMonthDetail,
 }: DailyExpenseChartProps) {
-  const scopeKey = `${startDate}|${endDate}|${filterCategoryId ?? ''}`;
+  const isMonthly = shouldUseMonthlyChart(startDate, endDate, granularity);
+  const scopeKey = `${startDate}|${endDate}|${isMonthly ? 'm' : 'd'}|${filterCategoryId ?? ''}`;
 
-  const { days, averageExpense, scaleMax, hasExpense, defaultSelectedDate } =
+  const { buckets, averageExpense, scaleMax, hasExpense, defaultSelectedKey } =
     useMemo(() => {
-      if (!startDate || !endDate) {
+      if (!startDate || !endDate || endDate < startDate) {
         return {
-          days: [] as DayPoint[],
+          buckets: [] as ChartBucket[],
           averageExpense: 0,
           scaleMax: 0,
           hasExpense: false,
-          defaultSelectedDate: null as string | null,
+          defaultSelectedKey: null as string | null,
+        };
+      }
+
+      if (isMonthly) {
+        const yearMonths = listYearMonthsInRange(startDate, endDate);
+        if (yearMonths.length === 0) {
+          return {
+            buckets: [] as ChartBucket[],
+            averageExpense: 0,
+            scaleMax: 0,
+            hasExpense: false,
+            defaultSelectedKey: null as string | null,
+          };
+        }
+
+        const multiYear =
+          yearMonths[0].slice(0, 4) !==
+          yearMonths[yearMonths.length - 1].slice(0, 4);
+
+        const expenseByMonth = new Map<string, number>();
+        for (const tx of transactions) {
+          if (tx.type !== 'expense') continue;
+          if (tx.date < startDate || tx.date > endDate) continue;
+          if (filterCategoryId && tx.categoryId !== filterCategoryId) continue;
+          const ym = tx.date.slice(0, 7);
+          expenseByMonth.set(
+            ym,
+            roundMoney((expenseByMonth.get(ym) ?? 0) + tx.amount),
+          );
+        }
+
+        const list: ChartBucket[] = [];
+        let totalExpense = 0;
+        let monthsWithExpense = 0;
+        let maxMonthExpense = 0;
+        let latestExpenseMonth: string | null = null;
+
+        yearMonths.forEach((ym, i) => {
+          const [yearStr, monthStr] = ym.split('-');
+          const monthNum = Number(monthStr);
+          const shortYear = yearStr.slice(-2);
+          const amount = roundMoney(expenseByMonth.get(ym) ?? 0);
+          if (amount > 0) {
+            totalExpense = roundMoney(totalExpense + amount);
+            monthsWithExpense += 1;
+            if (amount > maxMonthExpense) maxMonthExpense = amount;
+            latestExpenseMonth = ym;
+          }
+          list.push({
+            key: ym,
+            label: multiYear ? `${shortYear}年${monthNum}月` : `${monthNum}月`,
+            tickLabel: multiYear ? `${shortYear}.${monthNum}` : `${monthNum}月`,
+            amount,
+            index: i,
+          });
+        });
+
+        const avg =
+          monthsWithExpense > 0
+            ? roundMoney(totalExpense / monthsWithExpense)
+            : 0;
+
+        return {
+          buckets: list,
+          averageExpense: avg,
+          scaleMax: Math.max(maxMonthExpense, avg),
+          hasExpense: monthsWithExpense > 0,
+          defaultSelectedKey: latestExpenseMonth,
         };
       }
 
       const totalDays = diffDays(startDate, endDate) + 1;
       if (totalDays <= 0) {
         return {
-          days: [] as DayPoint[],
+          buckets: [] as ChartBucket[],
           averageExpense: 0,
           scaleMax: 0,
           hasExpense: false,
-          defaultSelectedDate: null as string | null,
+          defaultSelectedKey: null as string | null,
         };
       }
 
@@ -108,7 +187,7 @@ export function DailyExpenseChart({
         );
       }
 
-      const list: DayPoint[] = [];
+      const list: ChartBucket[] = [];
       let totalExpense = 0;
       let daysWithExpense = 0;
       let maxDayExpense = 0;
@@ -123,9 +202,11 @@ export function DailyExpenseChart({
           if (amount > maxDayExpense) maxDayExpense = amount;
           latestExpenseDate = date;
         }
+        const label = formatMonthDay(date);
         list.push({
-          date,
-          label: formatMonthDay(date),
+          key: date,
+          label,
+          tickLabel: label,
           amount,
           index: i,
         });
@@ -135,29 +216,30 @@ export function DailyExpenseChart({
         daysWithExpense > 0 ? roundMoney(totalExpense / daysWithExpense) : 0;
 
       return {
-        days: list,
+        buckets: list,
         averageExpense: avg,
         scaleMax: Math.max(maxDayExpense, avg),
         hasExpense: daysWithExpense > 0,
-        defaultSelectedDate: latestExpenseDate,
+        defaultSelectedKey: latestExpenseDate,
       };
-    }, [startDate, endDate, transactions, filterCategoryId]);
+    }, [startDate, endDate, transactions, filterCategoryId, isMonthly]);
 
   const [selection, setSelection] = useState<{
     scopeKey: string;
-    date: string;
+    key: string;
   } | null>(null);
 
-  const selectedDate =
+  const selectedKey =
     selection &&
     selection.scopeKey === scopeKey &&
-    days.some((d) => d.date === selection.date)
-      ? selection.date
-      : defaultSelectedDate;
+    buckets.some((b) => b.key === selection.key)
+      ? selection.key
+      : defaultSelectedKey;
 
-  const selectedDay = useMemo(
-    () => (selectedDate ? days.find((d) => d.date === selectedDate) ?? null : null),
-    [days, selectedDate],
+  const selectedBucket = useMemo(
+    () =>
+      selectedKey ? (buckets.find((b) => b.key === selectedKey) ?? null) : null,
+    [buckets, selectedKey],
   );
 
   const chartAreaRef = useRef<HTMLDivElement | null>(null);
@@ -180,31 +262,31 @@ export function DailyExpenseChart({
     verticalLocked: false,
   });
 
-  const selectDayAtClientX = useCallback(
+  const selectBucketAtClientX = useCallback(
     (clientX: number) => {
       const el = chartAreaRef.current;
-      if (!el || days.length === 0) return;
+      if (!el || buckets.length === 0) return;
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0) return;
       const ratio = (clientX - rect.left) / rect.width;
       const clampedIdx = Math.max(
         0,
-        Math.min(days.length - 1, Math.floor(ratio * days.length)),
+        Math.min(buckets.length - 1, Math.floor(ratio * buckets.length)),
       );
-      const targetDay = days[clampedIdx];
-      if (!targetDay) return;
+      const target = buckets[clampedIdx];
+      if (!target) return;
       setSelection((prev) =>
-        prev?.scopeKey === scopeKey && prev.date === targetDay.date
+        prev?.scopeKey === scopeKey && prev.key === target.key
           ? prev
-          : { scopeKey, date: targetDay.date },
+          : { scopeKey, key: target.key },
       );
     },
-    [days, scopeKey],
+    [buckets, scopeKey],
   );
 
   const handleBarsPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (days.length === 0) return;
+    if (buckets.length <= 1) return;
     scrubRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -216,7 +298,7 @@ export function DailyExpenseChart({
       scrubRef.current.active = true;
       setIsScrubbing(true);
       e.currentTarget.setPointerCapture(e.pointerId);
-      selectDayAtClientX(e.clientX);
+      selectBucketAtClientX(e.clientX);
     }
   };
 
@@ -235,12 +317,12 @@ export function DailyExpenseChart({
         s.active = true;
         setIsScrubbing(true);
         e.currentTarget.setPointerCapture(e.pointerId);
-        selectDayAtClientX(e.clientX);
+        selectBucketAtClientX(e.clientX);
       }
       return;
     }
 
-    selectDayAtClientX(e.clientX);
+    selectBucketAtClientX(e.clientX);
   };
 
   const finishScrub = (
@@ -255,7 +337,7 @@ export function DailyExpenseChart({
     }
 
     if (!isCancel && !s.active && !s.verticalLocked) {
-      selectDayAtClientX(e.clientX);
+      selectBucketAtClientX(e.clientX);
     }
 
     s.pointerId = null;
@@ -282,7 +364,9 @@ export function DailyExpenseChart({
     return () => window.removeEventListener('resize', measure);
   }, [hasExpense]);
 
-  const hasDetailAction = Boolean(onSelectDayDetail);
+  const canOpenDetail = isMonthly
+    ? Boolean(onSelectMonthDetail)
+    : Boolean(onSelectDayDetail);
 
   useLayoutEffect(() => {
     const el = bubbleRef.current;
@@ -291,14 +375,21 @@ export function DailyExpenseChart({
       width: el.offsetWidth,
       height: el.offsetHeight,
     });
-  }, [selectedDay?.date, selectedDay?.amount, chartWidth, hasExpense, hasDetailAction]);
+  }, [
+    selectedBucket?.key,
+    selectedBucket?.amount,
+    chartWidth,
+    hasExpense,
+    canOpenDetail,
+  ]);
 
+  const isSingleBucket = buckets.length === 1;
   const tickIndices = useMemo(
-    () => getXAxisTickIndices(days.length),
-    [days.length],
+    () => getXAxisTickIndices(buckets.length, isMonthly),
+    [buckets.length, isMonthly],
   );
 
-  const barWidthClass = getBarWidthClass(days.length);
+  const barShapeClass = getBarShapeClass(buckets.length);
 
   const getBarHeightPx = (amount: number): number => {
     if (amount <= 0 || scaleMax <= 0) return 0;
@@ -312,11 +403,11 @@ export function DailyExpenseChart({
 
   // Floating tooltip & vertical stem geometry
   const selectedRatio =
-    selectedDay && days.length > 0
-      ? (selectedDay.index + 0.5) / days.length
+    selectedBucket && buckets.length > 0
+      ? (selectedBucket.index + 0.5) / buckets.length
       : 0.5;
-  const selectedBarHeightPx = selectedDay
-    ? getBarHeightPx(selectedDay.amount)
+  const selectedBarHeightPx = selectedBucket
+    ? getBarHeightPx(selectedBucket.amount)
     : 0;
 
   const hasMeasuredLayout = chartWidth > 0 && bubbleSize.width > 0;
@@ -341,6 +432,15 @@ export function DailyExpenseChart({
     bubbleBottomFromBaseline + 8 - selectedBarHeightPx,
   );
 
+  const handleOpenBucketDetail = () => {
+    if (!selectedBucket) return;
+    if (isMonthly) {
+      onSelectMonthDetail?.(selectedBucket.key);
+    } else {
+      onSelectDayDetail?.(selectedBucket.key);
+    }
+  };
+
   return (
     <section className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[24px] p-5">
       {/* Header: title + optional active category filter pill */}
@@ -349,6 +449,11 @@ export function DailyExpenseChart({
           <h2 className="text-[15px] font-bold text-white shrink-0">
             支出明细
           </h2>
+          {isMonthly && (
+            <span className="text-[11px] font-medium text-white/50">
+              按月统计
+            </span>
+          )}
           {filterCategoryName && (
             <button
               type="button"
@@ -363,7 +468,7 @@ export function DailyExpenseChart({
         </div>
       </div>
 
-      {!hasExpense || days.length === 0 ? (
+      {!hasExpense || buckets.length === 0 ? (
         <div className="h-[164px] flex items-center justify-center">
           <p className="text-[13px] text-white/55">暂无支出数据</p>
         </div>
@@ -375,26 +480,30 @@ export function DailyExpenseChart({
             className="relative w-full select-none"
             style={{ height: `${CHART_HEIGHT}px` }}
           >
-            {/* Horizontal dashed average line */}
-            <div
-              className="absolute inset-x-0 border-t border-dashed border-white/25 pointer-events-none z-10"
-              style={{ bottom: `${avgHeightPx}px` }}
-              aria-hidden="true"
-            />
-            <div
-              className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-black/35 border border-white/[0.12] backdrop-blur-md"
-              style={{ bottom: `${avgHeightPx + 3}px` }}
-            >
-              <span className="text-[10px] font-medium text-white/65 leading-none">
-                平均
-              </span>
-              <span className="text-[11px] font-bold text-white tabular-nums leading-none">
-                ¥{formatSmartAmount(averageExpense)}
-              </span>
-            </div>
+            {/* Horizontal dashed average line (omitted for clean single-day view) */}
+            {!isSingleBucket && (
+              <>
+                <div
+                  className="absolute inset-x-0 border-t border-dashed border-white/25 pointer-events-none z-10"
+                  style={{ bottom: `${avgHeightPx}px` }}
+                  aria-hidden="true"
+                />
+                <div
+                  className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-black/35 border border-white/[0.12] backdrop-blur-md"
+                  style={{ bottom: `${avgHeightPx + 3}px` }}
+                >
+                  <span className="text-[10px] font-medium text-white/65 leading-none">
+                    {isMonthly ? '月均' : '平均'}
+                  </span>
+                  <span className="text-[11px] font-bold text-white tabular-nums leading-none">
+                    ¥{formatSmartAmount(averageExpense)}
+                  </span>
+                </div>
+              </>
+            )}
 
-            {/* Selected Day Pure White Pearl Tooltip Bubble + White Vertical Connector Stem */}
-            {selectedDay && (
+            {/* Selected Bucket Pure White Pearl Tooltip Bubble + White Vertical Connector Stem */}
+            {selectedBucket && (
               <>
                 <div
                   className={`absolute w-px bg-white/75 pointer-events-none z-10 ${
@@ -413,16 +522,14 @@ export function DailyExpenseChart({
                 <button
                   ref={bubbleRef}
                   type="button"
-                  disabled={!onSelectDayDetail}
+                  disabled={!canOpenDetail}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (onSelectDayDetail) {
-                      onSelectDayDetail(selectedDay.date);
-                    }
+                    handleOpenBucketDetail();
                   }}
-                  aria-label={`查看 ${selectedDay.label} 收支明细`}
+                  aria-label={`查看 ${selectedBucket.label} 收支明细`}
                   className={`absolute top-0 z-20 bg-white text-[var(--theme-ink)] rounded-[14px] pl-2.5 ${
-                    onSelectDayDetail
+                    canOpenDetail
                       ? 'pr-1.5 pointer-events-auto cursor-pointer active:scale-95'
                       : 'pr-2.5 pointer-events-none'
                   } py-1.5 shadow-lg whitespace-nowrap inline-flex items-center gap-1 ${
@@ -441,13 +548,13 @@ export function DailyExpenseChart({
                 >
                   <div className="text-center">
                     <div className="text-[10px] font-semibold opacity-65 leading-tight tabular-nums">
-                      {selectedDay.label}
+                      {selectedBucket.label}
                     </div>
                     <div className="text-[13px] font-extrabold tabular-nums leading-tight mt-0.5">
-                      ¥{formatSmartAmount(selectedDay.amount)}
+                      ¥{formatSmartAmount(selectedBucket.amount)}
                     </div>
                   </div>
-                  {onSelectDayDetail && (
+                  {canOpenDetail && (
                     <ChevronRight
                       className="w-3.5 h-3.5 opacity-45 shrink-0"
                       strokeWidth={2.4}
@@ -464,36 +571,38 @@ export function DailyExpenseChart({
               aria-hidden="true"
             />
 
-            {/* Daily Bars Row (supports tap + horizontal pointer scrub with vertical pan-y preserved) */}
+            {/* Bars Row (supports tap + horizontal pointer scrub with vertical pan-y preserved) */}
             <div
               onPointerDown={handleBarsPointerDown}
               onPointerMove={handleBarsPointerMove}
               onPointerUp={(e) => finishScrub(e, false)}
               onPointerCancel={(e) => finishScrub(e, true)}
-              className="absolute inset-x-0 bottom-0 flex items-end cursor-ew-resize"
+              className={`absolute inset-x-0 bottom-0 flex items-end ${
+                isSingleBucket ? 'cursor-default' : 'cursor-ew-resize'
+              }`}
               style={{ height: `${PLOT_HEIGHT}px`, touchAction: 'pan-y' }}
               role="listbox"
-              aria-label="每日支出柱状图"
+              aria-label={isMonthly ? '每月支出柱状图' : '每日支出柱状图'}
             >
-              {days.map((day) => {
-                const isSelected = selectedDay?.date === day.date;
-                const barHeightPx = getBarHeightPx(day.amount);
+              {buckets.map((bucket) => {
+                const isSelected = selectedBucket?.key === bucket.key;
+                const barHeightPx = getBarHeightPx(bucket.amount);
 
                 return (
                   <button
-                    key={day.date}
+                    key={bucket.key}
                     type="button"
                     role="option"
                     aria-selected={isSelected}
-                    aria-label={`${day.label} 支出 ¥${formatSmartAmount(day.amount)}`}
+                    aria-label={`${bucket.label} 支出 ¥${formatSmartAmount(bucket.amount)}`}
                     onClick={() =>
-                      setSelection({ scopeKey, date: day.date })
+                      setSelection({ scopeKey, key: bucket.key })
                     }
                     className="flex-1 min-w-0 h-full flex items-end justify-center focus:outline-none group touch-pan-y"
                   >
                     {barHeightPx > 0 ? (
                       <span
-                        className={`block ${barWidthClass} rounded-t-full ${
+                        className={`block ${barShapeClass} ${
                           isScrubbing
                             ? 'transition-none'
                             : 'transition-all duration-200'
@@ -513,20 +622,20 @@ export function DailyExpenseChart({
             </div>
           </div>
 
-          {/* X-Axis Date Ticks */}
+          {/* X-Axis Ticks */}
           <div className="relative h-5 mt-2">
             {tickIndices.map((idx, pos) => {
-              const day = days[idx];
-              if (!day) return null;
+              const bucket = buckets[idx];
+              if (!bucket) return null;
 
-              const isSingle = days.length === 1;
-              const isSmallRange = days.length <= 4;
+              const isSmallRange =
+                buckets.length <= 4 || (isMonthly && buckets.length <= 6);
               const isFirst = pos === 0;
               const isLast = pos === tickIndices.length - 1;
-              const pct = ((idx + 0.5) / days.length) * 100;
+              const pct = ((idx + 0.5) / buckets.length) * 100;
 
               let positionStyle: CSSProperties;
-              if (isSingle || isSmallRange) {
+              if (isSingleBucket || isSmallRange) {
                 positionStyle = {
                   left: `${pct}%`,
                   transform: 'translateX(-50%)',
@@ -544,11 +653,11 @@ export function DailyExpenseChart({
 
               return (
                 <span
-                  key={day.date}
+                  key={bucket.key}
                   className="absolute top-0 text-[11px] font-medium text-white/55 tabular-nums whitespace-nowrap"
                   style={positionStyle}
                 >
-                  {day.label}
+                  {bucket.tickLabel}
                 </span>
               );
             })}

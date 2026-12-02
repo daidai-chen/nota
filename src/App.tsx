@@ -9,6 +9,13 @@ import type {
 } from './types/ledger';
 import { getTodayDateString } from './core/budget';
 import {
+  createDefaultStatsViewState,
+  loadStatsViewState,
+  normalizeDimensionForMode,
+  saveStatsViewState,
+  type StatsViewState,
+} from './core/statsPeriod';
+import {
   hideNoteSuggestion,
   unhideMatchingNotes,
   type HiddenNotesMap,
@@ -43,6 +50,9 @@ export function App() {
   const [lastBackupAt, setLastBackupAt] = useState<string | undefined>(
     undefined,
   );
+  const [statsViewState, setStatsViewState] = useState<StatsViewState>(() =>
+    createDefaultStatsViewState(null, getTodayDateString(), null),
+  );
 
   // Modals
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -67,6 +77,9 @@ export function App() {
       setTransactions(state.transactions);
       setHiddenNotes(loadedHiddenNotes);
       setLastBackupAt(state.lastBackupAt);
+      setStatsViewState(
+        loadStatsViewState(state.mode, getTodayDateString(), state.activeCycleId),
+      );
       setLoaded(true);
     });
     return () => {
@@ -299,9 +312,30 @@ export function App() {
     });
   }, []);
 
+  const handleUpdateStatsViewState = useCallback(
+    (updater: StatsViewState | ((prev: StatsViewState) => StatsViewState)) => {
+      setStatsViewState((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        saveStatsViewState(next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const handleChangeMode = useCallback((nextMode: AppMode) => {
     setMode(nextMode);
     void ledgerStorage.saveMode(nextMode);
+    setStatsViewState((prev) => {
+      const normalizedDimension = normalizeDimensionForMode(
+        prev.dimension,
+        nextMode,
+      );
+      if (normalizedDimension === prev.dimension) return prev;
+      const next = { ...prev, dimension: normalizedDimension };
+      saveStatsViewState(next);
+      return next;
+    });
   }, []);
 
   // Backup & Restore
@@ -324,6 +358,15 @@ export function App() {
       setCategories(restored.categories);
       setTransactions(restored.transactions);
       setLastBackupAt(restored.lastBackupAt);
+      setStatsViewState((prev) => {
+        const next: StatsViewState = {
+          ...prev,
+          dimension: normalizeDimensionForMode(prev.dimension, restored.mode),
+          selectedCycleId: restored.activeCycleId,
+        };
+        saveStatsViewState(next);
+        return next;
+      });
     },
     [],
   );
@@ -373,6 +416,8 @@ export function App() {
           activeCycleId={activeCycleId}
           categories={categories}
           transactions={transactions}
+          statsViewState={statsViewState}
+          onChangeStatsViewState={handleUpdateStatsViewState}
           onEditTransaction={(tx) => {
             setEditingTx(tx);
             setQuickAddOpen(true);

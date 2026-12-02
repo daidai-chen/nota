@@ -1,0 +1,382 @@
+import type { Category, Transaction, TransactionType } from '../types/ledger';
+import { roundMoney } from './budget';
+
+export const DONUT_SIZE = 210;
+export const DONUT_CENTER = DONUT_SIZE / 2; // 105
+export const DONUT_OUTER_RADIUS = 98;
+export const DONUT_INNER_RADIUS = 53; // 53 / 98 = 54.08%
+export const DONUT_MID_RADIUS = (DONUT_OUTER_RADIUS + DONUT_INNER_RADIUS) / 2; // 75.5
+export const DONUT_PARALLEL_GAP_PX = 3;
+export const DONUT_ICON_MIN_RATIO = 0.1;
+export const DONUT_DARK_ICON_OPACITY_THRESHOLD = 0.55;
+
+const RANK_OPACITIES = [0.82, 0.62, 0.45, 0.3, 0.2] as const;
+const MAX_PAD_SWEEP_RATIO = 0.42;
+
+export interface DonutGeometryOptions {
+  cx?: number;
+  cy?: number;
+  outerRadius?: number;
+  innerRadius?: number;
+  gapPx?: number;
+}
+
+export interface CategoryDistributionItem {
+  categoryId: string;
+  category?: Category;
+  amount: number;
+  count: number;
+  ratio: number; // 0..1
+  rawPercent: number; // 0..100
+  percentLabel: string; // e.g. "42.5" or "33.33"
+  rank: number; // 0-based
+  opacity: number;
+  fillColor: string;
+  iconColor: string;
+  showIcon: boolean;
+  isFullCircle: boolean;
+  /** Raw sector angular bounds in radians (-PI/2 = 12 o'clock, clockwise) */
+  startAngle: number;
+  endAngle: number;
+  outerStartAngle: number;
+  outerEndAngle: number;
+  innerStartAngle: number;
+  innerEndAngle: number;
+  path: string;
+  iconX: number;
+  iconY: number;
+}
+
+export interface CategoryDistributionResult {
+  type: TransactionType;
+  totalAmount: number;
+  items: CategoryDistributionItem[];
+}
+
+/**
+ * Pure white frosted opacity-step palette by descending rank index.
+ * Rank 1..5: 0.82, 0.62, 0.45, 0.30, 0.20
+ * Rank 6+:   0.12 decaying smoothly down to minimum 0.08
+ */
+export function getDonutSliceOpacity(rankIndex: number): number {
+  if (rankIndex < 0) return RANK_OPACITIES[0];
+  if (rankIndex < RANK_OPACITIES.length) {
+    return RANK_OPACITIES[rankIndex];
+  }
+  const decayed = 0.12 - (rankIndex - RANK_OPACITIES.length) * 0.02;
+  return Math.max(0.08, Math.round(decayed * 100) / 100);
+}
+
+/**
+ * Auto-invert slice icon color so icons stay legible on both bright and translucent white slices.
+ */
+export function getDonutIconColor(opacity: number): string {
+  return opacity >= DONUT_DARK_ICON_OPACITY_THRESHOLD
+    ? 'var(--theme-ink)'
+    : 'rgba(255, 255, 255, 0.92)';
+}
+
+/**
+ * Render category icon inside a slice only when share >= 10%.
+ */
+export function shouldShowSliceIcon(ratio: number): boolean {
+  return ratio >= DONUT_ICON_MIN_RATIO - 1e-9;
+}
+
+/**
+ * Format percentage keeping 1-2 decimal places cleanly (e.g. "45.0", "33.33", "0.04").
+ */
+export function formatDistributionPercent(rawPercent: number): string {
+  if (!Number.isFinite(rawPercent) || rawPercent <= 0) return '0.0';
+  const rounded = Math.round(rawPercent * 100) / 100;
+  if (rounded === 0) return '0.01';
+  const fixed2 = rounded.toFixed(2);
+  return fixed2.endsWith('0') ? rounded.toFixed(1) : fixed2;
+}
+
+function fmt(val: number): string {
+  return Number(val.toFixed(3)).toString();
+}
+
+function polarToCartesianRad(
+  cx: number,
+  cy: number,
+  radius: number,
+  angleRad: number,
+): { x: number; y: number } {
+  return {
+    x: cx + radius * Math.cos(angleRad),
+    y: cy + radius * Math.sin(angleRad),
+  };
+}
+
+/**
+ * Build a complete closed donut ring path (two 180° outer arcs CW + two 180° inner arcs CCW).
+ * Prevents SVG arc degeneration when a single category accounts for 100%.
+ */
+export function buildFullDonutRingPath(
+  cx: number,
+  cy: number,
+  outerRadius: number,
+  innerRadius: number,
+): string {
+  const R = fmt(outerRadius);
+  const r = fmt(innerRadius);
+  const x = fmt(cx);
+  const outerTopY = fmt(cy - outerRadius);
+  const outerBotY = fmt(cy + outerRadius);
+  const innerTopY = fmt(cy - innerRadius);
+  const innerBotY = fmt(cy + innerRadius);
+
+  return [
+    `M ${x} ${outerTopY}`,
+    `A ${R} ${R} 0 1 1 ${x} ${outerBotY}`,
+    `A ${R} ${R} 0 1 1 ${x} ${outerTopY}`,
+    'Z',
+    `M ${x} ${innerTopY}`,
+    `A ${r} ${r} 0 1 0 ${x} ${innerBotY}`,
+    `A ${r} ${r} 0 1 0 ${x} ${innerTopY}`,
+    'Z',
+  ].join(' ');
+}
+
+/**
+ * Compute outer/inner arc padding angles (in radians) for a strictly straight,
+ * equal-width parallel gap between adjacent slices, with narrow-slice anti-inversion guard.
+ */
+export function computeParallelGapAngles(
+  startAngle: number,
+  endAngle: number,
+  outerRadius: number,
+  innerRadius: number,
+  gapPx = DONUT_PARALLEL_GAP_PX,
+): {
+  outerStartAngle: number;
+  outerEndAngle: number;
+  innerStartAngle: number;
+  innerEndAngle: number;
+} {
+  const sweep = Math.max(0, endAngle - startAngle);
+  const maxPad = sweep * MAX_PAD_SWEEP_RATIO;
+
+  const rawOuterPad =
+    outerRadius > 0
+      ? Math.asin(Math.min(0.9, gapPx / 2 / outerRadius))
+      : 0;
+  const rawInnerPad =
+    innerRadius > 0
+      ? Math.asin(Math.min(0.9, gapPx / 2 / innerRadius))
+      : 0;
+
+  const outerPad = Math.min(rawOuterPad, maxPad);
+  const innerPad = Math.min(rawInnerPad, maxPad);
+
+  return {
+    outerStartAngle: startAngle + outerPad,
+    outerEndAngle: endAngle - outerPad,
+    innerStartAngle: startAngle + innerPad,
+    innerEndAngle: endAngle - innerPad,
+  };
+}
+
+/**
+ * Build an SVG path for an annular sector with strictly straight parallel equal-width gaps.
+ * Angles are in radians (-PI/2 = 12 o'clock, increasing clockwise).
+ */
+export function buildParallelGapDonutSlicePath(
+  cx: number,
+  cy: number,
+  outerRadius: number,
+  innerRadius: number,
+  startAngle: number,
+  endAngle: number,
+  gapPx = DONUT_PARALLEL_GAP_PX,
+): {
+  path: string;
+  outerStartAngle: number;
+  outerEndAngle: number;
+  innerStartAngle: number;
+  innerEndAngle: number;
+} {
+  const sweep = endAngle - startAngle;
+  if (sweep >= Math.PI * 2 - 1e-4) {
+    return {
+      path: buildFullDonutRingPath(cx, cy, outerRadius, innerRadius),
+      outerStartAngle: startAngle,
+      outerEndAngle: endAngle,
+      innerStartAngle: startAngle,
+      innerEndAngle: endAngle,
+    };
+  }
+
+  const { outerStartAngle, outerEndAngle, innerStartAngle, innerEndAngle } =
+    computeParallelGapAngles(
+      startAngle,
+      endAngle,
+      outerRadius,
+      innerRadius,
+      gapPx,
+    );
+
+  const outerStart = polarToCartesianRad(cx, cy, outerRadius, outerStartAngle);
+  const outerEnd = polarToCartesianRad(cx, cy, outerRadius, outerEndAngle);
+  const innerEnd = polarToCartesianRad(cx, cy, innerRadius, innerEndAngle);
+  const innerStart = polarToCartesianRad(cx, cy, innerRadius, innerStartAngle);
+
+  const outerLargeArc = outerEndAngle - outerStartAngle > Math.PI ? 1 : 0;
+  const innerLargeArc = innerEndAngle - innerStartAngle > Math.PI ? 1 : 0;
+  const R = fmt(outerRadius);
+  const r = fmt(innerRadius);
+
+  const path = [
+    `M ${fmt(outerStart.x)} ${fmt(outerStart.y)}`,
+    `A ${R} ${R} 0 ${outerLargeArc} 1 ${fmt(outerEnd.x)} ${fmt(outerEnd.y)}`,
+    `L ${fmt(innerEnd.x)} ${fmt(innerEnd.y)}`,
+    `A ${r} ${r} 0 ${innerLargeArc} 0 ${fmt(innerStart.x)} ${fmt(innerStart.y)}`,
+    'Z',
+  ].join(' ');
+
+  return {
+    path,
+    outerStartAngle,
+    outerEndAngle,
+    innerStartAngle,
+    innerEndAngle,
+  };
+}
+
+/**
+ * Aggregate scoped transactions by category for a given transaction type ('expense' | 'income'),
+ * sort descending by amount, and compute frosted opacity-step donut geometry with parallel gaps.
+ */
+export function buildCategoryDistribution(
+  transactions: Transaction[],
+  categories: Category[],
+  type: TransactionType,
+  options: DonutGeometryOptions = {},
+): CategoryDistributionResult {
+  const cx = options.cx ?? DONUT_CENTER;
+  const cy = options.cy ?? DONUT_CENTER;
+  const outerRadius = options.outerRadius ?? DONUT_OUTER_RADIUS;
+  const innerRadius = options.innerRadius ?? DONUT_INNER_RADIUS;
+  const midRadius = (outerRadius + innerRadius) / 2;
+  const gapPx = options.gapPx ?? DONUT_PARALLEL_GAP_PX;
+
+  const categoryMap = new Map(categories.map((c) => [c.id, c]));
+  const grouped = new Map<string, { amount: number; count: number }>();
+
+  let totalRaw = 0;
+  for (const tx of transactions) {
+    if (tx.type !== type || tx.amount <= 0) continue;
+    const prev = grouped.get(tx.categoryId) ?? { amount: 0, count: 0 };
+    grouped.set(tx.categoryId, {
+      amount: roundMoney(prev.amount + tx.amount),
+      count: prev.count + 1,
+    });
+    totalRaw += tx.amount;
+  }
+
+  const totalAmount = roundMoney(totalRaw);
+  if (totalAmount <= 0 || grouped.size === 0) {
+    return { type, totalAmount: 0, items: [] };
+  }
+
+  const sorted = Array.from(grouped.entries())
+    .map(([categoryId, info]) => ({
+      categoryId,
+      category: categoryMap.get(categoryId),
+      amount: info.amount,
+      count: info.count,
+    }))
+    .sort((a, b) => {
+      if (b.amount !== a.amount) return b.amount - a.amount;
+      if (b.count !== a.count) return b.count - a.count;
+      return a.categoryId.localeCompare(b.categoryId);
+    });
+
+  const isSingle = sorted.length === 1;
+  const startBase = -Math.PI / 2;
+  const fullEnd = startBase + Math.PI * 2;
+  let cursorAngle = startBase;
+
+  const items: CategoryDistributionItem[] = sorted.map((entry, index) => {
+    const ratio = entry.amount / totalAmount;
+    const rawPercent = ratio * 100;
+    const opacity = getDonutSliceOpacity(index);
+    const fillColor = `rgba(255, 255, 255, ${opacity})`;
+    const iconColor = getDonutIconColor(opacity);
+    const showIcon = shouldShowSliceIcon(ratio);
+
+    if (isSingle) {
+      const iconPos = polarToCartesianRad(cx, cy, midRadius, startBase);
+      return {
+        ...entry,
+        ratio: 1,
+        rawPercent: 100,
+        percentLabel: formatDistributionPercent(100),
+        rank: index,
+        opacity,
+        fillColor,
+        iconColor,
+        showIcon: true,
+        isFullCircle: true,
+        startAngle: startBase,
+        endAngle: fullEnd,
+        outerStartAngle: startBase,
+        outerEndAngle: fullEnd,
+        innerStartAngle: startBase,
+        innerEndAngle: fullEnd,
+        path: buildFullDonutRingPath(cx, cy, outerRadius, innerRadius),
+        iconX: iconPos.x,
+        iconY: iconPos.y,
+      };
+    }
+
+    const rawSweep = ratio * Math.PI * 2;
+    const startAngle = cursorAngle;
+    const endAngle =
+      index === sorted.length - 1 ? fullEnd : cursorAngle + rawSweep;
+    cursorAngle = endAngle;
+
+    const sliceGeom = buildParallelGapDonutSlicePath(
+      cx,
+      cy,
+      outerRadius,
+      innerRadius,
+      startAngle,
+      endAngle,
+      gapPx,
+    );
+
+    const midAngle = (startAngle + endAngle) / 2;
+    const iconPos = polarToCartesianRad(cx, cy, midRadius, midAngle);
+
+    return {
+      ...entry,
+      ratio,
+      rawPercent,
+      percentLabel: formatDistributionPercent(rawPercent),
+      rank: index,
+      opacity,
+      fillColor,
+      iconColor,
+      showIcon,
+      isFullCircle: false,
+      startAngle,
+      endAngle,
+      outerStartAngle: sliceGeom.outerStartAngle,
+      outerEndAngle: sliceGeom.outerEndAngle,
+      innerStartAngle: sliceGeom.innerStartAngle,
+      innerEndAngle: sliceGeom.innerEndAngle,
+      path: sliceGeom.path,
+      iconX: iconPos.x,
+      iconY: iconPos.y,
+    };
+  });
+
+  return {
+    type,
+    totalAmount,
+    items,
+  };
+}

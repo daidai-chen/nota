@@ -46,7 +46,7 @@ export function WeekStreakStrip({ days }: WeekStreakStripProps) {
                 {day.status === 'passed' && (
                   <span
                     aria-label="已达标"
-                    className="absolute -bottom-0.5 -right-0.5 w-[15px] h-[15px] rounded-full bg-[#86EFAC] text-[var(--theme-ink)] flex items-center justify-center shadow-sm"
+                    className="absolute -bottom-0.5 -right-0.5 w-[15px] h-[15px] rounded-full bg-white text-[var(--theme-ink)] flex items-center justify-center shadow-sm"
                   >
                     <Check className="w-2.5 h-2.5" strokeWidth={3} />
                   </span>
@@ -55,7 +55,7 @@ export function WeekStreakStrip({ days }: WeekStreakStripProps) {
                 {day.status === 'overspent' && (
                   <span
                     aria-label="已超支"
-                    className="absolute -bottom-0.5 -right-0.5 w-[13px] h-[13px] rounded-full bg-[#FDA4AF] border-2 border-[#121524] shadow-sm"
+                    className="absolute -bottom-0.5 -right-0.5 w-[13px] h-[13px] rounded-full bg-white/35 border-2 border-[#121524] shadow-sm"
                   />
                 )}
               </div>

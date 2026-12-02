@@ -626,7 +626,7 @@ export function QuickAddModal({
             <div
               key={shakeCount}
               className={`${amountSizeClass} font-extrabold tracking-tight tabular-nums leading-tight text-right truncate ${
-                type === 'income' ? 'text-[#86EFAC]' : 'text-white'
+                type === 'income' ? 'text-white/85' : 'text-white'
               } ${shakeCount > 0 && errorTip ? 'nota-shake' : ''}`}
             >
               <span className="text-[20px] mr-0.5 font-bold opacity-75">
@@ -638,7 +638,7 @@ export function QuickAddModal({
         </div>
 
         {errorTip && (
-          <p className="text-center text-[12px] font-medium text-[#FDA4AF] mb-1.5">
+          <p className="text-center text-[12px] font-medium text-white/75 mb-1.5">
             {errorTip}
           </p>
         )}

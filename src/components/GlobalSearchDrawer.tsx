@@ -131,7 +131,7 @@ export function GlobalSearchDrawer({
           <span className="text-white/30">·</span>
           <span>
             收入{' '}
-            <span className="font-bold text-[#86EFAC]">
+            <span className="font-bold text-white/85">
               ¥{formatSmartAmount(searchResult.totalIncome)}
             </span>
           </span>
@@ -235,7 +235,7 @@ export function GlobalSearchDrawer({
 
                 <span
                   className={`text-[15px] font-bold tabular-nums shrink-0 ${
-                    isIncome ? 'text-[#86EFAC]' : 'text-white'
+                    isIncome ? 'text-white/85' : 'text-white'
                   }`}
                 >
                   {isIncome ? '+¥' : '-¥'}

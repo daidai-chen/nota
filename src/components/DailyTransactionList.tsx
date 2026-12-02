@@ -384,7 +384,7 @@ function SwipeableTransactionRow({
 
           <span
             className={`text-[15px] font-bold tabular-nums shrink-0 ${
-              isIncome ? 'text-[#86EFAC]' : 'text-white'
+              isIncome ? 'text-white/85' : 'text-white'
             }`}
           >
             {isIncome ? '+¥' : '-¥'}

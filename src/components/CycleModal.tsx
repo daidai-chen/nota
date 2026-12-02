@@ -209,7 +209,9 @@ export function CycleModal({
           )}
 
           {error && (
-            <p className="text-[12px] text-[#FDA4AF] text-center">{error}</p>
+            <p className="text-[12px] font-medium text-white/75 text-center">
+              {error}
+            </p>
           )}
         </div>
 

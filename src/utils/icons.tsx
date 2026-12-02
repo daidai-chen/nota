@@ -59,11 +59,13 @@ export function CategoryIcon({
   name,
   className = 'w-5 h-5',
   strokeWidth = 1.9,
+  size,
 }: {
   name: string;
   className?: string;
   strokeWidth?: number;
+  size?: number;
 }) {
   const Icon = CATEGORY_ICON_MAP[name] ?? Tag;
-  return <Icon className={className} strokeWidth={strokeWidth} />;
+  return <Icon className={className} strokeWidth={strokeWidth} size={size} />;
 }

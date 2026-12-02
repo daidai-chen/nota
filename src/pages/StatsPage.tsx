@@ -1,13 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from 'react';
+import {
+  CalendarRange,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  X,
+} from 'lucide-react';
 import type {
   AppMode,
   BudgetCycle,
   Category,
   Transaction,
+  TransactionType,
 } from '../types/ledger';
 import {
+  addDays,
   addMonths,
+  diffDays,
   formatAmount,
   formatCycleRangeName,
   formatSmartAmount,
@@ -16,17 +32,34 @@ import {
   getCycleTotalIncome,
   getCycleTransactions,
   getDaysInMonth,
-  getMonthSummary,
-  getMonthTransactions,
   getTotalRemainingBudget,
   getYearMonth,
+  parseDateString,
   roundMoney,
 } from '../core/budget';
+import {
+  DIMENSION_EMPTY_PREFIX,
+  DIMENSION_MENU_LABELS,
+  formatCustomRangeLabel,
+  formatDaySwitcherLabel,
+  formatWeekSwitcherLabel,
+  formatYearSwitcherLabel,
+  getAvailableDimensions,
+  getTransactionsInRange,
+  getWeekEndSunday,
+  getWeekStartMonday,
+  loadStatsViewState,
+  normalizeDimensionForMode,
+  saveStatsViewState,
+  summarizeTransactions,
+  type StatsDimension,
+  type StatsViewState,
+} from '../core/statsPeriod';
 import { formatDayHeadingWithWeekday } from '../core/search';
+import { CategoryDistributionCard } from '../components/CategoryDistributionCard';
 import { DailyExpenseChart } from '../components/DailyExpenseChart';
 import { TransactionDrawer } from '../components/TransactionDrawer';
 import { GlobalSearchDrawer } from '../components/GlobalSearchDrawer';
-import { CategoryIcon } from '../utils/icons';
 
 interface StatsPageProps {
   mode: AppMode | null;
@@ -35,13 +68,187 @@ interface StatsPageProps {
   activeCycleId: string | null;
   categories: Category[];
   transactions: Transaction[];
+  statsViewState?: StatsViewState;
+  onChangeStatsViewState?: (
+    updater: StatsViewState | ((prev: StatsViewState) => StatsViewState),
+  ) => void;
   onEditTransaction: (tx: Transaction) => void;
 }
 
 type DrillDownTarget =
-  | { type: 'category'; categoryId: string }
+  | { type: 'category'; categoryId: string; transactionType: TransactionType }
   | { type: 'day'; date: string }
+  | { type: 'month'; yearMonth: string }
   | null;
+
+interface CustomRangeModalProps {
+  open: boolean;
+  today: string;
+  initialStartDate: string;
+  initialEndDate: string;
+  onClose: () => void;
+  onConfirm: (startDate: string, endDate: string) => void;
+}
+
+function CustomRangeModal({
+  open,
+  today,
+  initialStartDate,
+  initialEndDate,
+  onClose,
+  onConfirm,
+}: CustomRangeModalProps) {
+  const [startDate, setStartDate] = useState(initialStartDate);
+  const [endDate, setEndDate] = useState(initialEndDate);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setStartDate(initialStartDate);
+    setEndDate(initialEndDate);
+    setError('');
+  }, [open, initialStartDate, initialEndDate]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const isRangeValid = Boolean(startDate && endDate && endDate >= startDate);
+  const daysCount = isRangeValid ? diffDays(startDate, endDate) + 1 : 0;
+  const currentYear = parseDateString(today).year;
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!startDate || !endDate) {
+      setError('请选择完整的开始与结束日期');
+      return;
+    }
+    if (endDate < startDate) {
+      setError('结束日期不能早于开始日期');
+      return;
+    }
+    onConfirm(startDate, endDate);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <form
+        onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[440px] bg-[#121524]/[0.92] backdrop-blur-2xl rounded-t-[32px] sm:rounded-[32px] border border-white/[0.16] shadow-[0_-16px_48px_rgba(0,0,0,0.45)] text-white [color-scheme:dark] p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] sm:pb-6"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-[17px] font-bold text-white">自定义统计区间</h3>
+          <button
+            type="button"
+            aria-label="关闭"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-3.5">
+          {/* Quick range presets */}
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { label: '近 7 天', start: addDays(today, -6), end: today },
+              { label: '近 30 天', start: addDays(today, -29), end: today },
+              { label: '近 90 天', start: addDays(today, -89), end: today },
+              {
+                label: '今年以来',
+                start: `${currentYear}-01-01`,
+                end: today,
+              },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setStartDate(preset.start);
+                  setEndDate(preset.end);
+                  setError('');
+                }}
+                className="px-3 py-1 rounded-full bg-white/[0.08] border border-white/[0.12] text-[12px] font-semibold text-white/80 active:bg-white active:text-[var(--theme-ink)] transition-colors"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block min-w-0 w-full overflow-hidden">
+              <span className="block text-[12px] font-medium text-white/65">
+                开始日期
+              </span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setError('');
+                }}
+                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                required
+              />
+            </label>
+
+            <label className="block min-w-0 w-full overflow-hidden">
+              <span className="block text-[12px] font-medium text-white/65">
+                结束日期
+              </span>
+              <input
+                type="date"
+                value={endDate}
+                min={startDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setError('');
+                }}
+                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                required
+              />
+            </label>
+          </div>
+
+          {daysCount > 0 && (
+            <div className="rounded-2xl bg-white/[0.07] border border-white/[0.10] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+              <span className="text-white/65">已选范围</span>
+              <span className="font-semibold text-white tabular-nums">
+                共 {daysCount} 天
+                {daysCount > 62 ? ' · 柱状图按月聚合' : ''}
+              </span>
+            </div>
+          )}
+
+          {error && (
+            <p className="text-[12px] font-medium text-white/75 text-center">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          className="mt-5 w-full h-12 rounded-full bg-white text-[var(--theme-ink)] text-[15px] font-bold shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98] transition-transform"
+        >
+          确认查看
+        </button>
+      </form>
+    </div>
+  );
+}
 
 export function StatsPage({
   mode,
@@ -50,19 +257,76 @@ export function StatsPage({
   activeCycleId,
   categories,
   transactions,
+  statsViewState: controlledViewState,
+  onChangeStatsViewState,
   onEditTransaction,
 }: StatsPageProps) {
   const isSimpleMode = mode === 'simple';
   const currentYearMonth = getYearMonth(today);
+  const currentYear = parseDateString(today).year;
+  const currentWeekStart = getWeekStartMonday(today);
 
-  const [selectedCycleId, setSelectedCycleId] = useState<string | null>(
-    activeCycleId,
+  // Fallback local state synchronized with sessionStorage if StatsPage is mounted standalone
+  const [localViewState, setLocalViewState] = useState<StatsViewState>(() =>
+    loadStatsViewState(mode, today, activeCycleId),
   );
-  const [selectedYearMonth, setSelectedYearMonth] = useState<string>(
-    () => currentYearMonth,
+
+  const viewState = controlledViewState ?? localViewState;
+
+  const updateViewState = useCallback(
+    (updater: (prev: StatsViewState) => StatsViewState) => {
+      if (onChangeStatsViewState) {
+        onChangeStatsViewState(updater);
+        return;
+      }
+      setLocalViewState((prev) => {
+        const next = updater(prev);
+        saveStatsViewState(next);
+        return next;
+      });
+    },
+    [onChangeStatsViewState],
   );
+
+  const [dimensionMenuOpen, setDimensionMenuOpen] = useState(false);
+  const [customModalOpen, setCustomModalOpen] = useState(false);
   const [drawerTarget, setDrawerTarget] = useState<DrillDownTarget>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+
+  const {
+    dimension,
+    selectedCycleId,
+    selectedDate,
+    selectedWeekStart,
+    selectedYearMonth,
+    selectedYear,
+    customStartDate,
+    customEndDate,
+  } = viewState;
+
+  const effectiveDimension = normalizeDimensionForMode(dimension, mode);
+  const availableDimensions = useMemo(
+    () => getAvailableDimensions(mode),
+    [mode],
+  );
+
+  // Fall back from 'cycle' to 'month' when switching into simple mode
+  useEffect(() => {
+    if (isSimpleMode && dimension === 'cycle') {
+      updateViewState((prev) => ({ ...prev, dimension: 'month' }));
+      setDrawerTarget(null);
+    }
+  }, [isSimpleMode, dimension, updateViewState]);
+
+  // Close dimension menu on Escape
+  useEffect(() => {
+    if (!dimensionMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDimensionMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [dimensionMenuOpen]);
 
   // Order cycles chronologically (oldest -> newest) so '<' moves back and '>' moves forward
   const orderedCycles = useMemo(() => {
@@ -78,16 +342,56 @@ export function StatsPage({
   }, [cycles]);
 
   useEffect(() => {
-    if (!selectedCycleId || !cycles.some((c) => c.id === selectedCycleId)) {
-      setSelectedCycleId(activeCycleId ?? cycles[0]?.id ?? null);
+    const fallbackCycleId = activeCycleId ?? cycles[0]?.id ?? null;
+    if (
+      (!selectedCycleId && fallbackCycleId) ||
+      (selectedCycleId && !cycles.some((c) => c.id === selectedCycleId))
+    ) {
+      updateViewState((prev) => ({
+        ...prev,
+        selectedCycleId: fallbackCycleId,
+      }));
     }
-  }, [activeCycleId, cycles, selectedCycleId]);
+  }, [activeCycleId, cycles, selectedCycleId, updateViewState]);
 
+  // Clamp upper bounds if today changes
   useEffect(() => {
-    if (selectedYearMonth > currentYearMonth) {
-      setSelectedYearMonth(currentYearMonth);
+    const clampedDate = selectedDate > today ? today : selectedDate;
+    const clampedWeek =
+      selectedWeekStart > currentWeekStart
+        ? currentWeekStart
+        : selectedWeekStart;
+    const clampedMonth =
+      selectedYearMonth > currentYearMonth
+        ? currentYearMonth
+        : selectedYearMonth;
+    const clampedYear = selectedYear > currentYear ? currentYear : selectedYear;
+
+    if (
+      clampedDate !== selectedDate ||
+      clampedWeek !== selectedWeekStart ||
+      clampedMonth !== selectedYearMonth ||
+      clampedYear !== selectedYear
+    ) {
+      updateViewState((prev) => ({
+        ...prev,
+        selectedDate: clampedDate,
+        selectedWeekStart: clampedWeek,
+        selectedYearMonth: clampedMonth,
+        selectedYear: clampedYear,
+      }));
     }
-  }, [currentYearMonth, selectedYearMonth]);
+  }, [
+    today,
+    currentWeekStart,
+    currentYearMonth,
+    currentYear,
+    selectedDate,
+    selectedWeekStart,
+    selectedYearMonth,
+    selectedYear,
+    updateViewState,
+  ]);
 
   const selectedCycle = useMemo(
     () => cycles.find((c) => c.id === selectedCycleId) ?? null,
@@ -105,6 +409,63 @@ export function StatsPage({
   const canGoPrevCycle = currentCycleIndex > 0;
   const canGoNextCycle =
     currentCycleIndex >= 0 && currentCycleIndex < orderedCycles.length - 1;
+  const canGoNextDay = selectedDate < today;
+  const canGoNextWeek = selectedWeekStart < currentWeekStart;
+  const canGoNextMonth = selectedYearMonth < currentYearMonth;
+  const canGoNextYear = selectedYear < currentYear;
+
+  const selectedWeekEnd = getWeekEndSunday(selectedWeekStart);
+  const monthEndDay = String(getDaysInMonth(selectedYearMonth)).padStart(
+    2,
+    '0',
+  );
+
+  // Active range [chartStartDate, chartEndDate] synchronized across all cards
+  const { chartStartDate, chartEndDate } = useMemo(() => {
+    switch (effectiveDimension) {
+      case 'cycle':
+        return {
+          chartStartDate: selectedCycle?.startDate ?? '',
+          chartEndDate: selectedCycle?.endDate ?? '',
+        };
+      case 'day':
+        return {
+          chartStartDate: selectedDate,
+          chartEndDate: selectedDate,
+        };
+      case 'week':
+        return {
+          chartStartDate: selectedWeekStart,
+          chartEndDate: selectedWeekEnd,
+        };
+      case 'month':
+        return {
+          chartStartDate: `${selectedYearMonth}-01`,
+          chartEndDate: `${selectedYearMonth}-${monthEndDay}`,
+        };
+      case 'year':
+        return {
+          chartStartDate: `${selectedYear}-01-01`,
+          chartEndDate: `${selectedYear}-12-31`,
+        };
+      case 'custom':
+        return {
+          chartStartDate: customStartDate,
+          chartEndDate: customEndDate,
+        };
+    }
+  }, [
+    effectiveDimension,
+    selectedCycle,
+    selectedDate,
+    selectedWeekStart,
+    selectedWeekEnd,
+    selectedYearMonth,
+    monthEndDay,
+    selectedYear,
+    customStartDate,
+    customEndDate,
+  ]);
 
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -112,84 +473,122 @@ export function StatsPage({
   );
 
   const scopedTxs = useMemo(() => {
-    if (isSimpleMode) {
-      return getMonthTransactions(transactions, selectedYearMonth);
+    if (effectiveDimension === 'cycle') {
+      if (!selectedCycle) return [];
+      return getCycleTransactions(selectedCycle, transactions);
     }
-    if (!selectedCycle) return [];
-    return getCycleTransactions(selectedCycle, transactions);
-  }, [isSimpleMode, selectedCycle, selectedYearMonth, transactions]);
+    return getTransactionsInRange(transactions, chartStartDate, chartEndDate);
+  }, [
+    effectiveDimension,
+    selectedCycle,
+    transactions,
+    chartStartDate,
+    chartEndDate,
+  ]);
 
-  const monthSummary = useMemo(
-    () =>
-      isSimpleMode
-        ? getMonthSummary(transactions, selectedYearMonth, today)
-        : null,
-    [isSimpleMode, transactions, selectedYearMonth, today],
+  const isBudgetCycleView = !isSimpleMode && effectiveDimension === 'cycle';
+
+  const rangeTotals = useMemo(
+    () => summarizeTransactions(scopedTxs),
+    [scopedTxs],
   );
 
-  const totalIncome = isSimpleMode
-    ? (monthSummary?.monthIncome ?? 0)
-    : selectedCycle
+  const totalIncome = isBudgetCycleView
+    ? selectedCycle
       ? getCycleTotalIncome(selectedCycle, transactions)
-      : 0;
-  const totalExpense = isSimpleMode
-    ? (monthSummary?.monthExpense ?? 0)
-    : selectedCycle
+      : 0
+    : rangeTotals.totalIncome;
+  const totalExpense = isBudgetCycleView
+    ? selectedCycle
       ? getCycleTotalExpense(selectedCycle, transactions)
-      : 0;
-  const finalBalance = isSimpleMode
-    ? (monthSummary?.monthNet ?? 0)
-    : selectedCycle
+      : 0
+    : rangeTotals.totalExpense;
+  const finalBalance = isBudgetCycleView
+    ? selectedCycle
       ? getTotalRemainingBudget(selectedCycle, transactions)
-      : 0;
+      : 0
+    : rangeTotals.netBalance;
 
-  // Expense ranking by category
-  const categoryBreakdown = useMemo(() => {
-    const map = new Map<string, { amount: number; count: number }>();
-    for (const tx of scopedTxs) {
-      if (tx.type !== 'expense') continue;
-      const cur = map.get(tx.categoryId) ?? { amount: 0, count: 0 };
-      map.set(tx.categoryId, {
-        amount: roundMoney(cur.amount + tx.amount),
-        count: cur.count + 1,
-      });
+  const distributionScopeKey = `${effectiveDimension}:${chartStartDate}:${chartEndDate}`;
+
+  const activeScopeLabel = useMemo(() => {
+    switch (effectiveDimension) {
+      case 'cycle':
+        return selectedCycle
+          ? selectedCycle.name ||
+              formatCycleRangeName(
+                selectedCycle.startDate,
+                selectedCycle.endDate,
+              )
+          : '';
+      case 'day':
+        return formatDaySwitcherLabel(selectedDate, today);
+      case 'week':
+        return formatWeekSwitcherLabel(selectedWeekStart, selectedWeekEnd);
+      case 'month':
+        return formatYearMonthLabel(selectedYearMonth);
+      case 'year':
+        return formatYearSwitcherLabel(selectedYear);
+      case 'custom':
+        return formatCustomRangeLabel(customStartDate, customEndDate, today);
     }
-    return Array.from(map.entries())
-      .map(([catId, info]) => ({
-        categoryId: catId,
-        category: categoryMap.get(catId),
-        amount: info.amount,
-        count: info.count,
-        percent:
-          totalExpense > 0
-            ? Math.round((info.amount / totalExpense) * 1000) / 10
-            : 0,
-      }))
-      .sort((a, b) => b.amount - a.amount);
-  }, [scopedTxs, categoryMap, totalExpense]);
+  }, [
+    effectiveDimension,
+    selectedCycle,
+    selectedDate,
+    today,
+    selectedWeekStart,
+    selectedWeekEnd,
+    selectedYearMonth,
+    selectedYear,
+    customStartDate,
+    customEndDate,
+  ]);
 
-  const canGoNextMonth = selectedYearMonth < currentYearMonth;
-  const monthEndDay = String(getDaysInMonth(selectedYearMonth)).padStart(2, '0');
-  const chartStartDate = isSimpleMode
-    ? `${selectedYearMonth}-01`
-    : (selectedCycle?.startDate ?? '');
-  const chartEndDate = isSimpleMode
-    ? `${selectedYearMonth}-${monthEndDay}`
-    : (selectedCycle?.endDate ?? '');
+  const handleSelectDimension = useCallback(
+    (next: StatsDimension) => {
+      setDimensionMenuOpen(false);
+      if (next === 'custom') {
+        setCustomModalOpen(true);
+        return;
+      }
+      updateViewState((prev) => ({ ...prev, dimension: next }));
+      setDrawerTarget(null);
+    },
+    [updateViewState],
+  );
 
-  const activeScopeLabel = isSimpleMode
-    ? formatYearMonthLabel(selectedYearMonth)
-    : selectedCycle
-      ? selectedCycle.name ||
-        formatCycleRangeName(selectedCycle.startDate, selectedCycle.endDate)
-      : '';
+  const handleConfirmCustomRange = useCallback(
+    (startDate: string, endDate: string) => {
+      updateViewState((prev) => ({
+        ...prev,
+        dimension: 'custom',
+        customStartDate: startDate,
+        customEndDate: endDate,
+      }));
+      setCustomModalOpen(false);
+      setDrawerTarget(null);
+    },
+    [updateViewState],
+  );
 
   const handleCloseDrawer = useCallback(() => {
     setDrawerTarget(null);
   }, []);
 
+  const handleSelectCategory = useCallback(
+    (categoryId: string, transactionType: TransactionType) => {
+      setDrawerTarget({ type: 'category', categoryId, transactionType });
+    },
+    [],
+  );
+
   const handleSelectDayDetail = useCallback((date: string) => {
     setDrawerTarget({ type: 'day', date });
+  }, []);
+
+  const handleSelectMonthDetail = useCallback((yearMonth: string) => {
+    setDrawerTarget({ type: 'month', yearMonth });
   }, []);
 
   // Derive live drill-down drawer content from current scoped transactions
@@ -209,9 +608,13 @@ export function StatsPage({
     if (drawerTarget.type === 'category') {
       const cat = categoryMap.get(drawerTarget.categoryId);
       const list = scopedTxs.filter(
-        (tx) => tx.type === 'expense' && tx.categoryId === drawerTarget.categoryId,
+        (tx) =>
+          tx.type === drawerTarget.transactionType &&
+          tx.categoryId === drawerTarget.categoryId,
       );
       const total = roundMoney(list.reduce((sum, tx) => sum + tx.amount, 0));
+      const typeLabel =
+        drawerTarget.transactionType === 'income' ? '收入' : '支出';
       return {
         open: true,
         title: cat?.name ?? '未分类',
@@ -219,19 +622,30 @@ export function StatsPage({
         iconName: cat?.icon ?? 'Tag',
         displayMode: 'category' as const,
         transactions: list,
-        emptyText: '该分类暂无支出明细',
+        emptyText: `该分类暂无${typeLabel}明细`,
+      };
+    }
+
+    if (drawerTarget.type === 'month') {
+      const monthList = scopedTxs.filter(
+        (tx) => tx.date.slice(0, 7) === drawerTarget.yearMonth,
+      );
+      const { totalExpense: mExp, totalIncome: mInc } =
+        summarizeTransactions(monthList);
+      return {
+        open: true,
+        title: formatYearMonthLabel(drawerTarget.yearMonth),
+        subtitle: `支 ¥${formatSmartAmount(mExp)} · 收 ¥${formatSmartAmount(mInc)} · 共 ${monthList.length} 笔`,
+        iconName: undefined,
+        displayMode: 'month' as const,
+        transactions: monthList,
+        emptyText: '当月暂无收支记录',
       };
     }
 
     const dayList = scopedTxs.filter((tx) => tx.date === drawerTarget.date);
-    let dayExpenseRaw = 0;
-    let dayIncomeRaw = 0;
-    for (const tx of dayList) {
-      if (tx.type === 'expense') dayExpenseRaw += tx.amount;
-      else dayIncomeRaw += tx.amount;
-    }
-    const dayExpense = roundMoney(dayExpenseRaw);
-    const dayIncome = roundMoney(dayIncomeRaw);
+    const { totalExpense: dayExpense, totalIncome: dayIncome } =
+      summarizeTransactions(dayList);
 
     return {
       open: true,
@@ -244,21 +658,225 @@ export function StatsPage({
     };
   }, [drawerTarget, categoryMap, scopedTxs, activeScopeLabel]);
 
+  const showNoCycleEmptyState = isBudgetCycleView && !selectedCycle;
+
   return (
     <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
-      {/* Minimalist Top Bar: Spacer + Centered Period/Month Switcher + Search Button */}
-      <header className="flex items-center justify-between gap-2 px-1">
-        <div className="w-10 h-10 shrink-0" aria-hidden="true" />
+      {/* Top Bar: Symmetric Pure-Icon Dimension Switcher + Centered Period Switcher + Search Button */}
+      <header className="relative z-30 flex items-center justify-between gap-2 px-1">
+        {/* Top-Left Smoked Glass Pure-Icon Dimension Switcher */}
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            aria-label={`切换统计维度，当前${DIMENSION_MENU_LABELS[effectiveDimension]}`}
+            aria-haspopup="menu"
+            aria-expanded={dimensionMenuOpen}
+            onClick={() => setDimensionMenuOpen((prev) => !prev)}
+            className="w-10 h-10 rounded-full bg-white/[0.14] backdrop-blur-xl border border-white/[0.22] text-white flex items-center justify-center active:scale-95 transition-transform shrink-0 shadow-[0_6px_20px_rgba(0,0,0,0.18)]"
+          >
+            <CalendarRange
+              className="w-[18px] h-[18px] text-white"
+              strokeWidth={2}
+            />
+          </button>
 
-        {/* Centered Compact Period / Month Switcher */}
+          {dimensionMenuOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-30"
+                onClick={() => setDimensionMenuOpen(false)}
+                aria-hidden="true"
+              />
+              <div
+                role="menu"
+                aria-label="统计维度菜单"
+                className="absolute left-0 top-12 z-40 min-w-[126px] rounded-[20px] bg-[#141928]/[0.90] backdrop-blur-2xl border border-white/[0.16] shadow-[0_14px_36px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.14)] p-1.5 space-y-0.5"
+              >
+                {availableDimensions.map((dim) => {
+                  const isActive = effectiveDimension === dim;
+                  return (
+                    <button
+                      key={dim}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isActive}
+                      onClick={() => handleSelectDimension(dim)}
+                      className={`w-full px-3 py-2 rounded-[14px] text-[13px] flex items-center justify-between gap-2 transition-colors ${
+                        isActive
+                          ? 'bg-white/[0.16] text-white font-semibold'
+                          : 'text-white/75 hover:bg-white/[0.08] hover:text-white font-medium'
+                      }`}
+                    >
+                      <span>{DIMENSION_MENU_LABELS[dim]}</span>
+                      {isActive && (
+                        <Check
+                          className="w-3.5 h-3.5 text-white shrink-0"
+                          strokeWidth={2.5}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Centered Compact Period Switcher */}
         <div className="min-w-0 flex-1 flex justify-center">
-          {isSimpleMode ? (
+          {effectiveDimension === 'cycle' ? (
+            orderedCycles.length > 0 && selectedCycle ? (
+              <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+                <button
+                  type="button"
+                  aria-label="上一个周期"
+                  disabled={!canGoPrevCycle}
+                  onClick={() => {
+                    if (!canGoPrevCycle) return;
+                    const prevCycle = orderedCycles[currentCycleIndex - 1];
+                    if (prevCycle) {
+                      updateViewState((prev) => ({
+                        ...prev,
+                        selectedCycleId: prevCycle.id,
+                      }));
+                      setDrawerTarget(null);
+                    }
+                  }}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                    canGoPrevCycle
+                      ? 'text-white active:bg-white/[0.14]'
+                      : 'text-white/25 cursor-not-allowed'
+                  }`}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="px-2 text-[13px] font-bold text-white tabular-nums text-center truncate max-w-[164px]">
+                  {selectedCycle.name ||
+                    formatCycleRangeName(
+                      selectedCycle.startDate,
+                      selectedCycle.endDate,
+                    )}
+                </span>
+                <button
+                  type="button"
+                  aria-label="下一个周期"
+                  disabled={!canGoNextCycle}
+                  onClick={() => {
+                    if (!canGoNextCycle) return;
+                    const nextCycle = orderedCycles[currentCycleIndex + 1];
+                    if (nextCycle) {
+                      updateViewState((prev) => ({
+                        ...prev,
+                        selectedCycleId: nextCycle.id,
+                      }));
+                      setDrawerTarget(null);
+                    }
+                  }}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                    canGoNextCycle
+                      ? 'text-white active:bg-white/[0.14]'
+                      : 'text-white/25 cursor-not-allowed'
+                  }`}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <span className="text-[14px] font-bold text-white/75 tracking-tight">
+                暂无周期
+              </span>
+            )
+          ) : effectiveDimension === 'day' ? (
+            <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+              <button
+                type="button"
+                aria-label="前一天"
+                onClick={() => {
+                  updateViewState((prev) => ({
+                    ...prev,
+                    selectedDate: addDays(prev.selectedDate, -1),
+                  }));
+                  setDrawerTarget(null);
+                }}
+                className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="px-2.5 text-[13px] font-bold text-white tabular-nums min-w-[74px] text-center truncate">
+                {formatDaySwitcherLabel(selectedDate, today)}
+              </span>
+              <button
+                type="button"
+                aria-label="后一天"
+                disabled={!canGoNextDay}
+                onClick={() => {
+                  if (!canGoNextDay) return;
+                  updateViewState((prev) => ({
+                    ...prev,
+                    selectedDate: addDays(prev.selectedDate, 1),
+                  }));
+                  setDrawerTarget(null);
+                }}
+                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                  canGoNextDay
+                    ? 'text-white active:bg-white/[0.14]'
+                    : 'text-white/25 cursor-not-allowed'
+                }`}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : effectiveDimension === 'week' ? (
+            <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+              <button
+                type="button"
+                aria-label="上一周"
+                onClick={() => {
+                  updateViewState((prev) => ({
+                    ...prev,
+                    selectedWeekStart: addDays(prev.selectedWeekStart, -7),
+                  }));
+                  setDrawerTarget(null);
+                }}
+                className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="px-2 text-[13px] font-bold text-white tabular-nums min-w-[96px] text-center truncate">
+                {formatWeekSwitcherLabel(selectedWeekStart, selectedWeekEnd)}
+              </span>
+              <button
+                type="button"
+                aria-label="下一周"
+                disabled={!canGoNextWeek}
+                onClick={() => {
+                  if (!canGoNextWeek) return;
+                  updateViewState((prev) => ({
+                    ...prev,
+                    selectedWeekStart: addDays(prev.selectedWeekStart, 7),
+                  }));
+                  setDrawerTarget(null);
+                }}
+                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                  canGoNextWeek
+                    ? 'text-white active:bg-white/[0.14]'
+                    : 'text-white/25 cursor-not-allowed'
+                }`}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : effectiveDimension === 'month' ? (
             <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
               <button
                 type="button"
                 aria-label="上个月"
                 onClick={() => {
-                  setSelectedYearMonth((prev) => addMonths(prev, -1));
+                  updateViewState((prev) => ({
+                    ...prev,
+                    selectedYearMonth: addMonths(prev.selectedYearMonth, -1),
+                  }));
                   setDrawerTarget(null);
                 }}
                 className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors shrink-0"
@@ -274,7 +892,10 @@ export function StatsPage({
                 disabled={!canGoNextMonth}
                 onClick={() => {
                   if (!canGoNextMonth) return;
-                  setSelectedYearMonth((prev) => addMonths(prev, 1));
+                  updateViewState((prev) => ({
+                    ...prev,
+                    selectedYearMonth: addMonths(prev.selectedYearMonth, 1),
+                  }));
                   setDrawerTarget(null);
                 }}
                 className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
@@ -286,49 +907,39 @@ export function StatsPage({
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
-          ) : orderedCycles.length > 0 && selectedCycle ? (
+          ) : effectiveDimension === 'year' ? (
             <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
               <button
                 type="button"
-                aria-label="上一个周期"
-                disabled={!canGoPrevCycle}
+                aria-label="上一年"
                 onClick={() => {
-                  if (!canGoPrevCycle) return;
-                  const prevCycle = orderedCycles[currentCycleIndex - 1];
-                  if (prevCycle) {
-                    setSelectedCycleId(prevCycle.id);
-                    setDrawerTarget(null);
-                  }
+                  updateViewState((prev) => ({
+                    ...prev,
+                    selectedYear: prev.selectedYear - 1,
+                  }));
+                  setDrawerTarget(null);
                 }}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-                  canGoPrevCycle
-                    ? 'text-white active:bg-white/[0.14]'
-                    : 'text-white/25 cursor-not-allowed'
-                }`}
+                className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="px-2 text-[13px] font-bold text-white tabular-nums text-center truncate max-w-[164px]">
-                {selectedCycle.name ||
-                  formatCycleRangeName(
-                    selectedCycle.startDate,
-                    selectedCycle.endDate,
-                  )}
+              <span className="px-3 text-[13px] font-bold text-white tabular-nums min-w-[66px] text-center truncate">
+                {formatYearSwitcherLabel(selectedYear)}
               </span>
               <button
                 type="button"
-                aria-label="下一个周期"
-                disabled={!canGoNextCycle}
+                aria-label="下一年"
+                disabled={!canGoNextYear}
                 onClick={() => {
-                  if (!canGoNextCycle) return;
-                  const nextCycle = orderedCycles[currentCycleIndex + 1];
-                  if (nextCycle) {
-                    setSelectedCycleId(nextCycle.id);
-                    setDrawerTarget(null);
-                  }
+                  if (!canGoNextYear) return;
+                  updateViewState((prev) => ({
+                    ...prev,
+                    selectedYear: prev.selectedYear + 1,
+                  }));
+                  setDrawerTarget(null);
                 }}
                 className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-                  canGoNextCycle
+                  canGoNextYear
                     ? 'text-white active:bg-white/[0.14]'
                     : 'text-white/25 cursor-not-allowed'
                 }`}
@@ -337,9 +948,16 @@ export function StatsPage({
               </button>
             </div>
           ) : (
-            <span className="text-[14px] font-bold text-white/75 tracking-tight">
-              暂无周期
-            </span>
+            <button
+              type="button"
+              onClick={() => setCustomModalOpen(true)}
+              aria-label="修改自定义日期区间"
+              className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] hover:bg-white/[0.14] active:scale-[0.98] rounded-full px-4 h-9 inline-flex items-center justify-center shadow-sm max-w-full transition-all"
+            >
+              <span className="text-[13px] font-bold text-white tabular-nums truncate max-w-[200px]">
+                {formatCustomRangeLabel(customStartDate, customEndDate, today)}
+              </span>
+            </button>
           )}
         </div>
 
@@ -350,17 +968,17 @@ export function StatsPage({
           onClick={() => setSearchOpen(true)}
           className="w-10 h-10 rounded-full bg-white/[0.14] backdrop-blur-xl border border-white/[0.22] text-white flex items-center justify-center active:scale-95 transition-transform shrink-0 shadow-[0_6px_20px_rgba(0,0,0,0.18)]"
         >
-          <Search className="w-[18px] h-[18px]" strokeWidth={2.2} />
+          <Search className="w-[18px] h-[18px]" strokeWidth={2} />
         </button>
       </header>
 
-      {!isSimpleMode && !selectedCycle ? (
+      {showNoCycleEmptyState ? (
         <section className="glass-card p-6 text-center text-[13px] text-white/55">
           创建周期并记账后，这里将展示收支总览与分类占比。
         </section>
       ) : (
         <>
-          {/* Overview Summary Card (Elevated Smoked Glass) */}
+          {/* Overview Summary Card — Fixed 2x2 Four-Grid Across All Modes & Dimensions */}
           <section className="glass-card-elevated p-5">
             <div className="flex items-center justify-between mb-3.5">
               <h2 className="text-[15px] font-bold text-white">收支总览</h2>
@@ -369,160 +987,85 @@ export function StatsPage({
               </span>
             </div>
 
-            {isSimpleMode ? (
-              <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3 py-3">
-                  <div className="text-[12px] font-medium text-white/60">
-                    本月支出
-                  </div>
-                  <div className="text-[16px] font-bold text-white mt-1 tabular-nums leading-tight">
-                    ¥{formatAmount(totalExpense)}
-                  </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
+                <div className="text-[12px] font-medium text-white/60">
+                  初始预算
                 </div>
-
-                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3 py-3">
-                  <div className="text-[12px] font-medium text-white/60">
-                    本月收入
-                  </div>
-                  <div className="text-[16px] font-bold text-[#86EFAC] mt-1 tabular-nums leading-tight">
-                    +¥{formatAmount(totalIncome)}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3 py-3">
-                  <div className="text-[12px] font-medium text-white/60">
-                    本月结余
-                  </div>
-                  <div
-                    className={`text-[16px] font-bold mt-1 tabular-nums leading-tight ${
-                      finalBalance < 0 ? 'text-[#FDA4AF]' : 'text-white'
-                    }`}
-                  >
-                    {finalBalance < 0 ? '-¥' : '¥'}
-                    {formatAmount(Math.abs(finalBalance))}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
-                  <div className="text-[12px] font-medium text-white/60">
-                    初始预算
-                  </div>
+                {isBudgetCycleView ? (
                   <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
                     ¥{formatAmount(selectedCycle?.initialBudget ?? 0)}
                   </div>
-                </div>
-
-                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
-                  <div className="text-[12px] font-medium text-white/60">
-                    累计收入
-                  </div>
-                  <div className="text-[18px] font-bold text-[#86EFAC] mt-1 tabular-nums">
-                    +¥{formatAmount(totalIncome)}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
-                  <div className="text-[12px] font-medium text-white/60">
-                    累计支出
-                  </div>
-                  <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
-                    ¥{formatAmount(totalExpense)}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
-                  <div className="text-[12px] font-medium text-white/60">
-                    当前结余
-                  </div>
+                ) : (
                   <div
-                    className={`text-[18px] font-bold mt-1 tabular-nums ${
-                      finalBalance < 0 ? 'text-[#FDA4AF]' : 'text-white'
-                    }`}
+                    className="text-[18px] font-bold text-white/45 mt-1 tabular-nums"
+                    aria-label="当前维度不适用预算"
                   >
-                    {finalBalance < 0 ? '-¥' : '¥'}
-                    {formatAmount(Math.abs(finalBalance))}
+                    —
                   </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
+                <div className="text-[12px] font-medium text-white/60">
+                  累计收入
+                </div>
+                <div className="text-[18px] font-bold text-white/85 mt-1 tabular-nums">
+                  +¥{formatAmount(totalIncome)}
                 </div>
               </div>
-            )}
-          </section>
 
-          {/* Category Breakdown — tap row to drill down into bottom TransactionDrawer */}
-          <section className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[24px] p-5">
-            <div className="flex items-center justify-between mb-3.5">
-              <h2 className="text-[15px] font-bold text-white">支出分类占比</h2>
-            </div>
-
-            {categoryBreakdown.length === 0 ? (
-              <p className="text-[13px] text-white/55 text-center py-4">
-                {isSimpleMode ? '本月暂无支出记录' : '本周期暂无支出记录'}
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {categoryBreakdown.map((item) => (
-                  <button
-                    key={item.categoryId}
-                    type="button"
-                    onClick={() =>
-                      setDrawerTarget({
-                        type: 'category',
-                        categoryId: item.categoryId,
-                      })
-                    }
-                    className="w-full text-left p-2.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.09] active:bg-white/[0.12] active:scale-[0.99] transition-all"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[13px] mb-1.5">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-7 h-7 rounded-xl bg-white/[0.10] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
-                          <CategoryIcon
-                            name={item.category?.icon ?? 'Tag'}
-                            className="w-3.5 h-3.5"
-                          />
-                        </span>
-                        <span className="font-semibold text-white truncate">
-                          {item.category?.name ?? '未分类'}
-                        </span>
-                        <span className="text-[11px] text-white/50 shrink-0 tabular-nums">
-                          {item.count} 笔
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1 tabular-nums shrink-0">
-                        <span className="font-bold text-white">
-                          ¥{formatAmount(item.amount)}
-                        </span>
-                        <span className="text-[11px] text-white/55 ml-0.5">
-                          {item.percent.toFixed(1)}%
-                        </span>
-                        <ChevronRight
-                          className="w-4 h-4 text-white/40 shrink-0"
-                          aria-hidden="true"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-white/75 to-white transition-all duration-300"
-                        style={{ width: `${Math.max(4, item.percent)}%` }}
-                      />
-                    </div>
-                  </button>
-                ))}
+              <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
+                <div className="text-[12px] font-medium text-white/60">
+                  累计支出
+                </div>
+                <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
+                  ¥{formatAmount(totalExpense)}
+                </div>
               </div>
-            )}
+
+              <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
+                <div className="text-[12px] font-medium text-white/60">
+                  当前结余
+                </div>
+                <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
+                  {finalBalance < 0 ? '-¥' : '¥'}
+                  {formatAmount(Math.abs(finalBalance))}
+                </div>
+              </div>
+            </div>
           </section>
 
-          {/* Daily Expense Bar Chart — tap selected day's floating bubble for single-day drill-down */}
+          {/* Category Distribution Card — frosted donut chart + pill list + V5.1 drill-down */}
+          <CategoryDistributionCard
+            transactions={scopedTxs}
+            categories={categories}
+            scopeKey={distributionScopeKey}
+            emptyPeriodPrefix={DIMENSION_EMPTY_PREFIX[effectiveDimension]}
+            onSelectCategory={handleSelectCategory}
+          />
+
+          {/* Expense Bar Chart — daily or monthly aggregation with floating bubble drill-down */}
           <DailyExpenseChart
             startDate={chartStartDate}
             endDate={chartEndDate}
             transactions={scopedTxs}
+            granularity={effectiveDimension === 'year' ? 'month' : 'auto'}
             onSelectDayDetail={handleSelectDayDetail}
+            onSelectMonthDetail={handleSelectMonthDetail}
           />
         </>
       )}
+
+      {/* Custom Date Range Picker Modal */}
+      <CustomRangeModal
+        open={customModalOpen}
+        today={today}
+        initialStartDate={customStartDate}
+        initialEndDate={customEndDate}
+        onClose={() => setCustomModalOpen(false)}
+        onConfirm={handleConfirmCustomRange}
+      />
 
       {/* Unified Dark Smoked Glass Drill-down Drawer */}
       <TransactionDrawer

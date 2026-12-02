@@ -15,7 +15,7 @@ export interface TransactionDrawerProps {
   title: string;
   subtitle: string;
   iconName?: string;
-  displayMode: 'category' | 'day';
+  displayMode: 'category' | 'day' | 'month';
   transactions: Transaction[];
   categories: Category[];
   emptyText?: string;
@@ -27,7 +27,7 @@ interface DrawerSnapshot {
   title: string;
   subtitle: string;
   iconName?: string;
-  displayMode: 'category' | 'day';
+  displayMode: 'category' | 'day' | 'month';
   transactions: Transaction[];
 }
 
@@ -158,9 +158,13 @@ export function TransactionDrawer({
             const secondaryMeta =
               activeData.displayMode === 'category'
                 ? formatTransactionDateTime(tx)
-                : noteText
-                  ? `${formatTransactionTime(tx.createdAt)} · ${noteText}`
-                  : formatTransactionTime(tx.createdAt);
+                : activeData.displayMode === 'month'
+                  ? noteText
+                    ? `${formatTransactionDateTime(tx)} · ${noteText}`
+                    : formatTransactionDateTime(tx)
+                  : noteText
+                    ? `${formatTransactionTime(tx.createdAt)} · ${noteText}`
+                    : formatTransactionTime(tx.createdAt);
 
             return (
               <button
@@ -188,7 +192,7 @@ export function TransactionDrawer({
 
                 <span
                   className={`text-[15px] font-bold tabular-nums shrink-0 ${
-                    isIncome ? 'text-[#86EFAC]' : 'text-white'
+                    isIncome ? 'text-white/85' : 'text-white'
                   }`}
                 >
                   {isIncome ? '+¥' : '-¥'}
