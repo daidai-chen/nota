@@ -79,7 +79,7 @@ export function GlobalSearchDrawer({
   const header = (
     <div className="space-y-2.5">
       <div className="flex items-center gap-2.5">
-        <div className="flex-1 flex items-center gap-2 h-11 px-3.5 bg-white/[0.10] border border-white/[0.18] rounded-2xl focus-within:border-white/35 focus-within:bg-white/[0.13] transition-colors">
+        <div className="flex-1 flex items-center gap-2 h-11 px-4 bg-white/[0.09] border border-white/[0.16] rounded-full focus-within:border-white/35 focus-within:bg-white/[0.13] transition-colors">
           <Search className="w-4 h-4 text-white/55 shrink-0" />
           <input
             ref={inputRef}
@@ -170,7 +170,7 @@ export function GlobalSearchDrawer({
             </div>
           )}
 
-          <div className="bg-white/[0.05] border border-white/[0.08] rounded-[22px] px-4 py-6 text-center">
+          <div className="rounded-[24px] bg-white/[0.045] border border-white/[0.09] px-4 py-6 text-center">
             <p className="text-[12.5px] text-white/50 tabular-nums">
               {transactions.length > 0
                 ? `输入备注或分类名，检索全部 ${transactions.length} 笔历史账单`
@@ -179,7 +179,7 @@ export function GlobalSearchDrawer({
           </div>
         </div>
       ) : searchResult.items.length === 0 ? (
-        <div className="mt-2 bg-white/[0.06] border border-white/[0.09] rounded-[22px] px-4 py-10 text-center space-y-2">
+        <div className="mt-2 rounded-[24px] bg-white/[0.045] border border-white/[0.09] px-4 py-10 text-center space-y-2">
           <div className="w-10 h-10 mx-auto rounded-full bg-white/[0.08] border border-white/[0.10] flex items-center justify-center text-white/45">
             <Search className="w-4 h-4" />
           </div>
@@ -188,7 +188,7 @@ export function GlobalSearchDrawer({
           </p>
         </div>
       ) : (
-        <div className="bg-white/[0.06] border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[22px] overflow-hidden divide-y divide-white/[0.08]">
+        <div className="space-y-2">
           {searchResult.items.map((tx) => {
             const cat = categoryMap.get(tx.categoryId);
             const catName = cat?.name ?? '未分类';
@@ -201,35 +201,31 @@ export function GlobalSearchDrawer({
                 key={tx.id}
                 type="button"
                 onClick={() => onEditTransaction(tx)}
-                className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 active:bg-white/[0.08] transition-colors"
+                className="w-full text-left rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3 flex items-center gap-3 hover:bg-white/[0.11] active:bg-white/[0.13] transition-colors"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-[14px] bg-white/[0.10] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
-                    <CategoryIcon
-                      name={cat?.icon ?? 'Tag'}
-                      className="w-[18px] h-[18px]"
-                    />
+                <CategoryIcon
+                  name={cat?.icon ?? 'Tag'}
+                  className="w-5 h-5 text-white/90 shrink-0"
+                  strokeWidth={2}
+                />
+
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-semibold text-white leading-tight truncate">
+                    <HighlightedText text={catName} query={trimmedQuery} />
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-[15px] font-semibold text-white truncate">
-                        <HighlightedText text={catName} query={trimmedQuery} />
-                      </span>
-                    </div>
-                    <div className="text-[12px] text-white/50 truncate mt-0.5 tabular-nums">
-                      <span>{dateTimeText}</span>
-                      {noteText && (
-                        <>
-                          <span className="mx-1 text-white/30">·</span>
-                          <span className="text-white/65">
-                            <HighlightedText
-                              text={noteText}
-                              query={trimmedQuery}
-                            />
-                          </span>
-                        </>
-                      )}
-                    </div>
+                  <div className="text-[11px] text-white/55 leading-tight truncate mt-0.5 tabular-nums">
+                    <span>{dateTimeText}</span>
+                    {noteText && (
+                      <>
+                        <span className="mx-1 text-white/30">·</span>
+                        <span className="text-white/65">
+                          <HighlightedText
+                            text={noteText}
+                            query={trimmedQuery}
+                          />
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 

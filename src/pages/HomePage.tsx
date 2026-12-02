@@ -129,7 +129,7 @@ export function HomePage({
   const showBudgetHeader = !isSimpleMode && activeCycle !== null;
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+96px)] space-y-4">
       {/* Lightweight Floating Toast Pill for Quick Actions */}
       <div
         aria-live="polite"

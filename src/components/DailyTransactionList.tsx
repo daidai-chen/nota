@@ -7,7 +7,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { CopyPlus, Trash2 } from 'lucide-react';
 import type { Category, Transaction } from '../types/ledger';
 import {
   formatSmartAmount,
@@ -15,13 +14,14 @@ import {
   roundMoney,
 } from '../core/budget';
 import {
-  SWIPE_ACTION_WIDTH,
   computeDampedSwipeOffset,
   shouldSnapSwipeOpen,
 } from '../core/swipe';
 import { CategoryIcon } from '../utils/icons';
 
 const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六'] as const;
+const SWIPE_CAPSULE_ACTION_WIDTH = 136;
+const SWIPE_SINGLE_ACTION_WIDTH = 74;
 const AXIS_LOCK_THRESHOLD = 8;
 const IOS_EDGE_BACK_GUARD_PX = 24;
 const VELOCITY_STALE_MS = 120;
@@ -113,25 +113,28 @@ function SwipeableTransactionRow({
   const noteText = tx.note.trim();
   const metaText = noteText ? `${timeText} · ${noteText}` : timeText;
 
+  const actionCount = (onDuplicate ? 1 : 0) + (onConfirmDelete ? 1 : 0);
+  const maxOffset =
+    actionCount === 1 ? SWIPE_SINGLE_ACTION_WIDTH : SWIPE_CAPSULE_ACTION_WIDTH;
+
   // Signed translation offset: <= 0 when swiping left, > 0 when rubber-banding right
   const effectiveSignedOffset =
     isDragging && dragOffset !== null
       ? dragOffset
       : isOpen
-        ? -SWIPE_ACTION_WIDTH
+        ? -maxOffset
         : 0;
-  // Positive left-swipe distance used for synchronized clip-path & button reveal
+  // Positive left-swipe distance used for synchronized capsule button reveal
   const leftOffset = Math.max(0, -effectiveSignedOffset);
-  const progress = Math.min(1, leftOffset / SWIPE_ACTION_WIDTH);
-  const trayShiftX = Math.max(0, SWIPE_ACTION_WIDTH - leftOffset);
+  const progress = Math.min(1, leftOffset / maxOffset);
+  const trayShiftX = Math.max(0, maxOffset - leftOffset);
   const trayScale = 0.86 + 0.14 * progress;
-  const clipInset = `inset(0px ${leftOffset}px 0px 0px)`;
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!canSwipe) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-    const baseOffset = isOpen ? -SWIPE_ACTION_WIDTH : 0;
+    const baseOffset = isOpen ? -maxOffset : 0;
     const now = performance.now();
     gestureRef.current = {
       pointerId: e.pointerId,
@@ -195,7 +198,7 @@ function SwipeableTransactionRow({
         g.lastTime = now;
       }
 
-      const nextOffset = computeDampedSwipeOffset(g.baseOffset, dx);
+      const nextOffset = computeDampedSwipeOffset(g.baseOffset, dx, maxOffset);
       g.currentOffset = nextOffset;
       setDragOffset(nextOffset);
     }
@@ -244,6 +247,7 @@ function SwipeableTransactionRow({
         finalOffset,
         releaseVelocityX,
         startedOpen,
+        maxOffset,
       );
 
       if (shouldOpen) {
@@ -272,15 +276,19 @@ function SwipeableTransactionRow({
   };
 
   return (
-    <div data-swipe-row-id={tx.id} className="relative overflow-hidden">
-      {/* Right-side compact action tray synced with swipe progress (elastic glide + scale + fade) */}
+    <div
+      data-swipe-row-id={tx.id}
+      className="relative overflow-hidden rounded-full isolate"
+    >
+      {/* Right-side full-pill action buttons revealed naturally as the capsule slides left */}
       {canSwipe && (
         <div
           aria-hidden={!isOpen}
-          className={`absolute inset-y-0 right-0 w-[132px] flex items-center justify-end gap-1.5 px-2 will-change-transform ${
+          className={`absolute inset-y-0 right-0 flex items-center justify-end gap-1.5 pl-2 will-change-transform ${
             isDragging ? 'transition-none' : ''
           }`}
           style={{
+            width: maxOffset,
             opacity: progress,
             transformOrigin: 'right center',
             transform: `translate3d(${trayShiftX}px, 0, 0) scale(${trayScale})`,
@@ -300,10 +308,9 @@ function SwipeableTransactionRow({
                 onDuplicate(tx);
                 onClose();
               }}
-              className="flex-1 h-[46px] rounded-[13px] squircle bg-white/20 text-white border border-white/25 hover:bg-white/[0.26] flex flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-semibold leading-none whitespace-nowrap active:scale-95 transition-all duration-200 ease-out"
+              className="flex-1 h-[44px] px-3.5 rounded-full bg-white/[0.16] border border-white/[0.24] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] text-white text-[12px] font-semibold leading-none whitespace-nowrap flex items-center justify-center hover:bg-white/[0.22] active:scale-95 transition-all duration-200 ease-out"
             >
-              <CopyPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-              <span>再记一笔</span>
+              再记
             </button>
           )}
           {onConfirmDelete && (
@@ -320,77 +327,62 @@ function SwipeableTransactionRow({
                   onRequestDelete();
                 }
               }}
-              className={`flex-1 h-[46px] rounded-[13px] squircle border flex flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] leading-none whitespace-nowrap active:scale-95 transition-all duration-200 ease-out ${
+              className={`flex-1 h-[44px] px-3.5 rounded-full backdrop-blur-xl border text-[12px] leading-none whitespace-nowrap flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
                 isConfirmingDelete
-                  ? 'bg-[#FDA4AF] text-[#2B0F17] border-[#FDA4AF] font-bold shadow-sm'
-                  : 'bg-[#FDA4AF]/[0.22] text-[#FDA4AF] border-[#FDA4AF]/35 font-semibold'
+                  ? 'bg-[#FDA4AF] text-[#121524] border-[#FDA4AF] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.22)]'
+                  : 'bg-[#FDA4AF]/[0.18] text-[#FDA4AF] border-[#FDA4AF]/[0.32] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] font-semibold hover:bg-[#FDA4AF]/[0.24]'
               }`}
             >
-              <Trash2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-              <span>{isConfirmingDelete ? '确认删除' : '删除'}</span>
+              {isConfirmingDelete ? '确认' : '删除'}
             </button>
           )}
         </div>
       )}
 
-      {/* Synchronized right-edge clip mask: guarantees foreground amount never overlaps action tray */}
+      {/* Standalone full-pill luminous transaction capsule nested inside the frosted daily card */}
       <div
-        className={`relative z-10 ${isDragging ? 'transition-none' : ''}`}
+        role="button"
+        tabIndex={0}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(e) => finishGesture(e, false)}
+        onPointerCancel={(e) => finishGesture(e, true)}
+        onClick={handleRowClick}
+        onKeyDown={handleRowKeyDown}
         style={{
-          clipPath: clipInset,
-          WebkitClipPath: clipInset,
+          touchAction: 'pan-y',
+          transform: `translate3d(${effectiveSignedOffset}px, 0, 0)`,
           transition: isDragging
             ? 'none'
-            : `clip-path ${SWIPE_DURATION_MS}ms ${SWIPE_SPRING}, -webkit-clip-path ${SWIPE_DURATION_MS}ms ${SWIPE_SPRING}`,
+            : `transform ${SWIPE_DURATION_MS}ms ${SWIPE_SPRING}, background-color 150ms ease`,
         }}
+        className={`relative z-10 w-full text-left rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3 flex items-center gap-3 hover:bg-white/[0.11] active:bg-white/[0.13] transition-colors select-none will-change-transform cursor-pointer ${
+          isDragging ? 'transition-none' : ''
+        }`}
       >
-        {/* Sliding foreground transaction row */}
-        <div
-          role="button"
-          tabIndex={0}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={(e) => finishGesture(e, false)}
-          onPointerCancel={(e) => finishGesture(e, true)}
-          onClick={handleRowClick}
-          onKeyDown={handleRowKeyDown}
-          style={{
-            touchAction: 'pan-y',
-            transform: `translate3d(${effectiveSignedOffset}px, 0, 0)`,
-            transition: isDragging
-              ? 'none'
-              : `transform ${SWIPE_DURATION_MS}ms ${SWIPE_SPRING}`,
-          }}
-          className={`w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 active:bg-white/[0.08] select-none will-change-transform cursor-pointer ${
-            isDragging ? 'transition-none' : ''
+        <CategoryIcon
+          name={category?.icon ?? 'Tag'}
+          className="w-5 h-5 text-white/90 shrink-0"
+          strokeWidth={2}
+        />
+
+        <div className="min-w-0 flex-1">
+          <div className="text-[14px] font-semibold text-white leading-tight truncate">
+            {category?.name ?? '未分类'}
+          </div>
+          <div className="text-[11px] text-white/55 leading-tight truncate mt-0.5 tabular-nums">
+            {metaText}
+          </div>
+        </div>
+
+        <span
+          className={`text-[15px] font-bold tabular-nums shrink-0 ${
+            isIncome ? 'text-white/85' : 'text-white'
           }`}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[14px] bg-white/[0.10] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
-              <CategoryIcon
-                name={category?.icon ?? 'Tag'}
-                className="w-[18px] h-[18px]"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[15px] font-semibold text-white truncate">
-                {category?.name ?? '未分类'}
-              </div>
-              <div className="text-[12px] text-white/50 truncate mt-0.5 tabular-nums">
-                {metaText}
-              </div>
-            </div>
-          </div>
-
-          <span
-            className={`text-[15px] font-bold tabular-nums shrink-0 ${
-              isIncome ? 'text-white/85' : 'text-white'
-            }`}
-          >
-            {isIncome ? '+¥' : '-¥'}
-            {formatSmartAmount(tx.amount)}
-          </span>
-        </div>
+          {isIncome ? '+¥' : '-¥'}
+          {formatSmartAmount(tx.amount)}
+        </span>
       </div>
     </div>
   );
@@ -500,7 +492,7 @@ export function DailyTransactionList({
   if (dailyGroups.length === 0) {
     return (
       <section aria-label="每日明细">
-        <div className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[22px] px-4 py-7 text-center">
+        <div className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] px-4 py-7 text-center">
           <p className="text-[13px] text-white/55">{emptyText}</p>
         </div>
       </section>
@@ -510,14 +502,17 @@ export function DailyTransactionList({
   return (
     <section ref={listRef} aria-label="每日明细" className="space-y-4">
       {dailyGroups.map((group) => (
-        <div key={group.date} className="space-y-1.5">
-          {/* Single-day header outside the card */}
-          <div className="flex items-center justify-between px-1.5 text-[12px]">
-            <span className="font-semibold text-white/60 tabular-nums">
+        <div
+          key={group.date}
+          className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-3"
+        >
+          {/* Single-day header tucked inside the top of the daily glass card */}
+          <div className="px-2 pt-0.5 pb-2.5 flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-white/65 tabular-nums">
               {group.label}
             </span>
-            <div className="flex items-center gap-3 tabular-nums">
-              <span className="text-white/60">
+            <div className="flex items-center gap-3 text-[12px] tabular-nums">
+              <span className="text-white/50">
                 支{' '}
                 <span
                   className={
@@ -531,7 +526,7 @@ export function DailyTransactionList({
                     : '0'}
                 </span>
               </span>
-              <span className="text-white/60">
+              <span className="text-white/50">
                 收{' '}
                 <span
                   className={
@@ -548,8 +543,8 @@ export function DailyTransactionList({
             </div>
           </div>
 
-          {/* Merged dark smoked glass card for the day's transactions */}
-          <div className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[22px] overflow-hidden divide-y divide-white/[0.08]">
+          {/* Independent full-pill transaction capsules nested inside the card */}
+          <div className="space-y-2">
             {group.items.map((tx) => (
               <SwipeableTransactionRow
                 key={tx.id}

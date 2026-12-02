@@ -4,7 +4,6 @@ import type { Category, Transaction } from '../types/ledger';
 import { formatSmartAmount } from '../core/budget';
 import {
   formatTransactionDateTime,
-  formatTransactionTime,
   sortTransactionsDesc,
 } from '../core/search';
 import { CategoryIcon } from '../utils/icons';
@@ -103,12 +102,11 @@ export function TransactionDrawer({
     <div className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
         {activeData.iconName && (
-          <span className="w-10 h-10 rounded-[14px] bg-white/[0.12] border border-white/[0.14] flex items-center justify-center text-white shrink-0">
-            <CategoryIcon
-              name={activeData.iconName}
-              className="w-[18px] h-[18px]"
-            />
-          </span>
+          <CategoryIcon
+            name={activeData.iconName}
+            className="w-6 h-6 text-white shrink-0"
+            strokeWidth={2}
+          />
         )}
         <div className="min-w-0">
           <h3 className="text-[17px] font-bold text-white tracking-tight truncate leading-snug">
@@ -140,53 +138,39 @@ export function TransactionDrawer({
       heightClassName="max-h-[78vh]"
     >
       {activeData.transactions.length === 0 ? (
-        <div className="bg-white/[0.06] border border-white/[0.09] rounded-[22px] px-4 py-8 text-center">
+        <div className="rounded-[24px] bg-white/[0.045] border border-white/[0.09] px-4 py-8 text-center">
           <p className="text-[13px] text-white/55">{emptyText}</p>
         </div>
       ) : (
-        <div className="bg-white/[0.06] border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[22px] overflow-hidden divide-y divide-white/[0.08]">
+        <div className="space-y-2">
           {activeData.transactions.map((tx) => {
             const cat = categoryMap.get(tx.categoryId);
             const isIncome = tx.type === 'income';
             const noteText = tx.note.trim();
-
-            const primaryTitle =
-              activeData.displayMode === 'category'
-                ? noteText || cat?.name || '未分类'
-                : cat?.name || '未分类';
-
-            const secondaryMeta =
-              activeData.displayMode === 'category'
-                ? formatTransactionDateTime(tx)
-                : activeData.displayMode === 'month'
-                  ? noteText
-                    ? `${formatTransactionDateTime(tx)} · ${noteText}`
-                    : formatTransactionDateTime(tx)
-                  : noteText
-                    ? `${formatTransactionTime(tx.createdAt)} · ${noteText}`
-                    : formatTransactionTime(tx.createdAt);
+            const dateTimeText = formatTransactionDateTime(tx);
+            const metaText = noteText
+              ? `${dateTimeText} · ${noteText}`
+              : dateTimeText;
 
             return (
               <button
                 key={tx.id}
                 type="button"
                 onClick={() => onEditTransaction(tx)}
-                className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 active:bg-white/[0.08] transition-colors"
+                className="w-full text-left rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3 flex items-center gap-3 hover:bg-white/[0.11] active:bg-white/[0.13] transition-colors"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-[14px] bg-white/[0.10] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
-                    <CategoryIcon
-                      name={cat?.icon ?? 'Tag'}
-                      className="w-[18px] h-[18px]"
-                    />
+                <CategoryIcon
+                  name={cat?.icon ?? 'Tag'}
+                  className="w-5 h-5 text-white/90 shrink-0"
+                  strokeWidth={2}
+                />
+
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-semibold text-white leading-tight truncate">
+                    {cat?.name ?? '未分类'}
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-semibold text-white truncate">
-                      {primaryTitle}
-                    </div>
-                    <div className="text-[12px] text-white/50 truncate mt-0.5 tabular-nums">
-                      {secondaryMeta}
-                    </div>
+                  <div className="text-[11px] text-white/55 leading-tight truncate mt-0.5 tabular-nums">
+                    {metaText}
                   </div>
                 </div>
 

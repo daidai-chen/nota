@@ -420,22 +420,22 @@ export function SettingsPage({
   };
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
-      {/* App Mode Switcher (Minimalist card + Liquid Spring Capsule) */}
-      <section className="glass-card p-5 space-y-3.5">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+96px)] space-y-4">
+      {/* App Mode Switcher (Minimalist dark glass card + Liquid Spring Capsule) */}
+      <section className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-5 space-y-3.5">
         <h2 className="text-[15px] font-bold text-white">记账模式</h2>
         <ModeLiquidSwitch mode={mode} onChange={onChangeMode} />
       </section>
 
       {/* Cycle & Budget Management (shown in budget mode) */}
       {mode === 'budget' && (
-        <section className="glass-card p-5 space-y-3.5">
+        <section className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-5 space-y-3.5">
           <div className="flex items-center justify-between">
             <h2 className="text-[15px] font-bold text-white">周期与预算管理</h2>
             <button
               type="button"
               onClick={onStartNewCycle}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white text-[var(--theme-ink)] text-[12px] font-bold shadow-sm active:scale-95 transition-transform"
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-white text-[var(--theme-ink)] text-[12px] font-bold shadow-sm active:scale-95 transition-transform"
             >
               <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
               <span>开启新周期</span>
@@ -443,9 +443,9 @@ export function SettingsPage({
           </div>
 
           {activeCycle ? (
-            <div className="rounded-2xl bg-white/[0.06] border border-white/[0.10] p-3.5 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[14px] font-bold text-white">
+            <div className="rounded-[24px] bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[14px] font-bold text-white truncate">
                   {activeCycle.name ||
                     formatCycleRangeName(
                       activeCycle.startDate,
@@ -455,7 +455,7 @@ export function SettingsPage({
                 <button
                   type="button"
                   onClick={onEditCurrentCycle}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.12] border border-white/[0.14] text-[12px] font-semibold text-white active:scale-95 transition-transform"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white/[0.12] border border-white/[0.16] text-[12px] font-semibold text-white hover:bg-white/[0.18] active:scale-95 transition-all shrink-0"
                 >
                   <Pencil className="w-3 h-3" />
                   <span>修改</span>
@@ -470,7 +470,7 @@ export function SettingsPage({
               </div>
             </div>
           ) : (
-            <div className="rounded-2xl bg-white/[0.06] border border-white/[0.10] p-4 text-center space-y-2.5">
+            <div className="rounded-[24px] bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] p-4 text-center space-y-2.5">
               <p className="text-[13px] text-white/60">
                 尚未创建预算周期，开启周期后即可追踪日均可花与昨日省钱。
               </p>
@@ -486,11 +486,11 @@ export function SettingsPage({
           )}
 
           {cycles.length > 1 && (
-            <div className="space-y-1.5 pt-1">
-              <div className="text-[12px] font-medium text-white/55">
+            <div className="space-y-2 pt-1">
+              <div className="text-[12px] font-medium text-white/55 px-1">
                 全部周期（点击切换当前激活周期）
               </div>
-              <div className="space-y-1.5 max-h-[140px] overflow-y-auto no-scrollbar">
+              <div className="space-y-2 max-h-[156px] overflow-y-auto no-scrollbar">
                 {cycles.map((c) => {
                   const isActive = c.id === activeCycle?.id;
                   return (
@@ -498,10 +498,10 @@ export function SettingsPage({
                       key={c.id}
                       type="button"
                       onClick={() => onSwitchActiveCycle(c.id)}
-                      className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between text-[12px] transition-colors ${
+                      className={`w-full text-left px-4 py-2.5 rounded-full flex items-center justify-between gap-2 text-[12px] transition-colors ${
                         isActive
                           ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
-                          : 'bg-white/[0.06] border border-white/[0.08] text-white/85'
+                          : 'bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-white/85 hover:bg-white/[0.11] active:bg-white/[0.13]'
                       }`}
                     >
                       <span className="truncate">
@@ -526,7 +526,7 @@ export function SettingsPage({
       )}
 
       {/* Category Management */}
-      <section className="glass-card p-5 space-y-3.5">
+      <section className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-5 space-y-3.5">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-bold text-white">分类管理</h2>
           <div className="bg-white/[0.08] p-0.5 rounded-full border border-white/[0.12] inline-flex">
@@ -561,18 +561,20 @@ export function SettingsPage({
           </div>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           {filteredCats.map((cat) => {
             const isEditing = editingCatId === cat.id;
             return (
               <div
                 key={cat.id}
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/[0.06] border border-white/[0.08]"
+                className="flex items-center justify-between gap-2 pl-4 pr-2.5 py-2.5 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
               >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span className="w-8 h-8 rounded-xl bg-white/[0.10] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
-                    <CategoryIcon name={cat.icon} className="w-4 h-4" />
-                  </span>
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <CategoryIcon
+                    name={cat.icon}
+                    className="w-5 h-5 text-white/90 shrink-0"
+                    strokeWidth={2}
+                  />
                   {isEditing ? (
                     <input
                       type="text"
@@ -580,7 +582,7 @@ export function SettingsPage({
                       onChange={(e) => setEditingCatName(e.target.value)}
                       maxLength={12}
                       autoFocus
-                      className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-white/[0.12] text-[13px] text-white focus:outline-none ring-1 ring-white/30"
+                      className="flex-1 min-w-0 h-8 px-3 rounded-full bg-white/[0.12] text-[13px] text-white focus:outline-none ring-1 ring-white/30"
                     />
                   ) : (
                     <span className="text-[14px] font-semibold text-white truncate">
@@ -599,7 +601,7 @@ export function SettingsPage({
                         if (trimmed) onRenameCategory(cat.id, trimmed);
                         setEditingCatId(null);
                       }}
-                      className="w-7 h-7 rounded-full bg-white text-[var(--theme-ink)] flex items-center justify-center shadow-sm"
+                      className="w-8 h-8 rounded-full bg-white text-[var(--theme-ink)] flex items-center justify-center shadow-sm active:scale-95 transition-transform"
                     >
                       <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                     </button>
@@ -611,7 +613,7 @@ export function SettingsPage({
                         setEditingCatId(cat.id);
                         setEditingCatName(cat.name);
                       }}
-                      className="w-7 h-7 rounded-full bg-white/[0.10] text-white/75 flex items-center justify-center active:bg-white/[0.18]"
+                      className="w-8 h-8 rounded-full bg-white/[0.10] text-white/80 flex items-center justify-center hover:bg-white/[0.16] active:bg-white/[0.20] active:scale-95 transition-all"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -622,7 +624,7 @@ export function SettingsPage({
                       type="button"
                       aria-label={`删除${cat.name}`}
                       onClick={() => onDeleteCategory(cat.id)}
-                      className="w-7 h-7 rounded-full bg-[#FDA4AF]/15 text-[#FDA4AF] flex items-center justify-center active:bg-[#FDA4AF]/25"
+                      className="w-8 h-8 rounded-full bg-[#FDA4AF]/[0.16] text-[#FDA4AF] border border-[#FDA4AF]/25 flex items-center justify-center hover:bg-[#FDA4AF]/[0.22] active:bg-[#FDA4AF]/[0.28] active:scale-95 transition-all"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -636,7 +638,7 @@ export function SettingsPage({
         {showAddCat ? (
           <form
             onSubmit={handleCreateCategory}
-            className="rounded-2xl bg-white/[0.07] p-3 space-y-2.5 border border-white/[0.12]"
+            className="rounded-[24px] bg-white/[0.085] p-3.5 space-y-2.5 border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
           >
             <input
               type="text"
@@ -644,7 +646,7 @@ export function SettingsPage({
               onChange={(e) => setNewCatName(e.target.value)}
               placeholder={`输入新${catTab === 'expense' ? '支出' : '收入'}分类名称`}
               maxLength={12}
-              className="w-full h-9 px-3 rounded-xl bg-white/[0.08] border border-white/[0.12] text-[13px] text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-white/25"
+              className="w-full h-10 px-4 rounded-full bg-white/[0.09] border border-white/[0.16] text-[13px] text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-white/25"
               required
             />
             <div className="flex flex-wrap gap-1.5">
@@ -653,10 +655,10 @@ export function SettingsPage({
                   key={iconName}
                   type="button"
                   onClick={() => setNewCatIcon(iconName)}
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
                     newCatIcon === iconName
                       ? 'bg-white text-[var(--theme-ink)] shadow-sm'
-                      : 'bg-white/[0.08] text-white/70'
+                      : 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
                   }`}
                 >
                   <CategoryIcon name={iconName} className="w-4 h-4" />
@@ -673,7 +675,7 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={() => setShowAddCat(false)}
-                className="px-4 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] text-white/75 text-[13px] font-medium"
+                className="px-4 h-9 rounded-full bg-white/[0.10] border border-white/[0.14] text-white/80 text-[13px] font-medium hover:bg-white/[0.15] transition-colors"
               >
                 取消
               </button>
@@ -683,7 +685,7 @@ export function SettingsPage({
           <button
             type="button"
             onClick={() => setShowAddCat(true)}
-            className="w-full h-10 rounded-full bg-white/[0.08] border border-white/[0.12] text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5 active:scale-[0.99] transition-transform"
+            className="w-full h-10 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5 hover:bg-white/[0.12] active:bg-white/[0.15] active:scale-[0.99] transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>新增{catTab === 'expense' ? '支出' : '收入'}分类</span>
@@ -692,7 +694,7 @@ export function SettingsPage({
       </section>
 
       {/* JSON Backup & Restore */}
-      <section className="glass-card p-5 space-y-3.5">
+      <section className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-5 space-y-3.5">
         <div>
           <h2 className="text-[15px] font-bold text-white">数据备份与恢复</h2>
           <p className="text-[12px] text-white/55 mt-0.5 tabular-nums">
@@ -718,7 +720,7 @@ export function SettingsPage({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="h-11 rounded-full bg-white/[0.10] border border-white/[0.16] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+              className="h-11 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-white/[0.12] active:bg-white/[0.15] active:scale-95 transition-all"
             >
               <FileSpreadsheet className="w-4 h-4" />
               <span>导出 CSV</span>
@@ -728,7 +730,7 @@ export function SettingsPage({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="w-full h-11 rounded-full bg-white/[0.08] border border-white/[0.14] text-white/90 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+            className="w-full h-11 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-white/90 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-white/[0.12] active:bg-white/[0.15] active:scale-95 transition-all"
           >
             <Upload className="w-4 h-4" />
             <span>导入 JSON 恢复</span>
@@ -744,7 +746,7 @@ export function SettingsPage({
 
         {/* Import preview & secondary confirmation */}
         {pendingBackup && (
-          <div className="rounded-2xl bg-white/[0.09] border border-white/[0.18] p-3.5 space-y-2.5">
+          <div className="rounded-[24px] bg-white/[0.085] border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] p-4 space-y-2.5">
             <div className="text-[13px] font-bold text-white">
               确认覆盖恢复以下备份？
             </div>
@@ -763,14 +765,14 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={handleApplyImport}
-                className="flex-1 h-9 rounded-full bg-white text-[var(--theme-ink)] text-[12px] font-bold shadow-sm"
+                className="flex-1 h-9 rounded-full bg-white text-[var(--theme-ink)] text-[12px] font-bold shadow-sm active:scale-[0.98] transition-transform"
               >
                 确认覆盖恢复
               </button>
               <button
                 type="button"
                 onClick={() => setPendingBackup(null)}
-                className="px-4 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] text-white/75 text-[12px] font-medium"
+                className="px-4 h-9 rounded-full bg-white/[0.10] border border-white/[0.14] text-white/80 text-[12px] font-medium hover:bg-white/[0.15] transition-colors"
               >
                 取消
               </button>
