@@ -20,94 +20,145 @@ export interface SkyKeyframe extends SkyThemeColors {
 }
 
 const MINUTES_PER_DAY = 1440;
-const DEFAULT_FALLBACK_MINUTE = 1170; // 19:30 蓝调入夜
+const DEFAULT_FALLBACK_MINUTE = 1170; // 19:30 日落蓝调
 
 /**
- * 5-node 24-hour Catalina continuous skylight keyframes (sorted by minute of day).
+ * 8-node 24-hour macOS Catalina continuous skylight keyframes (sorted by minute of day).
  */
 export const SKY_KEYFRAMES: readonly SkyKeyframe[] = [
   {
-    minute: 360, // 06:00 破晓晨雾
-    label: '破晓晨雾',
-    canvasBg: '#0A0B14',
-    themeColor: '#302D56',
-    blob1Start: '#DCD7F2',
-    blob1End: '#B8B0DC',
-    blob1Opacity: 0.85,
-    blob2: '#695BA8',
-    blob2Opacity: 0.72,
-    blob3: '#4E4A8A',
-    blob3Opacity: 0.72,
-    blob4: '#282856',
-    blob4Opacity: 0.74,
-    vignetteBottom: '#07080F',
-    themeInk: '#1A1833',
+    minute: 330, // 05:30 破晓晨曦
+    label: '破晓晨曦',
+    canvasBg: '#111224',
+    themeColor: '#1C1E3B',
+    blob1Start: '#E5CBE0',
+    blob1End: '#B5A0CF',
+    blob1Opacity: 0.72,
+    blob2: '#64538F',
+    blob2Opacity: 0.82,
+    blob3: '#3F3D73',
+    blob3Opacity: 0.78,
+    blob4: '#1E1F40',
+    blob4Opacity: 0.85,
+    vignetteBottom: '#090A17',
+    themeInk: '#1D1B38',
   },
   {
-    minute: 720, // 12:00 晴空海岸
-    label: '晴空海岸',
-    canvasBg: '#07111D',
-    themeColor: '#1F3E5B',
-    blob1Start: '#DCEFF8',
-    blob1End: '#A8D4EC',
-    blob1Opacity: 0.82,
-    blob2: '#3B78AC',
-    blob2Opacity: 0.72,
-    blob3: '#2B5B87',
-    blob3Opacity: 0.72,
-    blob4: '#1C3A59',
-    blob4Opacity: 0.74,
-    vignetteBottom: '#050C14',
-    themeInk: '#112438',
+    minute: 420, // 07:00 日出金光
+    label: '日出金光',
+    canvasBg: '#141926',
+    themeColor: '#222B40',
+    blob1Start: '#F2DEC8',
+    blob1End: '#CFB49E',
+    blob1Opacity: 0.74,
+    blob2: '#7E748A',
+    blob2Opacity: 0.82,
+    blob3: '#445373',
+    blob3Opacity: 0.78,
+    blob4: '#1F283D',
+    blob4Opacity: 0.85,
+    vignetteBottom: '#0B0E17',
+    themeInk: '#1C2538',
+  },
+  {
+    minute: 570, // 09:30 晴朗上午
+    label: '晴朗上午',
+    canvasBg: '#091926',
+    themeColor: '#12324A',
+    blob1Start: '#CBEBF2',
+    blob1End: '#8EC4D6',
+    blob1Opacity: 0.74,
+    blob2: '#367B9E',
+    blob2Opacity: 0.82,
+    blob3: '#225475',
+    blob3Opacity: 0.78,
+    blob4: '#112F47',
+    blob4Opacity: 0.85,
+    vignetteBottom: '#050E17',
+    themeInk: '#0F293D',
+  },
+  {
+    minute: 750, // 12:30 正午艳阳
+    label: '正午艳阳',
+    canvasBg: '#081526',
+    themeColor: '#102B4A',
+    blob1Start: '#DCF0FA',
+    blob1End: '#9AC5E3',
+    blob1Opacity: 0.76,
+    blob2: '#3477B5',
+    blob2Opacity: 0.84,
+    blob3: '#225082',
+    blob3Opacity: 0.78,
+    blob4: '#102845',
+    blob4Opacity: 0.86,
+    vignetteBottom: '#050D17',
+    themeInk: '#0E233D',
+  },
+  {
+    minute: 930, // 15:30 午后暖阳
+    label: '午后暖阳',
+    canvasBg: '#101726',
+    themeColor: '#1E2A42',
+    blob1Start: '#EFE2CE',
+    blob1End: '#C9B7A1',
+    blob1Opacity: 0.74,
+    blob2: '#69738F',
+    blob2Opacity: 0.8,
+    blob3: '#3B4C6E',
+    blob3Opacity: 0.78,
+    blob4: '#1B263D',
+    blob4Opacity: 0.85,
+    vignetteBottom: '#090D17',
+    themeInk: '#192438',
   },
   {
     minute: 1050, // 17:30 金色黄昏
     label: '金色黄昏',
-    canvasBg: '#0F0B14',
-    themeColor: '#3E2741',
-    blob1Start: '#F7E3D4',
-    blob1End: '#E6B39A',
-    blob1Opacity: 0.8,
-    blob2: '#8E4D6E',
-    blob2Opacity: 0.72,
-    blob3: '#4D3D7A',
-    blob3Opacity: 0.72,
-    blob4: '#2E2247',
-    blob4Opacity: 0.74,
-    vignetteBottom: '#09070D',
-    themeInk: '#291826',
+    canvasBg: '#170F1C',
+    themeColor: '#291B33',
+    blob1Start: '#F2D3C2',
+    blob1End: '#CFA098',
+    blob1Opacity: 0.74,
+    blob2: '#8F5370',
+    blob2Opacity: 0.82,
+    blob3: '#543B69',
+    blob3Opacity: 0.78,
+    blob4: '#261833',
+    blob4Opacity: 0.86,
+    vignetteBottom: '#0D0810',
+    themeInk: '#291828',
   },
   {
-    minute: 1170, // 19:30 蓝调入夜
-    label: '蓝调入夜',
-    canvasBg: '#080D17',
-    themeColor: '#1B293F',
-    blob1Start: '#C8D6E8',
-    blob1End: '#8FA7C7',
-    blob1Opacity: 0.68,
-    blob2: '#345074',
-    blob2Opacity: 0.7,
-    blob3: '#263A59',
-    blob3Opacity: 0.72,
-    blob4: '#19273E',
-    blob4Opacity: 0.76,
-    vignetteBottom: '#05080F',
-    themeInk: '#121D2E',
+    minute: 1170, // 19:30 日落蓝调
+    label: '日落蓝调',
+    canvasBg: '#0A101D',
+    themeColor: '#152136',
+    blob1Start: '#BFCFE3',
+    blob1End: '#859EC2',
+    blob1Opacity: 0.66,
+    blob2: '#3B5580',
+    blob2Opacity: 0.8,
+    blob3: '#273B5C',
+    blob3Opacity: 0.78,
+    blob4: '#131E33',
+    blob4Opacity: 0.88,
+    vignetteBottom: '#060912',
+    themeInk: '#131E30',
   },
   {
-    minute: 1410, // 23:30 静谧子夜
+    minute: 1350, // 22:30 静谧子夜
     label: '静谧子夜',
-    canvasBg: '#050810',
-    themeColor: '#111A2F',
-    blob1Start: '#9BB3D6',
-    blob1End: '#637CA6',
+    canvasBg: '#060912',
+    themeColor: '#0C1221',
+    blob1Start: '#8CA2C4',
+    blob1End: '#597096',
     blob1Opacity: 0.46,
-    blob2: '#21355C',
-    blob2Opacity: 0.66,
-    blob3: '#192847',
-    blob3Opacity: 0.65,
-    blob4: '#11192E',
-    blob4Opacity: 0.78,
+    blob2: '#243659',
+    blob2Opacity: 0.72,
+    blob3: '#192642',
+    blob3Opacity: 0.72,
+    blob4: '#0A101F',
+    blob4Opacity: 0.9,
     vignetteBottom: '#03050A',
     themeInk: '#0D1424',
   },
@@ -168,7 +219,7 @@ function extractColors(kf: SkyKeyframe): SkyThemeColors {
 
 /**
  * Compute smoothly interpolated Catalina sky theme for any minute of day (0..1439).
- * Wraps seamlessly across midnight from 23:30 (1410) to 06:00 (360).
+ * Wraps seamlessly across midnight from 22:30 (1350) to 05:30 (330).
  */
 export function getSkyThemeForMinutes(minutes: number): SkyThemeColors {
   const safeMinutes = Number.isFinite(minutes)
@@ -184,7 +235,7 @@ export function getSkyThemeForMinutes(minutes: number): SkyThemeColors {
   let t: number;
 
   if (safeMinutes < first.minute || safeMinutes >= last.minute) {
-    // Wrap-around segment: 23:30 (1410) -> next day 06:00 (360)
+    // Wrap-around segment: 22:30 (1350) -> next day 05:30 (330)
     from = last;
     to = first;
     const span = MINUTES_PER_DAY - last.minute + first.minute;
