@@ -6,7 +6,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Calendar, Delete, Trash2, X } from 'lucide-react';
+import { Calendar, Delete, Settings, Trash2, X } from 'lucide-react';
 import type { Category, Transaction, TransactionType } from '../types/ledger';
 import {
   formatSmartAmount,
@@ -51,6 +51,7 @@ interface QuickAddModalProps {
     categoryId: string,
     note: string,
   ) => void;
+  onOpenCategoryManager?: (type: TransactionType) => void;
 }
 
 const SHEET_SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -78,6 +79,7 @@ export function QuickAddModal({
   onSave,
   onDelete,
   onHideNoteSuggestion,
+  onOpenCategoryManager,
 }: QuickAddModalProps) {
   // Mount/unmount animation states for spring enter & exit
   const [rendered, setRendered] = useState(open);
@@ -130,6 +132,9 @@ export function QuickAddModal({
     sheetHeight: FALLBACK_SHEET_HEIGHT,
     active: false,
   });
+
+  const categoriesRef = useRef<Category[]>(categories);
+  categoriesRef.current = categories;
 
   const isEditing = activeEditId !== null;
 
@@ -205,7 +210,9 @@ export function QuickAddModal({
         setActiveEditId(null);
         setType('expense');
         setAmountExpr('0');
-        const firstExpense = categories.find((c) => c.type === 'expense');
+        const firstExpense = categoriesRef.current.find(
+          (c) => c.type === 'expense',
+        );
         setCategoryId(firstExpense?.id ?? '');
         setNote('');
         setDate(getTodayDateString());
@@ -233,7 +240,7 @@ export function QuickAddModal({
       setDragY(0);
     }, SHEET_TRANSITION_MS + 20);
     return () => window.clearTimeout(timer);
-  }, [open, editingTransaction, categories, cancelLongPress]);
+  }, [open, editingTransaction, cancelLongPress]);
 
   // Auto-exit note manage mode when no frequent notes remain
   useEffect(() => {
@@ -579,9 +586,12 @@ export function QuickAddModal({
             />
           </div>
 
-          {/* Top Bar: Type Toggle + Close */}
+          {/* Top Bar: Type Toggle + Category Manage Shortcut & Close */}
           <div className="flex items-center justify-between">
-            <div className="w-9" aria-hidden="true" />
+            <div
+              className={onOpenCategoryManager ? 'w-20' : 'w-9'}
+              aria-hidden="true"
+            />
 
             <div className="bg-white/[0.08] p-1 rounded-full border border-white/[0.12] inline-flex items-center">
               <button
@@ -608,18 +618,35 @@ export function QuickAddModal({
               </button>
             </div>
 
-            <button
-              type="button"
-              aria-label="关闭"
-              onClick={onClose}
-              className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center justify-end gap-2">
+              {onOpenCategoryManager && (
+                <button
+                  type="button"
+                  aria-label="管理分类"
+                  onClick={() => {
+                    cancelLongPress();
+                    setIsManagingNotes(false);
+                    onOpenCategoryManager(type);
+                  }}
+                  className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.16] text-white/80 flex items-center justify-center active:scale-95 transition-transform"
+                >
+                  <Settings className="w-[18px] h-[18px]" strokeWidth={1.9} />
+                </button>
+              )}
+
+              <button
+                type="button"
+                aria-label="关闭"
+                onClick={onClose}
+                className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* Amount / Expression Display */}
-          <div className="mt-2.5 mb-2 px-2 flex items-baseline justify-between gap-2 min-h-[46px]">
+          <div className="mt-2 mb-1.5 px-2 flex items-baseline justify-between gap-2 min-h-[44px]">
             <span className="text-[13px] font-medium text-white/60 shrink-0">
               {type === 'expense' ? '支出金额' : '收入金额'}
             </span>
@@ -643,8 +670,22 @@ export function QuickAddModal({
           </p>
         )}
 
-        {/* 4-column iOS Squircle Category Grid */}
-        <div className="grid grid-cols-4 gap-x-2 gap-y-2.5 max-h-[156px] overflow-y-auto no-scrollbar py-1">
+        {/* 4-column Full-Width Flat Matte Squircle Category Grid (1:1 aligned with 4x4 keypad) */}
+        <div
+          style={
+            filteredCategories.length > 8
+              ? {
+                  WebkitMaskImage:
+                    'linear-gradient(to bottom, black 0%, black 88%, transparent 100%)',
+                  maskImage:
+                    'linear-gradient(to bottom, black 0%, black 88%, transparent 100%)',
+                }
+              : undefined
+          }
+          className={`w-full grid grid-cols-4 gap-x-2.5 gap-y-2.5 max-h-[192px] overflow-y-auto overscroll-contain no-scrollbar pt-1 ${
+            filteredCategories.length > 8 ? 'pb-3.5' : 'pb-1'
+          }`}
+        >
           {filteredCategories.map((cat) => {
             const selected = cat.id === categoryId;
             return (
@@ -660,13 +701,16 @@ export function QuickAddModal({
                 className="flex flex-col items-center justify-start min-w-0 transition-all duration-150 active:scale-95"
               >
                 <div
-                  className={`w-[46px] h-[46px] rounded-[13px] squircle border flex items-center justify-center transition-all duration-150 ${
+                  className={`w-[64px] h-[64px] rounded-[19px] squircle flex items-center justify-center transition-colors duration-150 ${
                     selected
-                      ? 'bg-white text-[var(--theme-ink)] border-white shadow-[0_6px_16px_rgba(0,0,0,0.24),inset_0_1px_1px_rgba(255,255,255,0.9)]'
-                      : 'bg-white/[0.08] border-white/[0.14] shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.18)] text-white/80'
+                      ? 'bg-white text-[#141624]'
+                      : 'bg-[#222434] text-white/90'
                   }`}
                 >
-                  <CategoryIcon name={cat.icon} className="w-[21px] h-[21px]" />
+                  <CategoryIcon
+                    name={cat.icon}
+                    className="w-[26px] h-[26px]"
+                  />
                 </div>
                 <span
                   className={`mt-1.5 text-[11px] leading-tight truncate max-w-full transition-colors duration-150 ${
@@ -740,7 +784,7 @@ export function QuickAddModal({
                   {isManagingNotes && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#FDA4AF] text-[#121524] shadow-[0_2px_6px_rgba(0,0,0,0.35)] flex items-center justify-center"
+                      className="pointer-events-none absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#E0434B] text-white shadow-[0_2px_6px_rgba(0,0,0,0.35)] flex items-center justify-center"
                     >
                       <X className="w-2.5 h-2.5" strokeWidth={3} />
                     </span>
@@ -887,8 +931,8 @@ export function QuickAddModal({
                 }}
                 className={`h-12 rounded-full inline-flex items-center justify-center gap-1.5 text-[15px] transition-all active:scale-[0.98] shrink-0 ${
                   confirmDelete
-                    ? 'px-5 bg-[#FDA4AF] text-[#2B0F17] font-bold shadow-sm'
-                    : 'px-5 bg-[#FDA4AF]/15 text-[#FDA4AF] font-semibold'
+                    ? 'px-5 bg-[#E0434B] text-white font-bold shadow-sm active:bg-[#C9363E]'
+                    : 'px-5 bg-[#E0434B]/[0.18] text-[#F25C61] font-semibold active:bg-[#E0434B]/[0.26]'
                 }`}
               >
                 <Trash2 className="w-4 h-4" />

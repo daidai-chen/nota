@@ -329,8 +329,8 @@ function SwipeableTransactionRow({
               }}
               className={`flex-1 h-[44px] px-3.5 rounded-full backdrop-blur-xl border text-[12px] leading-none whitespace-nowrap flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
                 isConfirmingDelete
-                  ? 'bg-[#FDA4AF] text-[#121524] border-[#FDA4AF] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.22)]'
-                  : 'bg-[#FDA4AF]/[0.18] text-[#FDA4AF] border-[#FDA4AF]/[0.32] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] font-semibold hover:bg-[#FDA4AF]/[0.24]'
+                  ? 'bg-[#E0434B] text-white border-[#E0434B] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.22)] active:bg-[#C9363E]'
+                  : 'bg-[#E0434B]/[0.22] text-[#F25C61] border-[#E0434B]/[0.38] font-semibold hover:bg-[#E0434B]/[0.28]'
               }`}
             >
               {isConfirmingDelete ? '确认' : '删除'}

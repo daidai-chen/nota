@@ -5,13 +5,14 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
-  Check,
+  ChevronRight,
   Download,
   FileSpreadsheet,
   Pencil,
   Plus,
-  Trash2,
+  ShoppingBag,
   Upload,
+  Wallet,
 } from 'lucide-react';
 import type {
   AppMode,
@@ -27,7 +28,6 @@ import {
   getTodayDateString,
 } from '../core/budget';
 import { validateBackupData } from '../services/storage';
-import { CategoryIcon, SELECTABLE_ICON_NAMES } from '../utils/icons';
 
 interface SettingsPageProps {
   mode: AppMode | null;
@@ -39,9 +39,7 @@ interface SettingsPageProps {
   onEditCurrentCycle: () => void;
   onStartNewCycle: () => void;
   onSwitchActiveCycle: (cycleId: string) => void;
-  onAddCategory: (name: string, type: TransactionType, icon: string) => void;
-  onRenameCategory: (id: string, newName: string) => void;
-  onDeleteCategory: (id: string) => void;
+  onOpenCategoryManager: (type: TransactionType) => void;
   onExportBackup: () => Promise<LedgerBackupData>;
   onExportCsv: () => Promise<{ csv: string; count: number }>;
   onConfirmImportBackup: (data: LedgerBackupData) => Promise<void>;
@@ -297,21 +295,11 @@ export function SettingsPage({
   onEditCurrentCycle,
   onStartNewCycle,
   onSwitchActiveCycle,
-  onAddCategory,
-  onRenameCategory,
-  onDeleteCategory,
+  onOpenCategoryManager,
   onExportBackup,
   onExportCsv,
   onConfirmImportBackup,
 }: SettingsPageProps) {
-  const [catTab, setCatTab] = useState<TransactionType>('expense');
-  const [newCatName, setNewCatName] = useState('');
-  const [newCatIcon, setNewCatIcon] = useState('Tag');
-  const [showAddCat, setShowAddCat] = useState(false);
-
-  const [editingCatId, setEditingCatId] = useState<string | null>(null);
-  const [editingCatName, setEditingCatName] = useState('');
-
   const [pendingBackup, setPendingBackup] = useState<LedgerBackupData | null>(
     null,
   );
@@ -322,7 +310,12 @@ export function SettingsPage({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const filteredCats = categories.filter((c) => c.type === catTab);
+  const expenseCategoryCount = categories.filter(
+    (c) => c.type === 'expense',
+  ).length;
+  const incomeCategoryCount = categories.filter(
+    (c) => c.type === 'income',
+  ).length;
 
   const handleExport = async () => {
     try {
@@ -407,16 +400,6 @@ export function SettingsPage({
         text: err instanceof Error ? err.message : '恢复失败',
       });
     }
-  };
-
-  const handleCreateCategory = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newCatName.trim();
-    if (!trimmed) return;
-    onAddCategory(trimmed, catTab, newCatIcon);
-    setNewCatName('');
-    setNewCatIcon('Tag');
-    setShowAddCat(false);
   };
 
   return (
@@ -525,172 +508,55 @@ export function SettingsPage({
         </section>
       )}
 
-      {/* Category Management */}
+      {/* Category Management (Minimalist 2-capsule entry into CategoryManageDrawer) */}
       <section className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-5 space-y-3.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-bold text-white">分类管理</h2>
-          <div className="bg-white/[0.08] p-0.5 rounded-full border border-white/[0.12] inline-flex">
-            <button
-              type="button"
-              onClick={() => {
-                setCatTab('expense');
-                setEditingCatId(null);
-              }}
-              className={`px-3 py-1 rounded-full text-[12px] transition-all ${
-                catTab === 'expense'
-                  ? 'bg-white text-[var(--theme-ink)] font-bold'
-                  : 'text-white/65 font-medium'
-              }`}
-            >
-              支出
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCatTab('income');
-                setEditingCatId(null);
-              }}
-              className={`px-3 py-1 rounded-full text-[12px] transition-all ${
-                catTab === 'income'
-                  ? 'bg-white text-[var(--theme-ink)] font-bold'
-                  : 'text-white/65 font-medium'
-              }`}
-            >
-              收入
-            </button>
-          </div>
-        </div>
+        <h2 className="text-[15px] font-bold text-white">分类管理</h2>
 
         <div className="space-y-2">
-          {filteredCats.map((cat) => {
-            const isEditing = editingCatId === cat.id;
-            return (
-              <div
-                key={cat.id}
-                className="flex items-center justify-between gap-2 pl-4 pr-2.5 py-2.5 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <CategoryIcon
-                    name={cat.icon}
-                    className="w-5 h-5 text-white/90 shrink-0"
-                    strokeWidth={2}
-                  />
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={editingCatName}
-                      onChange={(e) => setEditingCatName(e.target.value)}
-                      maxLength={12}
-                      autoFocus
-                      className="flex-1 min-w-0 h-8 px-3 rounded-full bg-white/[0.12] text-[13px] text-white focus:outline-none ring-1 ring-white/30"
-                    />
-                  ) : (
-                    <span className="text-[14px] font-semibold text-white truncate">
-                      {cat.name}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {isEditing ? (
-                    <button
-                      type="button"
-                      aria-label="保存分类名称"
-                      onClick={() => {
-                        const trimmed = editingCatName.trim();
-                        if (trimmed) onRenameCategory(cat.id, trimmed);
-                        setEditingCatId(null);
-                      }}
-                      className="w-8 h-8 rounded-full bg-white text-[var(--theme-ink)] flex items-center justify-center shadow-sm active:scale-95 transition-transform"
-                    >
-                      <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={`重命名${cat.name}`}
-                      onClick={() => {
-                        setEditingCatId(cat.id);
-                        setEditingCatName(cat.name);
-                      }}
-                      className="w-8 h-8 rounded-full bg-white/[0.10] text-white/80 flex items-center justify-center hover:bg-white/[0.16] active:bg-white/[0.20] active:scale-95 transition-all"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-
-                  {filteredCats.length > 1 && (
-                    <button
-                      type="button"
-                      aria-label={`删除${cat.name}`}
-                      onClick={() => onDeleteCategory(cat.id)}
-                      className="w-8 h-8 rounded-full bg-[#FDA4AF]/[0.16] text-[#FDA4AF] border border-[#FDA4AF]/25 flex items-center justify-center hover:bg-[#FDA4AF]/[0.22] active:bg-[#FDA4AF]/[0.28] active:scale-95 transition-all"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {showAddCat ? (
-          <form
-            onSubmit={handleCreateCategory}
-            className="rounded-[24px] bg-white/[0.085] p-3.5 space-y-2.5 border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
-          >
-            <input
-              type="text"
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-              placeholder={`输入新${catTab === 'expense' ? '支出' : '收入'}分类名称`}
-              maxLength={12}
-              className="w-full h-10 px-4 rounded-full bg-white/[0.09] border border-white/[0.16] text-[13px] text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-white/25"
-              required
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {SELECTABLE_ICON_NAMES.slice(0, 16).map((iconName) => (
-                <button
-                  key={iconName}
-                  type="button"
-                  onClick={() => setNewCatIcon(iconName)}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
-                    newCatIcon === iconName
-                      ? 'bg-white text-[var(--theme-ink)] shadow-sm'
-                      : 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                  }`}
-                >
-                  <CategoryIcon name={iconName} className="w-4 h-4" />
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="submit"
-                className="flex-1 h-9 rounded-full bg-white text-[var(--theme-ink)] text-[13px] font-bold shadow-sm active:scale-[0.98] transition-transform"
-              >
-                添加分类
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAddCat(false)}
-                className="px-4 h-9 rounded-full bg-white/[0.10] border border-white/[0.14] text-white/80 text-[13px] font-medium hover:bg-white/[0.15] transition-colors"
-              >
-                取消
-              </button>
-            </div>
-          </form>
-        ) : (
           <button
             type="button"
-            onClick={() => setShowAddCat(true)}
-            className="w-full h-10 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5 hover:bg-white/[0.12] active:bg-white/[0.15] active:scale-[0.99] transition-all"
+            onClick={() => onOpenCategoryManager('expense')}
+            className="w-full flex items-center justify-between gap-3 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3.5 hover:bg-white/[0.11] active:bg-white/[0.14] active:scale-[0.99] transition-all"
           >
-            <Plus className="w-4 h-4" />
-            <span>新增{catTab === 'expense' ? '支出' : '收入'}分类</span>
+            <div className="flex items-center gap-3 min-w-0">
+              <ShoppingBag
+                className="w-5 h-5 text-white/90 shrink-0"
+                strokeWidth={2}
+              />
+              <span className="text-[14px] font-semibold text-white truncate">
+                支出分类
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[12px] text-white/55 tabular-nums">
+                共 {expenseCategoryCount} 项
+              </span>
+              <ChevronRight className="w-4 h-4 text-white/40" />
+            </div>
           </button>
-        )}
+
+          <button
+            type="button"
+            onClick={() => onOpenCategoryManager('income')}
+            className="w-full flex items-center justify-between gap-3 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3.5 hover:bg-white/[0.11] active:bg-white/[0.14] active:scale-[0.99] transition-all"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Wallet
+                className="w-5 h-5 text-white/90 shrink-0"
+                strokeWidth={2}
+              />
+              <span className="text-[14px] font-semibold text-white truncate">
+                收入分类
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[12px] text-white/55 tabular-nums">
+                共 {incomeCategoryCount} 项
+              </span>
+              <ChevronRight className="w-4 h-4 text-white/40" />
+            </div>
+          </button>
+        </div>
       </section>
 
       {/* JSON Backup & Restore */}

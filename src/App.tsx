@@ -20,10 +20,15 @@ import {
   unhideMatchingNotes,
   type HiddenNotesMap,
 } from './core/noteSuggestions';
-import { generateId, ledgerStorage } from './services/storage';
+import {
+  generateId,
+  ledgerStorage,
+  reorderCategoriesByType,
+} from './services/storage';
 import { FloatingNav, type NavTab } from './components/FloatingNav';
 import { QuickAddModal } from './components/QuickAddModal';
 import { CycleModal } from './components/CycleModal';
+import { CategoryManageDrawer } from './components/CategoryManageDrawer';
 import { SkyBackdrop } from './components/SkyBackdrop';
 import { HomePage } from './pages/HomePage';
 import { StatsPage } from './pages/StatsPage';
@@ -61,6 +66,9 @@ export function App() {
   const [cycleModalMode, setCycleModalMode] = useState<'create' | 'edit'>(
     'create',
   );
+  const [categoryManageOpen, setCategoryManageOpen] = useState(false);
+  const [categoryManageType, setCategoryManageType] =
+    useState<TransactionType>('expense');
 
   // Bootstrap from storage adapter
   useEffect(() => {
@@ -292,12 +300,33 @@ export function App() {
     [],
   );
 
-  const handleRenameCategory = useCallback((id: string, newName: string) => {
-    setCategories((prev) => {
-      const next = prev.map((c) => (c.id === id ? { ...c, name: newName } : c));
-      void ledgerStorage.saveCategories(next);
-      return next;
-    });
+  const handleUpdateCategory = useCallback(
+    (id: string, newName: string, newIcon: string) => {
+      setCategories((prev) => {
+        const next = prev.map((c) =>
+          c.id === id ? { ...c, name: newName, icon: newIcon } : c,
+        );
+        void ledgerStorage.saveCategories(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleReorderCategories = useCallback(
+    (type: TransactionType, orderedIds: string[]) => {
+      setCategories((prev) => {
+        const next = reorderCategoriesByType(prev, type, orderedIds);
+        void ledgerStorage.saveCategories(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleOpenCategoryManager = useCallback((type: TransactionType) => {
+    setCategoryManageType(type);
+    setCategoryManageOpen(true);
   }, []);
 
   const handleDeleteCategory = useCallback((id: string) => {
@@ -442,9 +471,7 @@ export function App() {
             setCycleModalOpen(true);
           }}
           onSwitchActiveCycle={handleSwitchActiveCycle}
-          onAddCategory={handleAddCategory}
-          onRenameCategory={handleRenameCategory}
-          onDeleteCategory={handleDeleteCategory}
+          onOpenCategoryManager={handleOpenCategoryManager}
           onExportBackup={handleExportBackup}
           onExportCsv={handleExportCsv}
           onConfirmImportBackup={handleConfirmImportBackup}
@@ -467,6 +494,19 @@ export function App() {
         onSave={handleSaveTransaction}
         onDelete={handleDeleteTransaction}
         onHideNoteSuggestion={handleHideNoteSuggestion}
+        onOpenCategoryManager={handleOpenCategoryManager}
+      />
+
+      <CategoryManageDrawer
+        open={categoryManageOpen}
+        initialType={categoryManageType}
+        categories={categories}
+        transactions={transactions}
+        onClose={() => setCategoryManageOpen(false)}
+        onAddCategory={handleAddCategory}
+        onUpdateCategory={handleUpdateCategory}
+        onDeleteCategory={handleDeleteCategory}
+        onReorderCategories={handleReorderCategories}
       />
 
       <CycleModal

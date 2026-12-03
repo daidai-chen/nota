@@ -70,7 +70,7 @@ describe('searchTransactions', () => {
     const byCategory = searchTransactions(
       sampleTransactions,
       DEFAULT_CATEGORIES,
-      '零食饮料',
+      '饮品咖啡',
     );
     expect(byCategory.items.map((t) => t.id)).toEqual(['tx_1', 'tx_4']);
   });
@@ -120,14 +120,14 @@ describe('extractQuickSearchTags', () => {
     );
     expect(tags.length).toBeGreaterThanOrEqual(4);
     expect(tags.length).toBeLessThanOrEqual(6);
-    expect(tags).toContain('零食饮料');
+    expect(tags).toContain('饮品咖啡');
     expect(tags).toContain('餐饮');
     expect(tags).toContain('瑞幸生椰拿铁');
   });
 
   it('falls back to default categories when history is empty', () => {
     const tags = extractQuickSearchTags([], DEFAULT_CATEGORIES, 6);
-    expect(tags).toEqual(['餐饮', '零食饮料', '交通', '购物']);
+    expect(tags).toEqual(['餐饮', '饮品咖啡', '零食', '水果']);
   });
 });
 

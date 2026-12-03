@@ -6,6 +6,7 @@ import {
   type LedgerBackupData,
   type LedgerState,
   type Transaction,
+  type TransactionType,
 } from '../types/ledger';
 import { formatAmount, isValidDateString, roundMoney } from '../core/budget';
 import type { HiddenNotesMap } from '../core/noteSuggestions';
@@ -21,6 +22,7 @@ const KEYS = {
   activeCycleId: `${PREFIX}active_cycle_id`,
   lastBackupAt: `${PREFIX}last_backup_at`,
   hiddenNotes: `${PREFIX}hidden_notes`,
+  catV534Migrated: `${PREFIX}cat_v534_migrated`,
 } as const;
 
 export interface StorageAdapter {
@@ -247,6 +249,42 @@ function parseAppMode(raw: unknown): AppMode | null {
   return raw === 'budget' || raw === 'simple' ? raw : null;
 }
 
+/**
+ * Lossless one-time V5.3.4 category migration:
+ * - Preserves all existing category IDs & user names (100% historical transaction compatibility)
+ * - Upgrades legacy default category icons to the new V5.3.4 high-recognition icons
+ * - Appends any missing categories from the 25 expense + 8 income default set (deduplicated by id & type+name)
+ */
+export function migrateCategoriesV534(existing: Category[]): Category[] {
+  const defaultById = new Map(DEFAULT_CATEGORIES.map((c) => [c.id, c]));
+
+  const upgraded = existing.map((cat) => {
+    const def = defaultById.get(cat.id);
+    if (def && def.type === cat.type && cat.icon !== def.icon) {
+      return { ...cat, icon: def.icon };
+    }
+    return cat;
+  });
+
+  const existingIds = new Set(upgraded.map((c) => c.id));
+  const existingTypeNames = new Set(
+    upgraded.map((c) => `${c.type}:${c.name.trim().toLowerCase()}`),
+  );
+
+  const appended: Category[] = [];
+  for (const def of DEFAULT_CATEGORIES) {
+    const typeNameKey = `${def.type}:${def.name.trim().toLowerCase()}`;
+    if (existingIds.has(def.id) || existingTypeNames.has(typeNameKey)) {
+      continue;
+    }
+    existingIds.add(def.id);
+    existingTypeNames.add(typeNameKey);
+    appended.push({ ...def });
+  }
+
+  return [...upgraded, ...appended];
+}
+
 export class LocalStorageAdapter implements StorageAdapter {
   async loadState(): Promise<LedgerState> {
     const cycles = safeReadJSON<BudgetCycle[]>(KEYS.cycles, []);
@@ -259,17 +297,29 @@ export class LocalStorageAdapter implements StorageAdapter {
       KEYS.categories,
       null,
     );
-    const categories =
-      Array.isArray(storedCategories) && storedCategories.length > 0
-        ? storedCategories
-        : [...DEFAULT_CATEGORIES];
+    const hasMigratedV534 = Boolean(
+      safeReadJSON<unknown>(KEYS.catV534Migrated, false),
+    );
 
-    if (!storedCategories || storedCategories.length === 0) {
+    let categories: Category[];
+    if (!Array.isArray(storedCategories) || storedCategories.length === 0) {
+      categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
       try {
         safeWriteJSON(KEYS.categories, categories);
+        safeWriteJSON(KEYS.catV534Migrated, true);
       } catch {
         // Ignore storage write failure during bootstrap
       }
+    } else if (!hasMigratedV534) {
+      categories = migrateCategoriesV534(storedCategories);
+      try {
+        safeWriteJSON(KEYS.categories, categories);
+        safeWriteJSON(KEYS.catV534Migrated, true);
+      } catch {
+        // Ignore storage write failure during migration
+      }
+    } else {
+      categories = storedCategories;
     }
 
     const transactions = safeReadJSON<Transaction[]>(KEYS.transactions, []);
@@ -409,4 +459,38 @@ export const ledgerStorage: StorageAdapter = new LocalStorageAdapter();
 export function generateId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now()}_${rand}`;
+}
+
+/**
+ * Reorder categories of a specific transaction type according to `orderedIds`
+ * while preserving all categories of the other type in place.
+ */
+export function reorderCategoriesByType(
+  categories: Category[],
+  type: TransactionType,
+  orderedIds: string[],
+): Category[] {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const reorderedSubset: Category[] = [];
+  const used = new Set<string>();
+
+  for (const id of orderedIds) {
+    const cat = byId.get(id);
+    if (cat && cat.type === type && !used.has(id)) {
+      reorderedSubset.push(cat);
+      used.add(id);
+    }
+  }
+
+  for (const cat of categories) {
+    if (cat.type === type && !used.has(cat.id)) {
+      reorderedSubset.push(cat);
+      used.add(cat.id);
+    }
+  }
+
+  let cursor = 0;
+  return categories.map((cat) =>
+    cat.type === type ? reorderedSubset[cursor++] : cat,
+  );
 }
