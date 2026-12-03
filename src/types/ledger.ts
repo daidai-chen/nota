@@ -6,7 +6,7 @@ export interface Category {
   id: string;
   name: string;
   type: TransactionType;
-  icon: string; // lucide-react icon name, e.g. 'Utensils', 'Coffee', 'Bus'
+  icon: string; // lucide-react icon name, e.g. 'Soup', 'Coffee', 'Bus'
   isDefault?: boolean;
 }
 
@@ -51,7 +51,7 @@ export interface LedgerState {
 
 export const DEFAULT_CATEGORIES: Category[] = [
   // Default expense categories (25)
-  { id: 'cat_exp_food', name: '餐饮', type: 'expense', icon: 'Utensils', isDefault: true },
+  { id: 'cat_exp_food', name: '餐饮', type: 'expense', icon: 'Soup', isDefault: true },
   { id: 'cat_exp_drink', name: '饮品咖啡', type: 'expense', icon: 'Coffee', isDefault: true },
   { id: 'cat_exp_snack', name: '零食', type: 'expense', icon: 'Cookie', isDefault: true },
   { id: 'cat_exp_fruit', name: '水果', type: 'expense', icon: 'Apple', isDefault: true },
@@ -63,13 +63,13 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat_exp_beauty', name: '美容护肤', type: 'expense', icon: 'Sparkles', isDefault: true },
   { id: 'cat_exp_housing', name: '住房', type: 'expense', icon: 'Home', isDefault: true },
   { id: 'cat_exp_utilities', name: '水电燃气', type: 'expense', icon: 'Zap', isDefault: true },
-  { id: 'cat_exp_telecom', name: '话费网络', type: 'expense', icon: 'Smartphone', isDefault: true },
-  { id: 'cat_exp_subscription', name: 'App 订阅', type: 'expense', icon: 'Layers', isDefault: true },
   { id: 'cat_exp_fun', name: '娱乐', type: 'expense', icon: 'Popcorn', isDefault: true },
   { id: 'cat_exp_game', name: '游戏', type: 'expense', icon: 'Gamepad2', isDefault: true },
   { id: 'cat_exp_social', name: '社交聚会', type: 'expense', icon: 'Wine', isDefault: true },
   { id: 'cat_exp_fitness', name: '运动健身', type: 'expense', icon: 'Dumbbell', isDefault: true },
   { id: 'cat_exp_medical', name: '医疗健康', type: 'expense', icon: 'HeartPulse', isDefault: true },
+  { id: 'cat_exp_telecom', name: '话费', type: 'expense', icon: 'Smartphone', isDefault: true },
+  { id: 'cat_exp_subscription', name: '订阅', type: 'expense', icon: 'Layers', isDefault: true },
   { id: 'cat_exp_study', name: '学习书籍', type: 'expense', icon: 'BookOpen', isDefault: true },
   { id: 'cat_exp_digital', name: '数码产品', type: 'expense', icon: 'Laptop', isDefault: true },
   { id: 'cat_exp_gift', name: '礼物红包', type: 'expense', icon: 'Gift', isDefault: true },

@@ -6,7 +6,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Calendar, Delete, Settings, Trash2, X } from 'lucide-react';
+import { Calendar, Delete, Trash2, X } from 'lucide-react';
 import type { Category, Transaction, TransactionType } from '../types/ledger';
 import {
   formatSmartAmount,
@@ -51,7 +51,6 @@ interface QuickAddModalProps {
     categoryId: string,
     note: string,
   ) => void;
-  onOpenCategoryManager?: (type: TransactionType) => void;
 }
 
 const SHEET_SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -79,7 +78,6 @@ export function QuickAddModal({
   onSave,
   onDelete,
   onHideNoteSuggestion,
-  onOpenCategoryManager,
 }: QuickAddModalProps) {
   // Mount/unmount animation states for spring enter & exit
   const [rendered, setRendered] = useState(open);
@@ -545,7 +543,7 @@ export function QuickAddModal({
             }
           }
         }}
-        className="relative w-full max-w-[480px] bg-[#121524]/[0.92] backdrop-blur-2xl rounded-t-[32px] border-t border-white/[0.16] shadow-[0_-16px_48px_rgba(0,0,0,0.45)] text-white px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] will-change-transform"
+        className="relative w-full max-w-[480px] h-[calc(100dvh-env(safe-area-inset-top)-8px)] max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] flex flex-col bg-[#121524]/[0.92] backdrop-blur-2xl rounded-t-[36px] border-t border-white/[0.16] shadow-[0_-16px_48px_rgba(0,0,0,0.45)] text-white px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] will-change-transform"
         style={{
           transform: sheetTransform,
           transition: isDragging
@@ -576,7 +574,7 @@ export function QuickAddModal({
           onPointerUp={(e) => finishDrag(e, false)}
           onPointerCancel={(e) => finishDrag(e, true)}
           style={{ touchAction: 'none' }}
-          className="cursor-grab active:cursor-grabbing select-none"
+          className="shrink-0 cursor-grab active:cursor-grabbing select-none"
         >
           {/* Centered Rounded Drag Handle Bar */}
           <div className="pt-1 pb-2.5 flex justify-center">
@@ -586,12 +584,9 @@ export function QuickAddModal({
             />
           </div>
 
-          {/* Top Bar: Type Toggle + Category Manage Shortcut & Close */}
+          {/* Top Bar: Type Toggle + Close */}
           <div className="flex items-center justify-between">
-            <div
-              className={onOpenCategoryManager ? 'w-20' : 'w-9'}
-              aria-hidden="true"
-            />
+            <div className="w-9" aria-hidden="true" />
 
             <div className="bg-white/[0.08] p-1 rounded-full border border-white/[0.12] inline-flex items-center">
               <button
@@ -618,31 +613,14 @@ export function QuickAddModal({
               </button>
             </div>
 
-            <div className="flex items-center justify-end gap-2">
-              {onOpenCategoryManager && (
-                <button
-                  type="button"
-                  aria-label="管理分类"
-                  onClick={() => {
-                    cancelLongPress();
-                    setIsManagingNotes(false);
-                    onOpenCategoryManager(type);
-                  }}
-                  className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.16] text-white/80 flex items-center justify-center active:scale-95 transition-transform"
-                >
-                  <Settings className="w-[18px] h-[18px]" strokeWidth={1.9} />
-                </button>
-              )}
-
-              <button
-                type="button"
-                aria-label="关闭"
-                onClick={onClose}
-                className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <button
+              type="button"
+              aria-label="关闭"
+              onClick={onClose}
+              className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
           {/* Amount / Expression Display */}
@@ -665,7 +643,7 @@ export function QuickAddModal({
         </div>
 
         {errorTip && (
-          <p className="text-center text-[12px] font-medium text-white/75 mb-1.5">
+          <p className="shrink-0 text-center text-[12px] font-medium text-white/75 mb-1.5">
             {errorTip}
           </p>
         )}
@@ -676,14 +654,14 @@ export function QuickAddModal({
             filteredCategories.length > 8
               ? {
                   WebkitMaskImage:
-                    'linear-gradient(to bottom, black 0%, black 88%, transparent 100%)',
+                    'linear-gradient(to bottom, black 0%, black 93%, transparent 100%)',
                   maskImage:
-                    'linear-gradient(to bottom, black 0%, black 88%, transparent 100%)',
+                    'linear-gradient(to bottom, black 0%, black 93%, transparent 100%)',
                 }
               : undefined
           }
-          className={`w-full grid grid-cols-4 gap-x-2.5 gap-y-2.5 max-h-[192px] overflow-y-auto overscroll-contain no-scrollbar pt-1 ${
-            filteredCategories.length > 8 ? 'pb-3.5' : 'pb-1'
+          className={`flex-1 min-h-0 w-full grid grid-cols-4 content-start gap-x-2.5 gap-y-2.5 overflow-y-auto overscroll-contain no-scrollbar pt-1 ${
+            filteredCategories.length > 8 ? 'pb-4' : 'pb-1'
           }`}
         >
           {filteredCategories.map((cat) => {
@@ -726,14 +704,16 @@ export function QuickAddModal({
           })}
         </div>
 
-        {/* Category-linked Frequent Note Capsules (hidden when no history) */}
-        {frequentNotes.length > 0 && (
+        {/* Bottom Fixed Action Zone: Frequent Notes + Note Input + 4x4 Keypad + Submit Capsules */}
+        <div className="shrink-0">
+          {/* Category-linked Frequent Note Capsules (hidden when no history) */}
+          {frequentNotes.length > 0 && (
           <div
             role="group"
             aria-label={
               isManagingNotes ? '管理常用备注（点击删除）' : '高频备注快捷选择'
             }
-            className="mt-0.5 -mb-0.5 -mx-1.5 px-1.5 pt-2 pb-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+            className="-mt-0.5 -mb-0.5 -mx-1.5 px-1.5 pt-2 pb-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
           >
             {frequentNotes.map((suggestion, idx) => {
               const isActive =
@@ -796,7 +776,7 @@ export function QuickAddModal({
         )}
 
         {/* Minimalist Single-row Note Input */}
-        <div className="mt-2">
+        <div className="mt-1.5">
           <input
             type="text"
             value={note}
@@ -965,6 +945,7 @@ export function QuickAddModal({
             </button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

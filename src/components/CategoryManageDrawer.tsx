@@ -124,7 +124,7 @@ export function CategoryManageDrawer({
   const [activeType, setActiveType] = useState<TransactionType>(initialType);
   const [editor, setEditor] = useState<EditorMode>(null);
   const [formName, setFormName] = useState('');
-  const [formIcon, setFormIcon] = useState<string>('Utensils');
+  const [formIcon, setFormIcon] = useState<string>('Soup');
   const [formError, setFormError] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [drawerToast, setDrawerToast] = useState<string | null>(null);
@@ -733,7 +733,7 @@ export function CategoryManageDrawer({
     resetReorderImmediate();
     setPendingDeleteId(null);
     setFormName('');
-    setFormIcon(activeType === 'expense' ? 'Utensils' : 'Wallet');
+    setFormIcon(activeType === 'expense' ? 'Soup' : 'Wallet');
     setFormError('');
     setEditor({ kind: 'add', type: activeType });
   };

@@ -12,7 +12,9 @@ import {
 import {
   buildTransactionsCsv,
   escapeCsvCell,
+  migrateCategoriesFoodSoupFix,
   migrateCategoriesV534,
+  migrateCategoriesV534OrderFix,
   reorderCategoriesByType,
 } from './storage';
 
@@ -76,6 +78,22 @@ describe('V5.3.4 category defaults, icon compatibility, migration, and reorderin
     expect(expenses).toHaveLength(25);
     expect(incomes).toHaveLength(8);
     expect(SELECTABLE_ICON_NAMES.length).toBeGreaterThanOrEqual(40);
+    expect(SELECTABLE_ICON_NAMES[0]).toBe('Soup');
+    expect(expenses.find((c) => c.id === 'cat_exp_food')?.icon).toBe('Soup');
+    expect(resolveCategoryIcon('Utensils')).toBe(CATEGORY_ICON_MAP.Utensils);
+    expect(resolveCategoryIcon('Soup')).toBe(CATEGORY_ICON_MAP.Soup);
+
+    // V5.3.4 order & naming invariants: 话费 -> 订阅 -> 学习书籍, 其他 last
+    const expenseNames = expenses.map((c) => c.name);
+    const telecomIdx = expenseNames.indexOf('话费');
+    const subIdx = expenseNames.indexOf('订阅');
+    const studyIdx = expenseNames.indexOf('学习书籍');
+    expect(telecomIdx).toBeGreaterThan(-1);
+    expect(subIdx).toBe(telecomIdx + 1);
+    expect(studyIdx).toBe(subIdx + 1);
+    expect(expenseNames[expenseNames.length - 1]).toBe('其他');
+    expect(expenseNames).not.toContain('话费网络');
+    expect(expenseNames).not.toContain('App 订阅');
 
     for (const cat of DEFAULT_CATEGORIES) {
       expect(CATEGORY_ICON_MAP[cat.icon]).toBeDefined();
@@ -120,6 +138,7 @@ describe('V5.3.4 category defaults, icon compatibility, migration, and reorderin
     expect(byId.get('cat_custom_pet')?.icon).toBe('Heart');
 
     // Legacy default icons upgraded to V5.3.4 high-recognition icons
+    expect(byId.get('cat_exp_food')?.icon).toBe('Soup');
     expect(byId.get('cat_exp_transport')?.icon).toBe('Car');
     expect(byId.get('cat_exp_daily')?.icon).toBe('ShoppingBasket');
     expect(byId.get('cat_exp_fun')?.icon).toBe('Popcorn');
@@ -168,5 +187,83 @@ describe('V5.3.4 category defaults, icon compatibility, migration, and reorderin
     expect(
       reordered.filter((c) => c.type === 'income').map((c) => c.id),
     ).toEqual(['i1', 'i2']);
+  });
+
+  it('applies one-time V5.3.4 order fix losslessly: renames 话费网络/App订阅, places 话费->订阅 before 学习/学习书籍, and moves 其他 last while preserving IDs', () => {
+    const stored: Category[] = [
+      { id: 'cat_exp_food', name: '餐饮', type: 'expense', icon: 'Utensils', isDefault: true },
+      { id: 'cat_exp_other', name: '其他', type: 'expense', icon: 'MoreHorizontal', isDefault: true },
+      { id: 'cat_exp_study', name: '学习', type: 'expense', icon: 'BookOpen', isDefault: true },
+      { id: 'cat_inc_salary', name: '工资', type: 'income', icon: 'Wallet', isDefault: true },
+      { id: 'cat_exp_telecom', name: '话费网络', type: 'expense', icon: 'Smartphone', isDefault: true },
+      { id: 'cat_exp_subscription', name: 'App 订阅', type: 'expense', icon: 'Layers', isDefault: true },
+      { id: 'cat_exp_pet', name: '宠物', type: 'expense', icon: 'PawPrint', isDefault: true },
+      { id: 'cat_inc_other', name: '其他收入', type: 'income', icon: 'Coins', isDefault: true },
+    ];
+
+    const fixed = migrateCategoriesV534OrderFix(stored);
+    const fixedExpenses = fixed.filter((c) => c.type === 'expense');
+    const fixedIncomes = fixed.filter((c) => c.type === 'income');
+
+    // Original IDs strictly preserved
+    expect(fixedExpenses.map((c) => ({ id: c.id, name: c.name }))).toEqual([
+      { id: 'cat_exp_food', name: '餐饮' },
+      { id: 'cat_exp_telecom', name: '话费' },
+      { id: 'cat_exp_subscription', name: '订阅' },
+      { id: 'cat_exp_study', name: '学习' },
+      { id: 'cat_exp_pet', name: '宠物' },
+      { id: 'cat_exp_other', name: '其他' },
+    ]);
+
+    // Income categories untouched and preserved in place
+    expect(fixedIncomes).toEqual([
+      { id: 'cat_inc_salary', name: '工资', type: 'income', icon: 'Wallet', isDefault: true },
+      { id: 'cat_inc_other', name: '其他收入', type: 'income', icon: 'Coins', isDefault: true },
+    ]);
+    expect(fixed[3].id).toBe('cat_inc_salary');
+    expect(fixed[7].id).toBe('cat_inc_other');
+
+    // Also supports 'App订阅' (no space) and '学习书籍'
+    const variant: Category[] = [
+      { id: 'c1', name: 'App订阅', type: 'expense', icon: 'Layers' },
+      { id: 'c2', name: '其他', type: 'expense', icon: 'MoreHorizontal' },
+      { id: 'c3', name: '话费网络', type: 'expense', icon: 'Smartphone' },
+      { id: 'c4', name: '学习书籍', type: 'expense', icon: 'BookOpen' },
+    ];
+    expect(
+      migrateCategoriesV534OrderFix(variant).map((c) => ({
+        id: c.id,
+        name: c.name,
+      })),
+    ).toEqual([
+      { id: 'c3', name: '话费' },
+      { id: 'c1', name: '订阅' },
+      { id: 'c4', name: '学习书籍' },
+      { id: 'c2', name: '其他' },
+    ]);
+
+    // Idempotent
+    expect(migrateCategoriesV534OrderFix(fixed)).toEqual(fixed);
+  });
+
+  it('migrates expense category 餐饮 from Utensils to Soup losslessly while preserving original IDs and custom icons', () => {
+    const stored: Category[] = [
+      { id: 'cat_exp_food', name: '餐饮', type: 'expense', icon: 'Utensils', isDefault: true },
+      { id: 'cat_custom_food', name: '餐饮', type: 'expense', icon: 'Coffee' },
+      { id: 'cat_exp_other', name: '其他', type: 'expense', icon: 'MoreHorizontal', isDefault: true },
+      { id: 'cat_inc_food', name: '餐饮', type: 'income', icon: 'Utensils' },
+    ];
+
+    const fixed = migrateCategoriesFoodSoupFix(stored);
+
+    expect(fixed).toEqual([
+      { id: 'cat_exp_food', name: '餐饮', type: 'expense', icon: 'Soup', isDefault: true },
+      { id: 'cat_custom_food', name: '餐饮', type: 'expense', icon: 'Coffee' },
+      { id: 'cat_exp_other', name: '其他', type: 'expense', icon: 'MoreHorizontal', isDefault: true },
+      { id: 'cat_inc_food', name: '餐饮', type: 'income', icon: 'Utensils' },
+    ]);
+
+    // Idempotent
+    expect(migrateCategoriesFoodSoupFix(fixed)).toBe(fixed);
   });
 });

@@ -23,6 +23,8 @@ const KEYS = {
   lastBackupAt: `${PREFIX}last_backup_at`,
   hiddenNotes: `${PREFIX}hidden_notes`,
   catV534Migrated: `${PREFIX}cat_v534_migrated`,
+  catV534OrderFix: `${PREFIX}cat_v534_order_fix`,
+  catFoodSoupFix: `${PREFIX}cat_food_soup_fix`,
 } as const;
 
 export interface StorageAdapter {
@@ -285,6 +287,93 @@ export function migrateCategoriesV534(existing: Category[]): Category[] {
   return [...upgraded, ...appended];
 }
 
+/**
+ * One-time lossless V5.3.4 expense category rename & order fix:
+ * - Strictly preserves every category's original `id` (100% historical transaction compatibility)
+ * - Renames expense category '话费网络' -> '话费' and 'App 订阅' / 'App订阅' -> '订阅'
+ * - Places '话费' then '订阅' immediately before '学习' / '学习书籍'
+ * - Moves expense category '其他' to the very end of the expense list
+ * - Leaves all income categories untouched in place
+ */
+export function migrateCategoriesV534OrderFix(
+  existing: Category[],
+): Category[] {
+  const renamedExpenses = existing
+    .filter((c) => c.type === 'expense')
+    .map((cat) => {
+      const trimmed = cat.name.trim();
+      if (trimmed === '话费网络') {
+        return { ...cat, name: '话费' };
+      }
+      const lower = trimmed.toLowerCase();
+      if (lower === 'app 订阅' || lower === 'app订阅') {
+        return { ...cat, name: '订阅' };
+      }
+      return cat;
+    });
+
+  const isTelecom = (cat: Category) => cat.name.trim() === '话费';
+  const isSubscription = (cat: Category) => cat.name.trim() === '订阅';
+  const isStudy = (cat: Category) => {
+    const trimmed = cat.name.trim();
+    return trimmed === '学习' || trimmed === '学习书籍';
+  };
+
+  let orderedExpenses = renamedExpenses;
+  if (renamedExpenses.some(isStudy)) {
+    const telecomItems = renamedExpenses.filter(isTelecom);
+    const subscriptionItems = renamedExpenses.filter(isSubscription);
+    if (telecomItems.length > 0 || subscriptionItems.length > 0) {
+      const withoutTarget = renamedExpenses.filter(
+        (c) => !isTelecom(c) && !isSubscription(c),
+      );
+      const studyIndex = withoutTarget.findIndex(isStudy);
+      if (studyIndex !== -1) {
+        orderedExpenses = [
+          ...withoutTarget.slice(0, studyIndex),
+          ...telecomItems,
+          ...subscriptionItems,
+          ...withoutTarget.slice(studyIndex),
+        ];
+      }
+    }
+  }
+
+  const isOther = (cat: Category) => cat.name.trim() === '其他';
+  const finalExpenses = [
+    ...orderedExpenses.filter((c) => !isOther(c)),
+    ...orderedExpenses.filter(isOther),
+  ];
+
+  let cursor = 0;
+  return existing.map((cat) =>
+    cat.type === 'expense' ? finalExpenses[cursor++] : cat,
+  );
+}
+
+/**
+ * One-time lossless migration for the '餐饮' expense category icon:
+ * - Strictly preserves every category's original `id`
+ * - Updates expense category named '餐饮' whose icon is still 'Utensils' to 'Soup'
+ */
+export function migrateCategoriesFoodSoupFix(
+  existing: Category[],
+): Category[] {
+  let changed = false;
+  const next = existing.map((cat) => {
+    if (
+      cat.type === 'expense' &&
+      cat.name.trim() === '餐饮' &&
+      cat.icon === 'Utensils'
+    ) {
+      changed = true;
+      return { ...cat, icon: 'Soup' };
+    }
+    return cat;
+  });
+  return changed ? next : existing;
+}
+
 export class LocalStorageAdapter implements StorageAdapter {
   async loadState(): Promise<LedgerState> {
     const cycles = safeReadJSON<BudgetCycle[]>(KEYS.cycles, []);
@@ -300,6 +389,12 @@ export class LocalStorageAdapter implements StorageAdapter {
     const hasMigratedV534 = Boolean(
       safeReadJSON<unknown>(KEYS.catV534Migrated, false),
     );
+    const hasOrderFixV534 = Boolean(
+      safeReadJSON<unknown>(KEYS.catV534OrderFix, false),
+    );
+    const hasFoodSoupFix = Boolean(
+      safeReadJSON<unknown>(KEYS.catFoodSoupFix, false),
+    );
 
     let categories: Category[];
     if (!Array.isArray(storedCategories) || storedCategories.length === 0) {
@@ -307,19 +402,46 @@ export class LocalStorageAdapter implements StorageAdapter {
       try {
         safeWriteJSON(KEYS.categories, categories);
         safeWriteJSON(KEYS.catV534Migrated, true);
+        safeWriteJSON(KEYS.catV534OrderFix, true);
+        safeWriteJSON(KEYS.catFoodSoupFix, true);
       } catch {
         // Ignore storage write failure during bootstrap
       }
-    } else if (!hasMigratedV534) {
-      categories = migrateCategoriesV534(storedCategories);
-      try {
-        safeWriteJSON(KEYS.categories, categories);
-        safeWriteJSON(KEYS.catV534Migrated, true);
-      } catch {
-        // Ignore storage write failure during migration
-      }
     } else {
       categories = storedCategories;
+      let dirty = false;
+
+      if (!hasMigratedV534) {
+        categories = migrateCategoriesV534(categories);
+        dirty = true;
+      }
+
+      if (!hasOrderFixV534) {
+        categories = migrateCategoriesV534OrderFix(categories);
+        dirty = true;
+      }
+
+      if (!hasFoodSoupFix) {
+        categories = migrateCategoriesFoodSoupFix(categories);
+        dirty = true;
+      }
+
+      if (dirty) {
+        try {
+          safeWriteJSON(KEYS.categories, categories);
+          if (!hasMigratedV534) {
+            safeWriteJSON(KEYS.catV534Migrated, true);
+          }
+          if (!hasOrderFixV534) {
+            safeWriteJSON(KEYS.catV534OrderFix, true);
+          }
+          if (!hasFoodSoupFix) {
+            safeWriteJSON(KEYS.catFoodSoupFix, true);
+          }
+        } catch {
+          // Ignore storage write failure during migration
+        }
+      }
     }
 
     const transactions = safeReadJSON<Transaction[]>(KEYS.transactions, []);

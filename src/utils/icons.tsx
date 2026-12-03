@@ -44,6 +44,7 @@ import {
   ShoppingBasket,
   ShoppingCart,
   Smartphone,
+  Soup,
   Sparkles,
   Tag,
   TrainFront,
@@ -61,7 +62,7 @@ import {
  */
 export const SELECTABLE_ICON_NAMES = [
   // Default expense & income icons (32 unique)
-  'Utensils',
+  'Soup',
   'Coffee',
   'Cookie',
   'Apple',
@@ -117,7 +118,7 @@ export const SELECTABLE_ICON_NAMES = [
  * so historical transactions and imported legacy JSON backups never render blank icons.
  */
 export const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
-  Utensils,
+  Soup,
   Coffee,
   Cookie,
   Apple,
@@ -166,6 +167,7 @@ export const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
   GraduationCap,
   Heart,
   // Legacy icons kept for 100% backward compatibility
+  Utensils,
   CircleEllipsis,
   PlusCircle,
   Film,
