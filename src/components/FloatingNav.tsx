@@ -4,12 +4,14 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { Plus, Target } from 'lucide-react';
 
-export type NavTab = 'home' | 'stats' | 'settings';
+export type NavTab = 'home' | 'stats' | 'budget' | 'settings';
 
 interface FloatingNavProps {
   activeTab: NavTab;
   onChange: (tab: NavTab) => void;
+  onQuickAdd: () => void;
 }
 
 interface NavIconProps {
@@ -79,35 +81,120 @@ function SettingsNavIcon({ className, strokeWidth = 2.1 }: NavIconProps) {
   );
 }
 
-const NAV_ITEMS: {
-  id: NavTab;
-  label: string;
-  icon: (props: NavIconProps) => JSX.Element;
-}[] = [
-  { id: 'home', label: '首页', icon: HomeNavIcon },
-  { id: 'stats', label: '统计', icon: StatsNavIcon },
-  { id: 'settings', label: '设置', icon: SettingsNavIcon },
+function BudgetNavIcon({ className, strokeWidth = 2.1 }: NavIconProps) {
+  return (
+    <Target
+      className={className}
+      strokeWidth={strokeWidth}
+      aria-hidden="true"
+    />
+  );
+}
+
+type NavSlot =
+  | {
+      kind: 'tab';
+      slotIndex: 0 | 1 | 3 | 4;
+      id: NavTab;
+      label: string;
+      icon: (props: NavIconProps) => JSX.Element;
+    }
+  | {
+      kind: 'action';
+      slotIndex: 2;
+      id: 'add';
+      label: string;
+    };
+
+const NAV_SLOTS: readonly NavSlot[] = [
+  { kind: 'tab', slotIndex: 0, id: 'home', label: '首页', icon: HomeNavIcon },
+  { kind: 'tab', slotIndex: 1, id: 'stats', label: '统计', icon: StatsNavIcon },
+  { kind: 'action', slotIndex: 2, id: 'add', label: '记一笔' },
+  {
+    kind: 'tab',
+    slotIndex: 3,
+    id: 'budget',
+    label: '预算',
+    icon: BudgetNavIcon,
+  },
+  {
+    kind: 'tab',
+    slotIndex: 4,
+    id: 'settings',
+    label: '设置',
+    icon: SettingsNavIcon,
+  },
 ];
+
+const TAB_TO_SLOT: Record<NavTab, 0 | 1 | 3 | 4> = {
+  home: 0,
+  stats: 1,
+  budget: 3,
+  settings: 4,
+};
+
+const SLOT_TO_TAB: Partial<Record<number, NavTab>> = {
+  0: 'home',
+  1: 'stats',
+  3: 'budget',
+  4: 'settings',
+};
+
+const VALID_TAB_SLOTS = [0, 1, 3, 4] as const;
+const TOTAL_SLOTS = 5;
+const ADD_SLOT_INDEX = 2;
 
 const TRACK_PADDING = 4;
 const TRACK_BORDER = 1;
-const NAV_WIDTH = 264;
+const NAV_WIDTH = 324;
 const DEFAULT_SLOT_WIDTH =
-  (NAV_WIDTH - TRACK_BORDER * 2 - TRACK_PADDING * 2) / NAV_ITEMS.length;
+  (NAV_WIDTH - TRACK_BORDER * 2 - TRACK_PADDING * 2) / TOTAL_SLOTS;
 const DRAG_THRESHOLD_PX = 4;
 const HOLD_MORPH_MS = 140;
 const EDGE_RUBBER_DAMPING = 0.22;
 const SPRING_CURVE = 'cubic-bezier(0.34, 1.4, 0.64, 1)';
 
-function clampIndex(idx: number): number {
-  return Math.max(0, Math.min(NAV_ITEMS.length - 1, idx));
+function clampSlot(idx: number): number {
+  return Math.max(0, Math.min(TOTAL_SLOTS - 1, idx));
 }
 
-export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
-  const activeIndex = Math.max(
-    0,
-    NAV_ITEMS.findIndex((item) => item.id === activeTab),
-  );
+/**
+ * Magnetically snap a continuous slot position [0..4] to the nearest valid page tab
+ * (0: home, 1: stats, 3: budget, 4: settings), never resting on index 2 (+).
+ */
+function snapToNearestTabSlot(
+  floatSlot: number,
+  dragDeltaX: number,
+  fallbackSlot: 0 | 1 | 3 | 4,
+): 0 | 1 | 3 | 4 {
+  const clamped = Math.max(0, Math.min(TOTAL_SLOTS - 1, floatSlot));
+
+  if (Math.abs(clamped - ADD_SLOT_INDEX) < 1e-4) {
+    if (dragDeltaX > 0) return 3;
+    if (dragDeltaX < 0) return 1;
+    return fallbackSlot;
+  }
+
+  let bestSlot: 0 | 1 | 3 | 4 = VALID_TAB_SLOTS[0];
+  let bestDist = Infinity;
+
+  for (const slot of VALID_TAB_SLOTS) {
+    const dist = Math.abs(slot - clamped);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestSlot = slot;
+    }
+  }
+
+  return bestSlot;
+}
+
+export function FloatingNav({
+  activeTab,
+  onChange,
+  onQuickAdd,
+}: FloatingNavProps) {
+  const activeSlotIndex = TAB_TO_SLOT[activeTab] ?? 0;
 
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -119,7 +206,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
     rectLeft: number;
     slotWidth: number;
     grabOffset: number;
-    downIndex: number;
+    downSlot: number;
     didDrag: boolean;
     holdTimer: number | null;
     suppressNextClick: boolean;
@@ -129,7 +216,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
     rectLeft: 0,
     slotWidth: DEFAULT_SLOT_WIDTH,
     grabOffset: DEFAULT_SLOT_WIDTH / 2,
-    downIndex: 0,
+    downSlot: 0,
     didDrag: false,
     holdTimer: null,
     suppressNextClick: false,
@@ -152,7 +239,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
 
   const computeDampedOffset = (clientX: number) => {
     const g = gestureRef.current;
-    const maxOffset = g.slotWidth * (NAV_ITEMS.length - 1);
+    const maxOffset = g.slotWidth * (TOTAL_SLOTS - 1);
     const raw = clientX - g.rectLeft - TRACK_PADDING - g.grabOffset;
     if (raw < 0) {
       return raw * EDGE_RUBBER_DAMPING;
@@ -165,6 +252,13 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    // Never intercept taps on the central pure-action '+' pearl button
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-nav-action="add"]')) {
+      return;
+    }
+
     const el = trackRef.current;
     if (!el) return;
 
@@ -173,12 +267,17 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
     const innerWidth = el.clientWidth || rect.width - TRACK_BORDER * 2;
     const slotWidth = Math.max(
       1,
-      (innerWidth - TRACK_PADDING * 2) / NAV_ITEMS.length,
+      (innerWidth - TRACK_PADDING * 2) / TOTAL_SLOTS,
     );
     const localX = e.clientX - (rect.left + borderLeft) - TRACK_PADDING;
-    const downIndex = clampIndex(Math.floor(localX / slotWidth));
-    const activeStartX = activeIndex * slotWidth;
-    const startedOnActive = downIndex === activeIndex;
+    const downSlot = clampSlot(Math.floor(localX / slotWidth));
+
+    if (downSlot === ADD_SLOT_INDEX) {
+      return;
+    }
+
+    const activeStartX = activeSlotIndex * slotWidth;
+    const startedOnActive = downSlot === activeSlotIndex;
     const grabOffset = startedOnActive
       ? Math.max(
           slotWidth * 0.25,
@@ -195,7 +294,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
       rectLeft: rect.left + borderLeft,
       slotWidth,
       grabOffset,
-      downIndex,
+      downSlot,
       didDrag: false,
       holdTimer: window.setTimeout(() => {
         if (gestureRef.current.pointerId !== e.pointerId) return;
@@ -237,14 +336,26 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
       el.releasePointerCapture(e.pointerId);
     }
 
-    let targetIndex = activeIndex;
+    let targetSlot: 0 | 1 | 3 | 4 = activeSlotIndex;
     if (!cancelled) {
       if (g.didDrag) {
         const finalOffset = computeDampedOffset(e.clientX);
-        targetIndex = clampIndex(Math.round(finalOffset / g.slotWidth));
+        targetSlot = snapToNearestTabSlot(
+          finalOffset / g.slotWidth,
+          e.clientX - g.startX,
+          activeSlotIndex,
+        );
       } else {
         const localX = e.clientX - g.rectLeft - TRACK_PADDING;
-        targetIndex = clampIndex(Math.floor(localX / g.slotWidth));
+        const tappedSlot = clampSlot(Math.floor(localX / g.slotWidth));
+        if (
+          tappedSlot === 0 ||
+          tappedSlot === 1 ||
+          tappedSlot === 3 ||
+          tappedSlot === 4
+        ) {
+          targetSlot = tappedSlot;
+        }
       }
       g.suppressNextClick = true;
       window.setTimeout(() => {
@@ -258,7 +369,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
     setDragOffsetPx(null);
 
     if (!cancelled) {
-      const nextTab = NAV_ITEMS[targetIndex]?.id;
+      const nextTab = SLOT_TO_TAB[targetSlot];
       if (nextTab && nextTab !== activeTab) {
         onChange(nextTab);
       }
@@ -268,7 +379,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
   const thumbTranslateX =
     isDragging && dragOffsetPx !== null
       ? `${dragOffsetPx}px`
-      : `${activeIndex * gestureRef.current.slotWidth}px`;
+      : `${activeSlotIndex * 100}%`;
 
   return (
     <nav
@@ -282,12 +393,12 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
         onPointerUp={(e) => finishGesture(e, false)}
         onPointerCancel={(e) => finishGesture(e, true)}
         style={{ touchAction: 'none' }}
-        className="relative w-[264px] h-[62px] rounded-full p-[4px] bg-white/[0.14] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.22] shadow-[0_12px_32px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)] grid grid-cols-3 select-none"
+        className="relative w-[324px] max-w-[calc(100vw-24px)] h-[62px] rounded-full p-[4px] bg-white/[0.14] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.22] shadow-[0_12px_32px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)] grid grid-cols-5 select-none"
       >
-        {/* Luminous translucent frosted-glass sliding droplet (outer tracks X, inner morphs scale smoothly) */}
+        {/* Luminous translucent frosted-glass sliding droplet (z-10, glides seamlessly behind center '+' button) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-[4px] bottom-[4px] left-[4px] w-[calc((100%-8px)/3)] will-change-transform"
+          className="pointer-events-none absolute z-10 top-[4px] bottom-[4px] left-[4px] w-[calc((100%-8px)/5)] will-change-transform"
           style={{
             transform: `translate3d(${thumbTranslateX}, 0, 0)`,
             transition: isDragging
@@ -304,20 +415,40 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
           />
         </div>
 
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-          const isActive = activeTab === id;
+        {NAV_SLOTS.map((slot) => {
+          if (slot.kind === 'action') {
+            return (
+              <div
+                key={slot.id}
+                className="relative z-20 h-full flex items-center justify-center"
+              >
+                <button
+                  type="button"
+                  data-nav-action="add"
+                  aria-label={slot.label}
+                  onClick={onQuickAdd}
+                  className="w-[46px] h-[46px] rounded-full bg-white text-[var(--theme-ink)] shadow-[0_4px_16px_rgba(255,255,255,0.22)] flex items-center justify-center active:scale-[0.92] transition-transform focus:outline-none"
+                >
+                  <Plus className="w-[22px] h-[22px]" strokeWidth={2.5} />
+                </button>
+              </div>
+            );
+          }
+
+          const Icon = slot.icon;
+          const isActive = activeTab === slot.id;
 
           return (
             <button
-              key={id}
+              key={slot.id}
               type="button"
-              aria-label={label}
+              aria-label={slot.label}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => {
                 if (gestureRef.current.suppressNextClick) return;
-                onChange(id);
+                onChange(slot.id);
               }}
-              className="relative z-10 h-full rounded-full flex items-center justify-center text-white focus:outline-none touch-none"
+              className="relative z-[15] h-full rounded-full flex items-center justify-center text-white focus:outline-none touch-none"
             >
               <Icon className="w-6 h-6" strokeWidth={2.1} />
             </button>

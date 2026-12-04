@@ -12,7 +12,7 @@ import {
   getWeekStartMonday,
   listYearMonthsInRange,
   loadStatsViewState,
-  normalizeDimensionForMode,
+  normalizeDimension,
   saveStatsViewState,
   shouldUseMonthlyChart,
   summarizeTransactions,
@@ -36,27 +36,26 @@ function makeTx(
 }
 
 describe('statsPeriod', () => {
-  it('returns correct dimensions and fallback for budget vs simple mode', () => {
-    expect(getAvailableDimensions('budget')).toEqual([
+  it('defaults to month and shows cycle dimension only when cycles/custom-cycle budgets exist', () => {
+    expect(getAvailableDimensions(false)).toEqual([
+      'day',
+      'week',
+      'month',
+      'year',
+      'custom',
+    ]);
+    expect(getAvailableDimensions(true)).toEqual([
+      'day',
+      'week',
+      'month',
+      'year',
       'cycle',
-      'day',
-      'week',
-      'month',
-      'year',
       'custom',
     ]);
-    expect(getAvailableDimensions('simple')).toEqual([
-      'month',
-      'day',
-      'week',
-      'year',
-      'custom',
-    ]);
-    expect(getDefaultDimension('budget')).toBe('cycle');
-    expect(getDefaultDimension('simple')).toBe('month');
-    expect(normalizeDimensionForMode('cycle', 'simple')).toBe('month');
-    expect(normalizeDimensionForMode('week', 'simple')).toBe('week');
-    expect(normalizeDimensionForMode('cycle', 'budget')).toBe('cycle');
+    expect(getDefaultDimension()).toBe('month');
+    expect(normalizeDimension('cycle', false)).toBe('month');
+    expect(normalizeDimension('week', false)).toBe('week');
+    expect(normalizeDimension('cycle', true)).toBe('cycle');
   });
 
   it('computes natural Monday-Sunday week bounds accurately across month/year edges', () => {
@@ -130,7 +129,7 @@ describe('statsPeriod', () => {
     ]);
   });
 
-  it('persists and restores stats view state across sessions with simple-mode cycle fallback', () => {
+  it('persists and restores stats view state across sessions with cycle fallback when no cycles exist', () => {
     const map = new Map<string, string>();
     const memoryStorage = {
       getItem: (key: string) => map.get(key) ?? null,
@@ -153,28 +152,36 @@ describe('statsPeriod', () => {
     saveStatsViewState(customState, memoryStorage);
     expect(map.has(STATS_VIEW_STATE_STORAGE_KEY)).toBe(true);
 
-    // Restores exact custom state in budget mode
+    // Restores exact custom state regardless of cycle availability
     expect(
-      loadStatsViewState('budget', '2026-12-02', 'cyc_2', memoryStorage),
+      loadStatsViewState('2026-12-02', 'cyc_2', true, memoryStorage),
     ).toEqual(customState);
 
-    // Restores exact custom state in simple mode too
     expect(
-      loadStatsViewState('simple', '2026-12-02', 'cyc_2', memoryStorage),
+      loadStatsViewState('2026-12-02', 'cyc_2', false, memoryStorage),
     ).toEqual(customState);
 
-    // If saved state was 'cycle' and user switches to 'simple', falls back to 'month'
+    // If saved state was 'cycle' and no cycles exist, falls back to 'month'
     saveStatsViewState(
       { ...customState, dimension: 'cycle' },
       memoryStorage,
     );
-    const restoredSimple = loadStatsViewState(
-      'simple',
+    const restoredNoCycles = loadStatsViewState(
       '2026-12-02',
       'cyc_2',
+      false,
       memoryStorage,
     );
-    expect(restoredSimple.dimension).toBe('month');
-    expect(restoredSimple.selectedYearMonth).toBe('2026-10');
+    expect(restoredNoCycles.dimension).toBe('month');
+    expect(restoredNoCycles.selectedYearMonth).toBe('2026-10');
+
+    // If cycles exist, preserves 'cycle'
+    const restoredWithCycles = loadStatsViewState(
+      '2026-12-02',
+      'cyc_2',
+      true,
+      memoryStorage,
+    );
+    expect(restoredWithCycles.dimension).toBe('cycle');
   });
 });

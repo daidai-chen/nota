@@ -70,6 +70,31 @@ export interface MonthSummary {
   last7DaysBars: DailyBarPoint[];
 }
 
+export interface CycleSpendingSummary {
+  cycleExpense: number;
+  cycleTxCount: number;
+  cycleDailyAverage: number; // average over distinct expense days in cycle
+  todayExpense: number;
+  yesterdayExpense: number;
+  last7DaysBars: DailyBarPoint[];
+}
+
+export type HomeExpenseRange = 'day' | 'week' | 'month';
+
+export interface HomeExpensePeriodData {
+  totalExpense: number;
+  previousExpense: number;
+  bars: DailyBarPoint[];
+}
+
+export interface HomeExpenseSummary {
+  today: string;
+  yearMonth: string;
+  day: HomeExpensePeriodData;
+  week: HomeExpensePeriodData;
+  month: HomeExpensePeriodData;
+}
+
 /**
  * Round monetary amount in yuan to 2 decimal places while eliminating IEEE-754 drift and -0.
  */
@@ -175,19 +200,14 @@ export function getCycleTransactions(
 }
 
 /**
- * 1. Effective Total Budget: initialBudget + sum of all income in [startDate, endDate].
+ * 1. Effective Total Budget (pure expense-only deduction):
+ *    Income is tracked for statistics, never inflates the budget cap.
  */
 export function getEffectiveTotalBudget(
   cycle: BudgetCycle,
-  transactions: Transaction[],
+  _transactions?: Transaction[],
 ): number {
-  let incomeSum = 0;
-  for (const tx of transactions) {
-    if (tx.type === 'income' && isDateInCycle(tx.date, cycle)) {
-      incomeSum += tx.amount;
-    }
-  }
-  return roundMoney(cycle.initialBudget + incomeSum);
+  return roundMoney(cycle.initialBudget);
 }
 
 /**
@@ -223,8 +243,8 @@ export function getCycleTotalIncome(
 }
 
 /**
- * 2. Total Remaining Budget: effectiveTotalBudget - sum of all expenses in [startDate, endDate].
- * May be negative if overspent.
+ * 2. Total Remaining Budget: initialBudget - sum of all expenses in [startDate, endDate].
+ *    May be negative if overspent. Income does not increase remaining budget.
  */
 export function getTotalRemainingBudget(
   cycle: BudgetCycle,
@@ -239,8 +259,7 @@ export function getTotalRemainingBudget(
  * 3. Daily allowance baseline for a specific date D within [startDate, endDate]:
  *   remainingDays = diffDays(D, endDate) + 1 (if < 1 or D < startDate, returns 0)
  *   prevExpense   = sum(expense where startDate <= tx.date < D)
- *   incomeUpToD   = sum(income where startDate <= tx.date <= D)
- *   dailyAllowance(D) = (initialBudget + incomeUpToD - prevExpense) / remainingDays
+ *   dailyAllowance(D) = (initialBudget - prevExpense) / remainingDays
  */
 export function getDailyAllowance(
   cycle: BudgetCycle,
@@ -256,20 +275,15 @@ export function getDailyAllowance(
   }
 
   let prevExpense = 0;
-  let incomeUpToD = 0;
 
   for (const tx of transactions) {
     if (!isDateInCycle(tx.date, cycle)) continue;
     if (tx.type === 'expense' && tx.date < dateD) {
       prevExpense += tx.amount;
-    } else if (tx.type === 'income' && tx.date <= dateD) {
-      incomeUpToD += tx.amount;
     }
   }
 
-  const availableAtStartOfD = roundMoney(
-    cycle.initialBudget + incomeUpToD - prevExpense,
-  );
+  const availableAtStartOfD = roundMoney(cycle.initialBudget - prevExpense);
   return roundMoney(availableAtStartOfD / remainingDays);
 }
 
@@ -377,7 +391,7 @@ export function getBudgetSummary(
   const totalDays = Math.max(1, diffDays(cycle.startDate, cycle.endDate) + 1);
   const totalIncome = getCycleTotalIncome(cycle, transactions);
   const totalExpense = getCycleTotalExpense(cycle, transactions);
-  const effectiveTotalBudget = roundMoney(cycle.initialBudget + totalIncome);
+  const effectiveTotalBudget = roundMoney(cycle.initialBudget);
   const totalRemainingBudget = roundMoney(effectiveTotalBudget - totalExpense);
 
   let cycleStatus: CycleStatus = 'active';
@@ -610,5 +624,233 @@ export function getMonthSummary(
     todayExpense,
     yesterdayExpense,
     last7DaysBars,
+  };
+}
+
+/**
+ * Pure spending summary for an active custom cycle on the decoupled HomePage.
+ * Daily average is computed across distinct days with expense > 0 within [cycle.startDate, cycle.endDate].
+ */
+export function getCycleSpendingSummary(
+  cycle: BudgetCycle,
+  transactions: Transaction[],
+  todayStr: string,
+): CycleSpendingSummary {
+  const yesterdayStr = addDays(todayStr, -1);
+  let cycleExpenseRaw = 0;
+  let cycleTxCount = 0;
+  const expenseByDate = new Map<string, number>();
+  const cycleExpenseDates = new Set<string>();
+
+  for (const tx of transactions) {
+    if (isDateInCycle(tx.date, cycle)) {
+      cycleTxCount += 1;
+      if (tx.type === 'expense') {
+        cycleExpenseRaw += tx.amount;
+        if (tx.amount > 0) {
+          cycleExpenseDates.add(tx.date);
+        }
+      }
+    }
+    if (tx.type === 'expense') {
+      expenseByDate.set(tx.date, (expenseByDate.get(tx.date) ?? 0) + tx.amount);
+    }
+  }
+
+  const cycleExpense = roundMoney(cycleExpenseRaw);
+  const daysWithExpense = cycleExpenseDates.size;
+  const cycleDailyAverage =
+    daysWithExpense > 0 ? roundMoney(cycleExpense / daysWithExpense) : 0;
+
+  const todayExpense = roundMoney(expenseByDate.get(todayStr) ?? 0);
+  const yesterdayExpense = roundMoney(expenseByDate.get(yesterdayStr) ?? 0);
+
+  const last7DaysBars: DailyBarPoint[] = [];
+  for (let offset = -6; offset <= 0; offset++) {
+    const date = addDays(todayStr, offset);
+    last7DaysBars.push({
+      date,
+      dayOfMonth: parseDateString(date).day,
+      expense: roundMoney(expenseByDate.get(date) ?? 0),
+      allowance: 0,
+      inCycle: true,
+      isToday: date === todayStr,
+    });
+  }
+
+  return {
+    cycleExpense,
+    cycleTxCount,
+    cycleDailyAverage,
+    todayExpense,
+    yesterdayExpense,
+    last7DaysBars,
+  };
+}
+
+function buildExpenseByDateMap(transactions: Transaction[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const tx of transactions) {
+    if (tx.type !== 'expense') continue;
+    map.set(tx.date, (map.get(tx.date) ?? 0) + tx.amount);
+  }
+  return map;
+}
+
+/**
+ * Monday ("YYYY-MM-DD") of the natural week (Mon–Sun) containing `dateStr`.
+ */
+export function getNaturalWeekStart(dateStr: string): string {
+  const { year, month, day } = parseDateString(dateStr);
+  const dayOfWeek = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0=Sun..6=Sat
+  const offsetFromMonday = (dayOfWeek + 6) % 7;
+  return addDays(dateStr, -offsetFromMonday);
+}
+
+/**
+ * Natural week (Monday–Sunday) spending summary & 7-day daily bars,
+ * along with previous natural week total expense.
+ */
+export function getWeekSummary(
+  transactions: Transaction[],
+  todayStr: string,
+): HomeExpensePeriodData {
+  const expenseByDate = buildExpenseByDateMap(transactions);
+  return computeWeekSummaryFromMap(expenseByDate, todayStr);
+}
+
+function computeWeekSummaryFromMap(
+  expenseByDate: Map<string, number>,
+  todayStr: string,
+): HomeExpensePeriodData {
+  const mondayStr = getNaturalWeekStart(todayStr);
+  const prevMondayStr = addDays(mondayStr, -7);
+
+  let currentWeekRaw = 0;
+  let prevWeekRaw = 0;
+  const bars: DailyBarPoint[] = [];
+
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(mondayStr, i);
+    const dayExpense = roundMoney(expenseByDate.get(date) ?? 0);
+    currentWeekRaw += dayExpense;
+    bars.push({
+      date,
+      dayOfMonth: parseDateString(date).day,
+      expense: dayExpense,
+      allowance: 0,
+      inCycle: true,
+      isToday: date === todayStr,
+    });
+
+    const prevDate = addDays(prevMondayStr, i);
+    prevWeekRaw += expenseByDate.get(prevDate) ?? 0;
+  }
+
+  return {
+    totalExpense: roundMoney(currentWeekRaw),
+    previousExpense: roundMoney(prevWeekRaw),
+    bars,
+  };
+}
+
+/**
+ * Daily expense bar series covering every calendar day (1..28/29/30/31) of `yearMonth`.
+ */
+export function getMonthDailyBars(
+  transactions: Transaction[],
+  yearMonth: string,
+  todayStr: string,
+): DailyBarPoint[] {
+  const expenseByDate = buildExpenseByDateMap(transactions);
+  return computeMonthDailyBarsFromMap(expenseByDate, yearMonth, todayStr);
+}
+
+function computeMonthDailyBarsFromMap(
+  expenseByDate: Map<string, number>,
+  yearMonth: string,
+  todayStr: string,
+): DailyBarPoint[] {
+  const totalDays = getDaysInMonth(yearMonth);
+  const bars: DailyBarPoint[] = [];
+  for (let day = 1; day <= totalDays; day++) {
+    const date = `${yearMonth}-${String(day).padStart(2, '0')}`;
+    bars.push({
+      date,
+      dayOfMonth: day,
+      expense: roundMoney(expenseByDate.get(date) ?? 0),
+      allowance: 0,
+      inCycle: true,
+      isToday: date === todayStr,
+    });
+  }
+  return bars;
+}
+
+/**
+ * Unified Home Hero Card summary supporting instant Day / Week / Month switching.
+ * - day: today total vs yesterday total, last 7 days (ending today) bars
+ * - week: natural week (Mon–Sun) total vs previous week total, Mon–Sun 7 bars
+ * - month: natural month total vs previous month total, 28–31 daily bars
+ */
+export function getHomeExpenseSummary(
+  transactions: Transaction[],
+  todayStr: string,
+): HomeExpenseSummary {
+  const expenseByDate = buildExpenseByDateMap(transactions);
+  const yearMonth = getYearMonth(todayStr);
+  const prevYearMonth = addMonths(yearMonth, -1);
+  const yesterdayStr = addDays(todayStr, -1);
+
+  // Day
+  const todayExpense = roundMoney(expenseByDate.get(todayStr) ?? 0);
+  const yesterdayExpense = roundMoney(expenseByDate.get(yesterdayStr) ?? 0);
+  const last7DaysBars: DailyBarPoint[] = [];
+  for (let offset = -6; offset <= 0; offset++) {
+    const date = addDays(todayStr, offset);
+    last7DaysBars.push({
+      date,
+      dayOfMonth: parseDateString(date).day,
+      expense: roundMoney(expenseByDate.get(date) ?? 0),
+      allowance: 0,
+      inCycle: true,
+      isToday: date === todayStr,
+    });
+  }
+
+  // Week
+  const week = computeWeekSummaryFromMap(expenseByDate, todayStr);
+
+  // Month
+  let currentMonthRaw = 0;
+  let prevMonthRaw = 0;
+  for (const [date, amount] of expenseByDate.entries()) {
+    const ym = date.slice(0, 7);
+    if (ym === yearMonth) {
+      currentMonthRaw += amount;
+    } else if (ym === prevYearMonth) {
+      prevMonthRaw += amount;
+    }
+  }
+  const monthBars = computeMonthDailyBarsFromMap(
+    expenseByDate,
+    yearMonth,
+    todayStr,
+  );
+
+  return {
+    today: todayStr,
+    yearMonth,
+    day: {
+      totalExpense: todayExpense,
+      previousExpense: yesterdayExpense,
+      bars: last7DaysBars,
+    },
+    week,
+    month: {
+      totalExpense: roundMoney(currentMonthRaw),
+      previousExpense: roundMoney(prevMonthRaw),
+      bars: monthBars,
+    },
   };
 }

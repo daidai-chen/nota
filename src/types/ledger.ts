@@ -29,23 +29,38 @@ export interface BudgetCycle {
   createdAt: number;
 }
 
+export type BudgetPeriod = 'cycle' | 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+export interface BudgetRule {
+  id: string;
+  categoryId: string | null; // null 表示「总预算」，非空表示对应支出分类的 category.id
+  period: BudgetPeriod; // 'cycle' 表示自定义生活费周期
+  amount: number; // 单期预算上限（元，正数）
+  startDay: number; // 起始日：weekly 为 1~7(周一~周日)；monthly 为 1~28；yearly 为 1~12(月)；daily/cycle 忽略
+  rollover: boolean; // 是否开启结转（将上期结余或超支顺延计入本期可用额度）
+  customStartDate?: string; // 自定义周期开始日期 "YYYY-MM-DD"（period === 'cycle' 时优先使用）
+  customEndDate?: string; // 自定义周期结束日期 "YYYY-MM-DD"（period === 'cycle' 时优先使用）
+  createdAt: number;
+}
+
 export interface LedgerBackupData {
   schemaVersion: 1;
   exportedAt: string;
   lastBackupAt?: string;
-  mode?: AppMode;
+  mode?: AppMode; // V5.4 及以前遗留字段，导入时向下兼容安全忽略
   activeCycleId: string | null;
   cycles: BudgetCycle[];
   categories: Category[];
   transactions: Transaction[];
+  budgets?: BudgetRule[];
 }
 
 export interface LedgerState {
-  mode: AppMode | null;
   activeCycleId: string | null;
   cycles: BudgetCycle[];
   categories: Category[];
   transactions: Transaction[];
+  budgets: BudgetRule[];
   lastBackupAt?: string;
 }
 

@@ -1,4 +1,4 @@
-import type { AppMode, Transaction } from '../types/ledger';
+import type { Transaction } from '../types/ledger';
 import {
   addDays,
   addMonths,
@@ -67,22 +67,22 @@ export const DIMENSION_EMPTY_PREFIX: Record<StatsDimension, string> = {
   custom: '该区间',
 };
 
-export function getAvailableDimensions(mode: AppMode | null): StatsDimension[] {
-  if (mode === 'simple') {
-    return ['month', 'day', 'week', 'year', 'custom'];
+export function getAvailableDimensions(hasCycles = false): StatsDimension[] {
+  if (hasCycles) {
+    return ['day', 'week', 'month', 'year', 'cycle', 'custom'];
   }
-  return ['cycle', 'day', 'week', 'month', 'year', 'custom'];
+  return ['day', 'week', 'month', 'year', 'custom'];
 }
 
-export function getDefaultDimension(mode: AppMode | null): StatsDimension {
-  return mode === 'simple' ? 'month' : 'cycle';
+export function getDefaultDimension(): StatsDimension {
+  return 'month';
 }
 
-export function normalizeDimensionForMode(
+export function normalizeDimension(
   dimension: StatsDimension,
-  mode: AppMode | null,
+  hasCycles = false,
 ): StatsDimension {
-  if (mode === 'simple' && dimension === 'cycle') {
+  if (!hasCycles && dimension === 'cycle') {
     return 'month';
   }
   return dimension;
@@ -235,12 +235,11 @@ export function shouldUseMonthlyChart(
 }
 
 export function createDefaultStatsViewState(
-  mode: AppMode | null,
   today: string,
   activeCycleId: string | null,
 ): StatsViewState {
   return {
-    dimension: getDefaultDimension(mode),
+    dimension: getDefaultDimension(),
     selectedCycleId: activeCycleId,
     selectedDate: today,
     selectedWeekStart: getWeekStartMonday(today),
@@ -259,18 +258,18 @@ function isValidYearMonth(ym: unknown): ym is string {
 
 export function sanitizeStatsViewState(
   raw: Partial<StatsViewState> | null | undefined,
-  mode: AppMode | null,
   today: string,
   activeCycleId: string | null,
+  hasCycles = false,
 ): StatsViewState {
-  const defaults = createDefaultStatsViewState(mode, today, activeCycleId);
+  const defaults = createDefaultStatsViewState(today, activeCycleId);
   if (!raw || typeof raw !== 'object') return defaults;
 
   const rawDim =
     typeof raw.dimension === 'string' && VALID_DIMENSIONS.has(raw.dimension)
       ? (raw.dimension as StatsDimension)
       : defaults.dimension;
-  const dimension = normalizeDimensionForMode(rawDim, mode);
+  const dimension = normalizeDimension(rawDim, hasCycles);
 
   const selectedCycleId =
     typeof raw.selectedCycleId === 'string' || raw.selectedCycleId === null
@@ -333,9 +332,9 @@ export function sanitizeStatsViewState(
 }
 
 export function loadStatsViewState(
-  mode: AppMode | null,
   today: string,
   activeCycleId: string | null,
+  hasCycles = false,
   storage?: Pick<Storage, 'getItem'> | null,
 ): StatsViewState {
   const store =
@@ -345,17 +344,17 @@ export function loadStatsViewState(
         ? window.sessionStorage
         : null;
   if (!store) {
-    return createDefaultStatsViewState(mode, today, activeCycleId);
+    return createDefaultStatsViewState(today, activeCycleId);
   }
   try {
     const text = store.getItem(STATS_VIEW_STATE_STORAGE_KEY);
     if (!text) {
-      return createDefaultStatsViewState(mode, today, activeCycleId);
+      return createDefaultStatsViewState(today, activeCycleId);
     }
     const parsed = JSON.parse(text) as Partial<StatsViewState>;
-    return sanitizeStatsViewState(parsed, mode, today, activeCycleId);
+    return sanitizeStatsViewState(parsed, today, activeCycleId, hasCycles);
   } catch {
-    return createDefaultStatsViewState(mode, today, activeCycleId);
+    return createDefaultStatsViewState(today, activeCycleId);
   }
 }
 

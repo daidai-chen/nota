@@ -14,8 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  AppMode,
   BudgetCycle,
+  BudgetRule,
   Category,
   Transaction,
   TransactionType,
@@ -49,12 +49,13 @@ import {
   getWeekEndSunday,
   getWeekStartMonday,
   loadStatsViewState,
-  normalizeDimensionForMode,
+  normalizeDimension,
   saveStatsViewState,
   summarizeTransactions,
   type StatsDimension,
   type StatsViewState,
 } from '../core/statsPeriod';
+import { hasValidCustomCycleDates } from '../core/budgetRules';
 import { formatDayHeadingWithWeekday } from '../core/search';
 import { CategoryDistributionCard } from '../components/CategoryDistributionCard';
 import { DailyExpenseChart } from '../components/DailyExpenseChart';
@@ -62,10 +63,10 @@ import { TransactionDrawer } from '../components/TransactionDrawer';
 import { GlobalSearchDrawer } from '../components/GlobalSearchDrawer';
 
 interface StatsPageProps {
-  mode: AppMode | null;
   today: string;
   cycles: BudgetCycle[];
   activeCycleId: string | null;
+  budgetRules?: BudgetRule[];
   categories: Category[];
   transactions: Transaction[];
   statsViewState?: StatsViewState;
@@ -251,24 +252,57 @@ function CustomRangeModal({
 }
 
 export function StatsPage({
-  mode,
   today,
   cycles,
   activeCycleId,
+  budgetRules = [],
   categories,
   transactions,
   statsViewState: controlledViewState,
   onChangeStatsViewState,
   onEditTransaction,
 }: StatsPageProps) {
-  const isSimpleMode = mode === 'simple';
   const currentYearMonth = getYearMonth(today);
   const currentYear = parseDateString(today).year;
   const currentWeekStart = getWeekStartMonday(today);
 
+  // Merge legacy historical cycles with custom-cycle budget rules for unified history review
+  const allCycles = useMemo(() => {
+    const list: BudgetCycle[] = [...cycles];
+    const seenRanges = new Set(
+      cycles.map((c) => `${c.startDate}|${c.endDate}`),
+    );
+    const customCycleRules = [...budgetRules]
+      .filter((r) => hasValidCustomCycleDates(r))
+      .sort((a, b) => {
+        if (a.categoryId === null && b.categoryId !== null) return -1;
+        if (a.categoryId !== null && b.categoryId === null) return 1;
+        return b.createdAt - a.createdAt;
+      });
+
+    for (const rule of customCycleRules) {
+      const startDate = rule.customStartDate!;
+      const endDate = rule.customEndDate!;
+      const rangeKey = `${startDate}|${endDate}`;
+      if (seenRanges.has(rangeKey)) continue;
+      seenRanges.add(rangeKey);
+      list.push({
+        id: `budget_cycle_${rule.id}`,
+        name: formatCycleRangeName(startDate, endDate),
+        startDate,
+        endDate,
+        initialBudget: rule.amount,
+        createdAt: rule.createdAt,
+      });
+    }
+    return list;
+  }, [cycles, budgetRules]);
+
+  const hasCycleHistory = allCycles.length > 0;
+
   // Fallback local state synchronized with sessionStorage if StatsPage is mounted standalone
   const [localViewState, setLocalViewState] = useState<StatsViewState>(() =>
-    loadStatsViewState(mode, today, activeCycleId),
+    loadStatsViewState(today, activeCycleId, hasCycleHistory),
   );
 
   const viewState = controlledViewState ?? localViewState;
@@ -304,19 +338,19 @@ export function StatsPage({
     customEndDate,
   } = viewState;
 
-  const effectiveDimension = normalizeDimensionForMode(dimension, mode);
+  const effectiveDimension = normalizeDimension(dimension, hasCycleHistory);
   const availableDimensions = useMemo(
-    () => getAvailableDimensions(mode),
-    [mode],
+    () => getAvailableDimensions(hasCycleHistory),
+    [hasCycleHistory],
   );
 
-  // Fall back from 'cycle' to 'month' when switching into simple mode
+  // Fall back from 'cycle' to 'month' if no historical cycles or custom-cycle budgets exist
   useEffect(() => {
-    if (isSimpleMode && dimension === 'cycle') {
+    if (!hasCycleHistory && dimension === 'cycle') {
       updateViewState((prev) => ({ ...prev, dimension: 'month' }));
       setDrawerTarget(null);
     }
-  }, [isSimpleMode, dimension, updateViewState]);
+  }, [hasCycleHistory, dimension, updateViewState]);
 
   // Close dimension menu on Escape
   useEffect(() => {
@@ -330,7 +364,7 @@ export function StatsPage({
 
   // Order cycles chronologically (oldest -> newest) so '<' moves back and '>' moves forward
   const orderedCycles = useMemo(() => {
-    return [...cycles].sort((a, b) => {
+    return [...allCycles].sort((a, b) => {
       if (a.startDate !== b.startDate) {
         return a.startDate < b.startDate ? -1 : 1;
       }
@@ -339,20 +373,25 @@ export function StatsPage({
       }
       return a.createdAt - b.createdAt;
     });
-  }, [cycles]);
+  }, [allCycles]);
 
   useEffect(() => {
-    const fallbackCycleId = activeCycleId ?? cycles[0]?.id ?? null;
+    const fallbackCycleId =
+      (activeCycleId && allCycles.some((c) => c.id === activeCycleId)
+        ? activeCycleId
+        : null) ??
+      orderedCycles[orderedCycles.length - 1]?.id ??
+      null;
     if (
       (!selectedCycleId && fallbackCycleId) ||
-      (selectedCycleId && !cycles.some((c) => c.id === selectedCycleId))
+      (selectedCycleId && !allCycles.some((c) => c.id === selectedCycleId))
     ) {
       updateViewState((prev) => ({
         ...prev,
         selectedCycleId: fallbackCycleId,
       }));
     }
-  }, [activeCycleId, cycles, selectedCycleId, updateViewState]);
+  }, [activeCycleId, allCycles, orderedCycles, selectedCycleId, updateViewState]);
 
   // Clamp upper bounds if today changes
   useEffect(() => {
@@ -394,8 +433,8 @@ export function StatsPage({
   ]);
 
   const selectedCycle = useMemo(
-    () => cycles.find((c) => c.id === selectedCycleId) ?? null,
-    [cycles, selectedCycleId],
+    () => allCycles.find((c) => c.id === selectedCycleId) ?? null,
+    [allCycles, selectedCycleId],
   );
 
   const currentCycleIndex = useMemo(
@@ -486,7 +525,7 @@ export function StatsPage({
     chartEndDate,
   ]);
 
-  const isBudgetCycleView = !isSimpleMode && effectiveDimension === 'cycle';
+  const isBudgetCycleView = effectiveDimension === 'cycle';
 
   const rangeTotals = useMemo(
     () => summarizeTransactions(scopedTxs),

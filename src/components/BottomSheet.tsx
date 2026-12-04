@@ -22,6 +22,8 @@ export interface BottomSheetProps {
   header: ReactNode;
   /** Scrollable body content below the header */
   children: ReactNode;
+  /** Optional floating overlay anchored inside the sheet (e.g. bottom period pill) */
+  overlay?: ReactNode;
   /** Optional height class, e.g. 'max-h-[78vh]' or 'h-[82vh] max-h-[82vh]' */
   heightClassName?: string;
 }
@@ -32,6 +34,7 @@ export function BottomSheet({
   onClose,
   header,
   children,
+  overlay,
   heightClassName = 'max-h-[78vh]',
 }: BottomSheetProps) {
   const [rendered, setRendered] = useState(open);
@@ -225,6 +228,8 @@ export function BottomSheet({
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pb-[calc(env(safe-area-inset-bottom)+20px)]">
           {children}
         </div>
+
+        {overlay}
       </div>
     </div>
   );

@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
-  AppMode,
   BudgetCycle,
+  BudgetPeriod,
+  BudgetRule,
   Category,
   LedgerBackupData,
   Transaction,
   TransactionType,
 } from './types/ledger';
 import { getTodayDateString } from './core/budget';
+import { hasValidCustomCycleDates } from './core/budgetRules';
 import {
   createDefaultStatsViewState,
   loadStatsViewState,
-  normalizeDimensionForMode,
+  normalizeDimension,
   saveStatsViewState,
   type StatsViewState,
 } from './core/statsPeriod';
@@ -27,18 +29,28 @@ import {
 } from './services/storage';
 import { FloatingNav, type NavTab } from './components/FloatingNav';
 import { QuickAddModal } from './components/QuickAddModal';
-import { CycleModal } from './components/CycleModal';
 import { CategoryManageDrawer } from './components/CategoryManageDrawer';
 import { SkyBackdrop } from './components/SkyBackdrop';
 import { HomePage } from './pages/HomePage';
 import { StatsPage } from './pages/StatsPage';
+import { BudgetPage } from './pages/BudgetPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 function readTabFromHash(): NavTab {
   const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   if (hash === 'stats') return 'stats';
+  if (hash === 'budget') return 'budget';
   if (hash === 'settings') return 'settings';
   return 'home';
+}
+
+function hasAnyCycleHistory(
+  cycles: BudgetCycle[],
+  budgets: BudgetRule[],
+): boolean {
+  return (
+    cycles.length > 0 || budgets.some((rule) => hasValidCustomCycleDates(rule))
+  );
 }
 
 export function App() {
@@ -46,26 +58,22 @@ export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>(() => readTabFromHash());
   const [today, setToday] = useState<string>(() => getTodayDateString());
 
-  const [mode, setMode] = useState<AppMode | null>(null);
   const [cycles, setCycles] = useState<BudgetCycle[]>([]);
   const [activeCycleId, setActiveCycleId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [budgets, setBudgets] = useState<BudgetRule[]>([]);
   const [hiddenNotes, setHiddenNotes] = useState<HiddenNotesMap>({});
   const [lastBackupAt, setLastBackupAt] = useState<string | undefined>(
     undefined,
   );
   const [statsViewState, setStatsViewState] = useState<StatsViewState>(() =>
-    createDefaultStatsViewState(null, getTodayDateString(), null),
+    createDefaultStatsViewState(getTodayDateString(), null),
   );
 
   // Modals
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
-  const [cycleModalOpen, setCycleModalOpen] = useState(false);
-  const [cycleModalMode, setCycleModalMode] = useState<'create' | 'edit'>(
-    'create',
-  );
   const [categoryManageOpen, setCategoryManageOpen] = useState(false);
   const [categoryManageType, setCategoryManageType] =
     useState<TransactionType>('expense');
@@ -78,15 +86,16 @@ export function App() {
       ledgerStorage.loadHiddenNotes(),
     ]).then(([state, loadedHiddenNotes]) => {
       if (!mounted) return;
-      setMode(state.mode);
       setCycles(state.cycles);
       setActiveCycleId(state.activeCycleId);
       setCategories(state.categories);
       setTransactions(state.transactions);
+      setBudgets(state.budgets);
       setHiddenNotes(loadedHiddenNotes);
       setLastBackupAt(state.lastBackupAt);
+      const hasCycles = hasAnyCycleHistory(state.cycles, state.budgets);
       setStatsViewState(
-        loadStatsViewState(state.mode, getTodayDateString(), state.activeCycleId),
+        loadStatsViewState(getTodayDateString(), state.activeCycleId, hasCycles),
       );
       setLoaded(true);
     });
@@ -95,7 +104,7 @@ export function App() {
     };
   }, []);
 
-  // Sync Hash routing (#/home, #/stats, #/settings)
+  // Sync Hash routing (#/home, #/stats, #/budget, #/settings)
   useEffect(() => {
     if (!window.location.hash) {
       window.history.replaceState(null, '', '#/home');
@@ -131,6 +140,11 @@ export function App() {
       window.location.hash = nextHash;
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+
+  const handleOpenQuickAdd = useCallback(() => {
+    setEditingTx(null);
+    setQuickAddOpen(true);
   }, []);
 
   const activeCycle = useMemo(
@@ -231,55 +245,71 @@ export function App() {
     [handleSaveTransaction],
   );
 
-  // Cycle CRUD
-  const handleSaveCycle = useCallback(
+  // BudgetRule CRUD
+  const handleSaveBudgetRule = useCallback(
     (payload: {
       id?: string;
-      name: string;
-      startDate: string;
-      endDate: string;
-      initialBudget: number;
+      categoryId: string | null;
+      period: BudgetPeriod;
+      amount: number;
+      startDay: number;
+      rollover: boolean;
+      customStartDate?: string;
+      customEndDate?: string;
     }) => {
-      if (payload.id) {
-        setCycles((prev) => {
-          const next = prev.map((c) =>
-            c.id === payload.id
-              ? {
-                  ...c,
-                  name: payload.name,
-                  startDate: payload.startDate,
-                  endDate: payload.endDate,
-                  initialBudget: payload.initialBudget,
-                }
-              : c,
-          );
-          void ledgerStorage.saveCycles(next);
-          return next;
-        });
-      } else {
-        const newCycle: BudgetCycle = {
-          id: generateId('cycle'),
-          name: payload.name,
-          startDate: payload.startDate,
-          endDate: payload.endDate,
-          initialBudget: payload.initialBudget,
-          createdAt: Date.now(),
-        };
-        setCycles((prev) => {
-          const next = [newCycle, ...prev];
-          void ledgerStorage.saveCycles(next);
-          return next;
-        });
-        setActiveCycleId(newCycle.id);
-        void ledgerStorage.saveActiveCycleId(newCycle.id);
-      }
+      const customDates =
+        payload.period === 'cycle' &&
+        payload.customStartDate &&
+        payload.customEndDate
+          ? {
+              customStartDate: payload.customStartDate,
+              customEndDate: payload.customEndDate,
+            }
+          : {};
+
+      setBudgets((prev) => {
+        let next: BudgetRule[];
+        if (payload.id) {
+          next = prev.map((r) => {
+            if (r.id !== payload.id) return r;
+            const updated: BudgetRule = {
+              id: r.id,
+              categoryId: payload.categoryId,
+              period: payload.period,
+              amount: payload.amount,
+              startDay: payload.startDay,
+              rollover: payload.rollover,
+              ...customDates,
+              createdAt: r.createdAt,
+            };
+            return updated;
+          });
+        } else {
+          const created: BudgetRule = {
+            id: generateId('budget'),
+            categoryId: payload.categoryId,
+            period: payload.period,
+            amount: payload.amount,
+            startDay: payload.startDay,
+            rollover: payload.rollover,
+            ...customDates,
+            createdAt: Date.now(),
+          };
+          next = [...prev, created];
+        }
+        void ledgerStorage.saveBudgets(next);
+        return next;
+      });
     },
     [],
   );
 
-  const handleSwitchActiveCycle = useCallback((cycleId: string) => {
-    setActiveCycleId(cycleId);
-    void ledgerStorage.saveActiveCycleId(cycleId);
+  const handleDeleteBudgetRule = useCallback((id: string) => {
+    setBudgets((prev) => {
+      const next = prev.filter((r) => r.id !== id);
+      void ledgerStorage.saveBudgets(next);
+      return next;
+    });
   }, []);
 
   // Category CRUD
@@ -352,21 +382,6 @@ export function App() {
     [],
   );
 
-  const handleChangeMode = useCallback((nextMode: AppMode) => {
-    setMode(nextMode);
-    void ledgerStorage.saveMode(nextMode);
-    setStatsViewState((prev) => {
-      const normalizedDimension = normalizeDimensionForMode(
-        prev.dimension,
-        nextMode,
-      );
-      if (normalizedDimension === prev.dimension) return prev;
-      const next = { ...prev, dimension: normalizedDimension };
-      saveStatsViewState(next);
-      return next;
-    });
-  }, []);
-
   // Backup & Restore
   const handleExportBackup = useCallback(async () => {
     const data = await ledgerStorage.exportBackup();
@@ -381,16 +396,17 @@ export function App() {
   const handleConfirmImportBackup = useCallback(
     async (data: LedgerBackupData) => {
       const restored = await ledgerStorage.importBackup(data);
-      setMode(restored.mode);
       setCycles(restored.cycles);
       setActiveCycleId(restored.activeCycleId);
       setCategories(restored.categories);
       setTransactions(restored.transactions);
+      setBudgets(restored.budgets);
       setLastBackupAt(restored.lastBackupAt);
+      const hasCycles = hasAnyCycleHistory(restored.cycles, restored.budgets);
       setStatsViewState((prev) => {
         const next: StatsViewState = {
           ...prev,
-          dimension: normalizeDimensionForMode(prev.dimension, restored.mode),
+          dimension: normalizeDimension(prev.dimension, hasCycles),
           selectedCycleId: restored.activeCycleId,
         };
         saveStatsViewState(next);
@@ -414,35 +430,24 @@ export function App() {
       <SkyBackdrop />
       {activeTab === 'home' && (
         <HomePage
-          mode={mode}
           today={today}
-          activeCycle={activeCycle}
           categories={categories}
           transactions={transactions}
-          onSelectMode={handleChangeMode}
-          onOpenQuickAdd={() => {
-            setEditingTx(null);
-            setQuickAddOpen(true);
-          }}
           onEditTransaction={(tx) => {
             setEditingTx(tx);
             setQuickAddOpen(true);
           }}
           onDuplicateTransaction={handleDuplicateTransaction}
           onDeleteTransaction={handleDeleteTransaction}
-          onOpenCreateCycle={() => {
-            setCycleModalMode('create');
-            setCycleModalOpen(true);
-          }}
         />
       )}
 
       {activeTab === 'stats' && (
         <StatsPage
-          mode={mode}
           today={today}
           cycles={cycles}
           activeCycleId={activeCycleId}
+          budgetRules={budgets}
           categories={categories}
           transactions={transactions}
           statsViewState={statsViewState}
@@ -454,23 +459,29 @@ export function App() {
         />
       )}
 
-      {activeTab === 'settings' && (
-        <SettingsPage
-          mode={mode}
+      {activeTab === 'budget' && (
+        <BudgetPage
+          today={today}
           cycles={cycles}
           activeCycle={activeCycle}
           categories={categories}
+          transactions={transactions}
+          budgetRules={budgets}
+          onSaveBudgetRule={handleSaveBudgetRule}
+          onDeleteBudgetRule={handleDeleteBudgetRule}
+          onEditTransaction={(tx) => {
+            setEditingTx(tx);
+            setQuickAddOpen(true);
+          }}
+          onDuplicateTransaction={handleDuplicateTransaction}
+          onDeleteTransaction={handleDeleteTransaction}
+        />
+      )}
+
+      {activeTab === 'settings' && (
+        <SettingsPage
+          categories={categories}
           lastBackupAt={lastBackupAt}
-          onChangeMode={handleChangeMode}
-          onEditCurrentCycle={() => {
-            setCycleModalMode('edit');
-            setCycleModalOpen(true);
-          }}
-          onStartNewCycle={() => {
-            setCycleModalMode('create');
-            setCycleModalOpen(true);
-          }}
-          onSwitchActiveCycle={handleSwitchActiveCycle}
           onOpenCategoryManager={handleOpenCategoryManager}
           onExportBackup={handleExportBackup}
           onExportCsv={handleExportCsv}
@@ -478,7 +489,11 @@ export function App() {
         />
       )}
 
-      <FloatingNav activeTab={activeTab} onChange={handleTabChange} />
+      <FloatingNav
+        activeTab={activeTab}
+        onChange={handleTabChange}
+        onQuickAdd={handleOpenQuickAdd}
+      />
 
       <QuickAddModal
         open={quickAddOpen}
@@ -506,14 +521,6 @@ export function App() {
         onUpdateCategory={handleUpdateCategory}
         onDeleteCategory={handleDeleteCategory}
         onReorderCategories={handleReorderCategories}
-      />
-
-      <CycleModal
-        open={cycleModalOpen}
-        mode={cycleModalMode}
-        initialCycle={activeCycle}
-        onClose={() => setCycleModalOpen(false)}
-        onSave={handleSaveCycle}
       />
     </div>
   );

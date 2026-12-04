@@ -2,6 +2,8 @@ import {
   DEFAULT_CATEGORIES,
   type AppMode,
   type BudgetCycle,
+  type BudgetPeriod,
+  type BudgetRule,
   type Category,
   type LedgerBackupData,
   type LedgerState,
@@ -15,10 +17,10 @@ import { sortTransactionsDesc } from '../core/search';
 const PREFIX = 'minimal_ledger_v1_';
 
 const KEYS = {
-  mode: `${PREFIX}mode`,
   cycles: `${PREFIX}cycles`,
   categories: `${PREFIX}categories`,
   transactions: `${PREFIX}transactions`,
+  budgets: `${PREFIX}budgets`,
   activeCycleId: `${PREFIX}active_cycle_id`,
   lastBackupAt: `${PREFIX}last_backup_at`,
   hiddenNotes: `${PREFIX}hidden_notes`,
@@ -27,12 +29,80 @@ const KEYS = {
   catFoodSoupFix: `${PREFIX}cat_food_soup_fix`,
 } as const;
 
+const VALID_BUDGET_PERIODS = new Set<BudgetPeriod>([
+  'cycle',
+  'daily',
+  'weekly',
+  'monthly',
+  'yearly',
+]);
+
+function normalizeStartDay(period: BudgetPeriod, raw: unknown): number {
+  const num = typeof raw === 'number' && Number.isFinite(raw) ? Math.floor(raw) : 1;
+  if (period === 'weekly') return Math.max(1, Math.min(7, num));
+  if (period === 'monthly') return Math.max(1, Math.min(28, num));
+  if (period === 'yearly') return Math.max(1, Math.min(12, num));
+  return 1;
+}
+
+function parseBudgetRule(raw: unknown): BudgetRule | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !r.id.trim()) return null;
+  if (r.categoryId !== null && typeof r.categoryId !== 'string') return null;
+  if (
+    typeof r.period !== 'string' ||
+    !VALID_BUDGET_PERIODS.has(r.period as BudgetPeriod)
+  ) {
+    return null;
+  }
+  if (typeof r.amount !== 'number' || !Number.isFinite(r.amount) || r.amount <= 0) {
+    return null;
+  }
+  const period = r.period as BudgetPeriod;
+
+  let customStartDate: string | undefined;
+  let customEndDate: string | undefined;
+  const hasStart = r.customStartDate !== undefined && r.customStartDate !== null;
+  const hasEnd = r.customEndDate !== undefined && r.customEndDate !== null;
+  if (period === 'cycle' && (hasStart || hasEnd)) {
+    if (
+      typeof r.customStartDate !== 'string' ||
+      typeof r.customEndDate !== 'string' ||
+      !isValidDateString(r.customStartDate) ||
+      !isValidDateString(r.customEndDate) ||
+      r.customEndDate < r.customStartDate
+    ) {
+      return null;
+    }
+    customStartDate = r.customStartDate;
+    customEndDate = r.customEndDate;
+  }
+
+  return {
+    id: r.id,
+    categoryId: r.categoryId,
+    period,
+    amount: roundMoney(r.amount),
+    startDay: normalizeStartDay(period, r.startDay),
+    rollover: Boolean(r.rollover),
+    ...(customStartDate && customEndDate
+      ? { customStartDate, customEndDate }
+      : {}),
+    createdAt:
+      typeof r.createdAt === 'number' && Number.isFinite(r.createdAt)
+        ? r.createdAt
+        : Date.now(),
+  };
+}
+
 export interface StorageAdapter {
   loadState(): Promise<LedgerState>;
-  saveMode(mode: AppMode | null): Promise<void>;
   saveCycles(cycles: BudgetCycle[]): Promise<void>;
   saveCategories(categories: Category[]): Promise<void>;
   saveTransactions(transactions: Transaction[]): Promise<void>;
+  loadBudgets(): Promise<BudgetRule[]>;
+  saveBudgets(budgets: BudgetRule[]): Promise<void>;
   saveActiveCycleId(activeCycleId: string | null): Promise<void>;
   saveLastBackupAt(isoDate: string): Promise<void>;
   loadHiddenNotes(): Promise<HiddenNotesMap>;
@@ -221,11 +291,22 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
     activeCycleId = cycles[0]?.id ?? null;
   }
 
-  let mode: AppMode | undefined;
-  if (obj.mode === 'budget' || obj.mode === 'simple') {
-    mode = obj.mode;
-  } else if (obj.mode !== undefined && obj.mode !== null) {
-    return { ok: false, error: '备份文件的 mode 字段格式无效' };
+  // Legacy `mode` field is tolerated and safely ignored during import
+  const mode: AppMode | undefined =
+    obj.mode === 'budget' || obj.mode === 'simple' ? obj.mode : undefined;
+
+  const budgets: BudgetRule[] = [];
+  if (obj.budgets !== undefined && obj.budgets !== null) {
+    if (!Array.isArray(obj.budgets)) {
+      return { ok: false, error: '备份文件的 budgets 字段必须是数组' };
+    }
+    for (let i = 0; i < obj.budgets.length; i++) {
+      const parsedRule = parseBudgetRule(obj.budgets[i]);
+      if (!parsedRule) {
+        return { ok: false, error: `第 ${i + 1} 条预算规则数据格式无效` };
+      }
+      budgets.push(parsedRule);
+    }
   }
 
   return {
@@ -243,12 +324,9 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
       cycles,
       categories: categories.length > 0 ? categories : [...DEFAULT_CATEGORIES],
       transactions,
+      budgets,
     },
   };
-}
-
-function parseAppMode(raw: unknown): AppMode | null {
-  return raw === 'budget' || raw === 'simple' ? raw : null;
 }
 
 /**
@@ -377,10 +455,6 @@ export function migrateCategoriesFoodSoupFix(
 export class LocalStorageAdapter implements StorageAdapter {
   async loadState(): Promise<LedgerState> {
     const cycles = safeReadJSON<BudgetCycle[]>(KEYS.cycles, []);
-    const storedMode = parseAppMode(safeReadJSON<unknown>(KEYS.mode, null));
-    // Legacy user compatibility: no stored mode but has cycles => default to 'budget'
-    const mode: AppMode | null =
-      storedMode ?? (cycles.length > 0 ? 'budget' : null);
 
     const storedCategories = safeReadJSON<Category[] | null>(
       KEYS.categories,
@@ -445,6 +519,7 @@ export class LocalStorageAdapter implements StorageAdapter {
     }
 
     const transactions = safeReadJSON<Transaction[]>(KEYS.transactions, []);
+    const budgets = await this.loadBudgets();
     const storedActiveId = safeReadJSON<string | null>(KEYS.activeCycleId, null);
     const activeCycleId =
       storedActiveId && cycles.some((c) => c.id === storedActiveId)
@@ -455,25 +530,13 @@ export class LocalStorageAdapter implements StorageAdapter {
       safeReadJSON<string | null>(KEYS.lastBackupAt, null) ?? undefined;
 
     return {
-      mode,
       activeCycleId,
       cycles,
       categories,
       transactions,
+      budgets,
       lastBackupAt,
     };
-  }
-
-  async saveMode(mode: AppMode | null): Promise<void> {
-    if (mode === null) {
-      try {
-        window.localStorage.removeItem(KEYS.mode);
-      } catch {
-        // Ignore removal errors
-      }
-      return;
-    }
-    safeWriteJSON(KEYS.mode, mode);
   }
 
   async saveCycles(cycles: BudgetCycle[]): Promise<void> {
@@ -486,6 +549,21 @@ export class LocalStorageAdapter implements StorageAdapter {
 
   async saveTransactions(transactions: Transaction[]): Promise<void> {
     safeWriteJSON(KEYS.transactions, transactions);
+  }
+
+  async loadBudgets(): Promise<BudgetRule[]> {
+    const raw = safeReadJSON<unknown>(KEYS.budgets, []);
+    if (!Array.isArray(raw)) return [];
+    const list: BudgetRule[] = [];
+    for (const item of raw) {
+      const parsed = parseBudgetRule(item);
+      if (parsed) list.push(parsed);
+    }
+    return list;
+  }
+
+  async saveBudgets(budgets: BudgetRule[]): Promise<void> {
+    safeWriteJSON(KEYS.budgets, budgets);
   }
 
   async saveActiveCycleId(activeCycleId: string | null): Promise<void> {
@@ -531,11 +609,11 @@ export class LocalStorageAdapter implements StorageAdapter {
       schemaVersion: 1,
       exportedAt: nowIso,
       lastBackupAt: nowIso,
-      ...(state.mode ? { mode: state.mode } : {}),
       activeCycleId: state.activeCycleId,
       cycles: state.cycles,
       categories: state.categories,
       transactions: state.transactions,
+      budgets: state.budgets,
     };
   }
 
@@ -553,30 +631,36 @@ export class LocalStorageAdapter implements StorageAdapter {
       throw new Error(validation.error);
     }
     const clean = validation.data;
+    const cleanBudgets = clean.budgets ?? [];
     const backupTimestamp = clean.lastBackupAt ?? new Date().toISOString();
-    const existingMode = parseAppMode(safeReadJSON<unknown>(KEYS.mode, null));
-    const resolvedMode: AppMode | null =
-      clean.mode ?? (clean.cycles.length > 0 ? 'budget' : existingMode);
 
-    await this.saveMode(resolvedMode);
     await this.saveCycles(clean.cycles);
     await this.saveCategories(clean.categories);
     await this.saveTransactions(clean.transactions);
+    await this.saveBudgets(cleanBudgets);
     await this.saveActiveCycleId(clean.activeCycleId);
     await this.saveLastBackupAt(backupTimestamp);
 
     return {
-      mode: resolvedMode,
       activeCycleId: clean.activeCycleId,
       cycles: clean.cycles,
       categories: clean.categories,
       transactions: clean.transactions,
+      budgets: cleanBudgets,
       lastBackupAt: backupTimestamp,
     };
   }
 }
 
 export const ledgerStorage: StorageAdapter = new LocalStorageAdapter();
+
+export function loadBudgets(): Promise<BudgetRule[]> {
+  return ledgerStorage.loadBudgets();
+}
+
+export function saveBudgets(budgets: BudgetRule[]): Promise<void> {
+  return ledgerStorage.saveBudgets(budgets);
+}
 
 export function generateId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);

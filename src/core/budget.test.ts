@@ -7,13 +7,17 @@ import {
   formatCycleRangeName,
   formatYearMonthLabel,
   getBudgetSummary,
+  getCycleSpendingSummary,
   getDailyAllowance,
   getDaysInMonth,
   getEffectiveTotalBudget,
+  getHomeExpenseSummary,
+  getMonthDailyBars,
   getMonthSummary,
   getRecent7DaysSpending,
   getTotalRemainingBudget,
   getWeekStreak,
+  getWeekSummary,
   getYesterdaySaving,
   roundMoney,
 } from './budget';
@@ -131,8 +135,8 @@ describe('cross-month custom cycle budget calculations', () => {
   });
 });
 
-describe('income boosts budget without altering yesterday saving', () => {
-  it('increases today allowance & total remaining immediately when income is added today, leaving yesterday unchanged', () => {
+describe('pure expense-only budget deduction (income does not inflate budget)', () => {
+  it('records income normally without increasing effectiveTotalBudget, totalRemainingBudget, or todayAllowance', () => {
     const cycle = createCycle({
       startDate: '2026-11-28',
       endDate: '2026-12-27',
@@ -143,9 +147,6 @@ describe('income boosts budget without altering yesterday saving', () => {
       createTx({ date: '2026-11-28', amount: 20, type: 'expense' }),
     ];
 
-    // Before today's income (on 2026-11-29, remainingDays = 29):
-    // yesterdayAllowance = 50, yesterdayExpense = 20 => saved = 30
-    // todayAllowance = (1500 - 20) / 29 = 51.03
     const before = getBudgetSummary(cycle, baseTxs, '2026-11-29');
     expect(before.yesterdaySaving.status).toBe('saved');
     expect(before.yesterdaySaving.amount).toBe(30);
@@ -164,34 +165,36 @@ describe('income boosts budget without altering yesterday saving', () => {
     ];
 
     const after = getBudgetSummary(cycle, withIncomeTxs, '2026-11-29');
-    // Yesterday's saving MUST NOT change!
+    // Income is still counted in totalIncome/todayIncome
+    expect(after.totalIncome).toBe(290);
+    expect(after.todayIncome).toBe(290);
+    // Budget cap, remaining, and daily allowance strictly deduct expenses only
+    expect(after.effectiveTotalBudget).toBe(1500);
+    expect(after.totalRemainingBudget).toBe(1480);
+    expect(after.todayAllowance).toBe(51.03);
+    expect(after.todayRemaining).toBe(51.03);
     expect(after.yesterdaySaving.status).toBe('saved');
     expect(after.yesterdaySaving.amount).toBe(30);
-    expect(after.yesterdaySaving.yesterdayAllowance).toBe(50);
-
-    // Today's allowance increases by 290 / 29 = +10 -> (1500 + 290 - 20) / 29 = 61.03
-    expect(after.effectiveTotalBudget).toBe(1790);
-    expect(after.totalRemainingBudget).toBe(1770);
-    expect(after.todayAllowance).toBe(61.03);
-    expect(after.todayRemaining).toBe(61.03);
   });
 
-  it('includes income received on yesterday in yesterdayAllowance', () => {
+  it('does not include yesterday income in yesterdayAllowance', () => {
     const cycle = createCycle({
       startDate: '2026-11-28',
       endDate: '2026-12-07', // 10 days
       initialBudget: 1000, // 100/day
     });
     const txs: Transaction[] = [
-      createTx({ date: '2026-11-28', amount: 200, type: 'income' }), // boosts day 1 allowance to (1000+200)/10 = 120
+      createTx({ date: '2026-11-28', amount: 200, type: 'income' }),
       createTx({ date: '2026-11-28', amount: 50, type: 'expense' }),
     ];
 
     const yesterday = getYesterdaySaving(cycle, txs, '2026-11-29');
-    expect(yesterday.yesterdayAllowance).toBe(120);
+    expect(yesterday.yesterdayAllowance).toBe(100);
     expect(yesterday.yesterdayExpense).toBe(50);
     expect(yesterday.status).toBe('saved');
-    expect(yesterday.amount).toBe(70);
+    expect(yesterday.amount).toBe(50);
+    expect(getEffectiveTotalBudget(cycle, txs)).toBe(1000);
+    expect(getTotalRemainingBudget(cycle, txs)).toBe(950);
   });
 });
 
@@ -282,11 +285,12 @@ describe('floating-point precision across multiple fractional transactions', () 
     const day2 = getBudgetSummary(cycle, txs, '2026-11-02');
     // Day 1 allowance = 33.33, Day 1 expense = 20.00 -> saved = 13.33
     expect(day2.yesterdaySaving.amount).toBe(13.33);
-    // Day 2 available = 100 + 0.01 - 20 = 80.01 over 2 days = 40.005 -> 40.01
-    expect(day2.todayAllowance).toBe(40.01);
+    // Day 2 available = 100 - 20 = 80.00 over 2 days = 40.00 (income does not inflate budget)
+    expect(day2.todayAllowance).toBe(40);
     expect(day2.todayExpense).toBe(33.33);
-    expect(day2.todayRemaining).toBe(6.68);
-    expect(day2.totalRemainingBudget).toBe(46.68);
+    expect(day2.todayRemaining).toBe(6.67);
+    expect(day2.totalRemainingBudget).toBe(46.67);
+    expect(day2.totalIncome).toBe(0.01);
   });
 });
 
@@ -516,8 +520,37 @@ describe('natural month summary for simple mode (getMonthSummary)', () => {
   });
 });
 
-describe('V1 backup compatibility with optional mode field', () => {
-  it('accepts legacy V1 backup without mode field and preserves valid mode when present', () => {
+describe('pure spending cycle summary for HomePage (getCycleSpendingSummary)', () => {
+  it('computes cycle expense and distinct-expense-day average without income distortion', () => {
+    const cycle = createCycle({
+      startDate: '2026-11-28',
+      endDate: '2026-12-27',
+      initialBudget: 1500,
+    });
+    const txs: Transaction[] = [
+      createTx({ date: '2026-11-28', amount: 30, type: 'expense' }),
+      createTx({ date: '2026-11-28', amount: 20, type: 'expense' }),
+      createTx({ date: '2026-12-03', amount: 40, type: 'expense' }),
+      createTx({ date: '2026-12-04', amount: 60, type: 'expense' }),
+      createTx({ date: '2026-12-04', amount: 500, type: 'income' }),
+      createTx({ date: '2026-11-20', amount: 99, type: 'expense' }), // outside cycle
+    ];
+
+    const summary = getCycleSpendingSummary(cycle, txs, '2026-12-04');
+    expect(summary.cycleExpense).toBe(150);
+    expect(summary.cycleTxCount).toBe(5);
+    // 3 distinct expense days (11-28, 12-03, 12-04) => 150 / 3 = 50
+    expect(summary.cycleDailyAverage).toBe(50);
+    expect(summary.todayExpense).toBe(60);
+    expect(summary.yesterdayExpense).toBe(40);
+    expect(summary.last7DaysBars).toHaveLength(7);
+    expect(summary.last7DaysBars[6].date).toBe('2026-12-04');
+    expect(summary.last7DaysBars[6].expense).toBe(60);
+  });
+});
+
+describe('V1 backup compatibility with optional mode and budgets fields', () => {
+  it('accepts legacy V1-V5.3.5 backup without mode/budgets and preserves valid budgets when present', () => {
     const legacyV1 = {
       schemaVersion: 1,
       exportedAt: '2026-11-01T00:00:00.000Z',
@@ -532,16 +565,185 @@ describe('V1 backup compatibility with optional mode field', () => {
     if (legacyResult.ok) {
       expect(legacyResult.data.mode).toBeUndefined();
       expect(legacyResult.data.cycles).toHaveLength(1);
+      expect(legacyResult.data.budgets).toEqual([]);
     }
 
-    const simpleBackup = { ...legacyV1, mode: 'simple' as const };
-    const simpleResult = validateBackupData(simpleBackup);
-    expect(simpleResult.ok).toBe(true);
-    if (simpleResult.ok) {
-      expect(simpleResult.data.mode).toBe('simple');
+    const v54Backup = {
+      ...legacyV1,
+      mode: 'simple' as const,
+      budgets: [
+        {
+          id: 'budget_1',
+          categoryId: null,
+          period: 'monthly',
+          amount: 2000,
+          startDay: 1,
+          rollover: true,
+          createdAt: 1732752000000,
+        },
+        {
+          id: 'budget_2',
+          categoryId: 'cat_exp_food',
+          period: 'weekly',
+          amount: 350.5,
+          startDay: 1,
+          rollover: false,
+          createdAt: 1732752000000,
+        },
+        {
+          id: 'budget_3',
+          categoryId: null,
+          period: 'cycle',
+          amount: 1800,
+          startDay: 1,
+          rollover: false,
+          customStartDate: '2026-11-28',
+          customEndDate: '2026-12-27',
+          createdAt: 1732752000000,
+        },
+      ],
+    };
+    const v54Result = validateBackupData(v54Backup);
+    expect(v54Result.ok).toBe(true);
+    if (v54Result.ok) {
+      expect(v54Result.data.mode).toBe('simple');
+      expect(v54Result.data.budgets).toHaveLength(3);
+      expect(v54Result.data.budgets?.[0].rollover).toBe(true);
+      expect(v54Result.data.budgets?.[1].amount).toBe(350.5);
+      expect(v54Result.data.budgets?.[2].customStartDate).toBe('2026-11-28');
+      expect(v54Result.data.budgets?.[2].customEndDate).toBe('2026-12-27');
     }
 
-    const invalidModeResult = validateBackupData({ ...legacyV1, mode: 'unknown' });
-    expect(invalidModeResult.ok).toBe(false);
+    // Legacy or unknown mode field is safely ignored without throwing an import error
+    const ignoredModeResult = validateBackupData({ ...legacyV1, mode: 'unknown' });
+    expect(ignoredModeResult.ok).toBe(true);
+    if (ignoredModeResult.ok) {
+      expect(ignoredModeResult.data.mode).toBeUndefined();
+    }
+
+    const invalidCustomRangeBudget = validateBackupData({
+      ...legacyV1,
+      budgets: [
+        {
+          id: 'bad_cycle',
+          categoryId: null,
+          period: 'cycle',
+          amount: 1000,
+          startDay: 1,
+          rollover: false,
+          customStartDate: '2026-12-27',
+          customEndDate: '2026-11-28',
+        },
+      ],
+    });
+    expect(invalidCustomRangeBudget.ok).toBe(false);
+
+    const invalidBudgetResult = validateBackupData({
+      ...legacyV1,
+      budgets: [{ id: 'bad', categoryId: null, period: 'monthly', amount: -10, startDay: 1, rollover: false }],
+    });
+    expect(invalidBudgetResult.ok).toBe(false);
+  });
+});
+
+describe('unified Home Hero Card summary (getHomeExpenseSummary / getWeekSummary / getMonthDailyBars)', () => {
+  it('computes cross-month natural week (Mon–Sun) and month summaries with exact rounding', () => {
+    // 2026-12-02 is Wednesday:
+    //   this week: 2026-11-30 (Mon) .. 2026-12-06 (Sun)
+    //   prev week: 2026-11-23 (Mon) .. 2026-11-29 (Sun)
+    const txs: Transaction[] = [
+      createTx({ date: '2026-11-15', amount: 120, type: 'expense' }), // prev month only
+      createTx({ date: '2026-11-24', amount: 45.1, type: 'expense' }), // prev week + prev month
+      createTx({ date: '2026-11-29', amount: 54.9, type: 'expense' }), // prev week + prev month
+      createTx({ date: '2026-11-30', amount: 30.1, type: 'expense' }), // this week (Mon) + prev month
+      createTx({ date: '2026-12-01', amount: 19.9, type: 'expense' }), // yesterday + this week + this month
+      createTx({ date: '2026-12-02', amount: 0.1, type: 'expense' }), // today
+      createTx({ date: '2026-12-02', amount: 0.2, type: 'expense' }), // today -> 0.30
+      createTx({ date: '2026-12-02', amount: 500, type: 'income' }), // income ignored
+    ];
+
+    const summary = getHomeExpenseSummary(txs, '2026-12-02');
+    expect(summary.today).toBe('2026-12-02');
+    expect(summary.yearMonth).toBe('2026-12');
+
+    // Day view: today 0.3 vs yesterday 19.9, last 7 days (11-26 .. 12-02)
+    expect(summary.day.totalExpense).toBe(0.3);
+    expect(summary.day.previousExpense).toBe(19.9);
+    expect(summary.day.bars).toHaveLength(7);
+    expect(summary.day.bars[0].date).toBe('2026-11-26');
+    expect(summary.day.bars[6].date).toBe('2026-12-02');
+    expect(summary.day.bars[6].isToday).toBe(true);
+    expect(summary.day.bars[6].expense).toBe(0.3);
+
+    // Week view: 30.1 + 19.9 + 0.3 = 50.3 vs prev week 45.1 + 54.9 = 100
+    expect(summary.week.totalExpense).toBe(50.3);
+    expect(summary.week.previousExpense).toBe(100);
+    expect(summary.week.bars).toHaveLength(7);
+    expect(summary.week.bars[0].date).toBe('2026-11-30');
+    expect(summary.week.bars[6].date).toBe('2026-12-06');
+    expect(summary.week.bars[2].isToday).toBe(true);
+    expect(summary.week.bars[2].expense).toBe(0.3);
+
+    // Month view: Dec 19.9 + 0.3 = 20.2 vs Nov 120 + 45.1 + 54.9 + 30.1 = 250.1
+    expect(summary.month.totalExpense).toBe(20.2);
+    expect(summary.month.previousExpense).toBe(250.1);
+    expect(summary.month.bars).toHaveLength(31);
+    expect(summary.month.bars[0].date).toBe('2026-12-01');
+    expect(summary.month.bars[0].expense).toBe(19.9);
+    expect(summary.month.bars[1].date).toBe('2026-12-02');
+    expect(summary.month.bars[1].isToday).toBe(true);
+    expect(summary.month.bars[1].expense).toBe(0.3);
+    expect(summary.month.bars[30].date).toBe('2026-12-31');
+  });
+
+  it('handles cross-year week, cross-year month, and leap-year Feb bar counts accurately', () => {
+    // 2026-01-01 is Thursday:
+    //   this week: 2025-12-29 (Mon) .. 2026-01-04 (Sun)
+    //   prev week: 2025-12-22 (Mon) .. 2025-12-28 (Sun)
+    const txs: Transaction[] = [
+      createTx({ date: '2025-12-25', amount: 88, type: 'expense' }),
+      createTx({ date: '2025-12-31', amount: 42, type: 'expense' }),
+      createTx({ date: '2026-01-01', amount: 18, type: 'expense' }),
+    ];
+
+    const summary = getHomeExpenseSummary(txs, '2026-01-01');
+    expect(summary.day.totalExpense).toBe(18);
+    expect(summary.day.previousExpense).toBe(42);
+
+    const weekOnly = getWeekSummary(txs, '2026-01-01');
+    expect(weekOnly.totalExpense).toBe(60); // 42 + 18
+    expect(weekOnly.previousExpense).toBe(88);
+    expect(weekOnly.bars[0].date).toBe('2025-12-29');
+    expect(weekOnly.bars[3].date).toBe('2026-01-01');
+    expect(weekOnly.bars[3].isToday).toBe(true);
+    expect(weekOnly.bars[6].date).toBe('2026-01-04');
+
+    expect(summary.month.totalExpense).toBe(18);
+    expect(summary.month.previousExpense).toBe(130); // 88 + 42
+
+    // Leap year Feb 2028 (29 days) vs non-leap Feb 2026 (28 days)
+    expect(getMonthDailyBars([], '2028-02', '2028-02-10')).toHaveLength(29);
+    expect(getMonthDailyBars([], '2026-02', '2026-02-10')).toHaveLength(28);
+  });
+
+  it('handles empty and income-only transactions cleanly', () => {
+    const empty = getHomeExpenseSummary([], '2026-12-04');
+    expect(empty.day.totalExpense).toBe(0);
+    expect(empty.day.previousExpense).toBe(0);
+    expect(empty.day.bars).toHaveLength(7);
+    expect(empty.week.totalExpense).toBe(0);
+    expect(empty.week.previousExpense).toBe(0);
+    expect(empty.week.bars).toHaveLength(7);
+    expect(empty.month.totalExpense).toBe(0);
+    expect(empty.month.previousExpense).toBe(0);
+    expect(empty.month.bars).toHaveLength(31);
+
+    const incomeOnly = getHomeExpenseSummary(
+      [createTx({ date: '2026-12-04', amount: 3000, type: 'income' })],
+      '2026-12-04',
+    );
+    expect(incomeOnly.day.totalExpense).toBe(0);
+    expect(incomeOnly.week.totalExpense).toBe(0);
+    expect(incomeOnly.month.totalExpense).toBe(0);
   });
 });
