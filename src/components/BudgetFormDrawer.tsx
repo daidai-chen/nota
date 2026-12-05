@@ -5,7 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { CalendarRange, Check, Delete, Target, X } from 'lucide-react';
+import { ChevronDown, Delete, X } from 'lucide-react';
 import type {
   BudgetCycle,
   BudgetPeriod,
@@ -20,7 +20,6 @@ import {
   roundMoney,
 } from '../core/budget';
 import {
-  formatBudgetRangeLabel,
   hasValidCustomCycleDates,
   normalizeBudgetStartDay,
 } from '../core/budgetRules';
@@ -58,14 +57,6 @@ export interface BudgetFormDrawerProps {
   }) => void;
 }
 
-type ActivePicker =
-  | 'period'
-  | 'dateRange'
-  | 'category'
-  | 'amount'
-  | 'startDay'
-  | 'rollover';
-
 const SHEET_SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SHEET_TRANSITION_MS = 380;
 const FALLBACK_SHEET_HEIGHT = 600;
@@ -82,46 +73,25 @@ const WEEKDAY_NAMES = [
   '周日',
 ] as const;
 
-const PERIOD_PILL_LABELS: Record<BudgetPeriod, string> = {
-  cycle: '自定义周期',
-  daily: '天',
-  weekly: '周',
-  monthly: '月',
-  yearly: '年',
-};
-
-const PERIOD_MENU_OPTIONS: { value: BudgetPeriod; label: string }[] = [
-  { value: 'daily', label: '每天' },
-  { value: 'weekly', label: '每周' },
+const PERIOD_SEGMENTS: { value: BudgetPeriod; label: string }[] = [
+  { value: 'cycle', label: '自定义' },
   { value: 'monthly', label: '每月' },
+  { value: 'weekly', label: '每周' },
   { value: 'yearly', label: '每年' },
-  { value: 'cycle', label: '自定义周期' },
 ];
 
-function formatStartDayLabel(period: BudgetPeriod, startDay: number): string {
+function formatStartDaySummary(period: BudgetPeriod, startDay: number): string {
   const n = normalizeBudgetStartDay(period, startDay);
-  if (period === 'weekly') return WEEKDAY_NAMES[n - 1] ?? '周一';
-  if (period === 'monthly') return `第${n}日`;
-  if (period === 'yearly') return `${n}月`;
+  if (period === 'monthly') return `每月第 ${n} 日起`;
+  if (period === 'weekly') return `每${WEEKDAY_NAMES[n - 1] ?? '周一'}起`;
+  if (period === 'yearly') return `每年 ${n} 月起`;
   return '';
 }
 
 function getDefaultCustomDateRange(
   today: string,
-  existingRules: BudgetRule[],
   activeCycle: BudgetCycle | null,
 ): { startDate: string; endDate: string } {
-  const recentCustomRule = [...existingRules]
-    .filter((r) => hasValidCustomCycleDates(r))
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
-
-  if (recentCustomRule?.customStartDate && recentCustomRule.customEndDate) {
-    return {
-      startDate: recentCustomRule.customStartDate,
-      endDate: recentCustomRule.customEndDate,
-    };
-  }
-
   if (
     activeCycle &&
     isValidDateString(activeCycle.startDate) &&
@@ -187,15 +157,15 @@ export function BudgetFormDrawer({
 
   const [activeEditId, setActiveEditId] = useState<string | null>(null);
   const [isLegacyEdit, setIsLegacyEdit] = useState(false);
-  const [period, setPeriod] = useState<BudgetPeriod>('monthly');
+  const [period, setPeriod] = useState<BudgetPeriod>('cycle');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
-  const [categorySelected, setCategorySelected] = useState(false);
+  const [categorySelected, setCategorySelected] = useState(true);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [amountStr, setAmountStr] = useState('0');
   const [startDay, setStartDay] = useState(1);
+  const [startDayExpanded, setStartDayExpanded] = useState(false);
   const [rollover, setRollover] = useState(false);
-  const [activePicker, setActivePicker] = useState<ActivePicker>('amount');
 
   // Vertical pull-down drag-to-dismiss state
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -233,12 +203,9 @@ export function BudgetFormDrawer({
       setRendered(true);
       setDragY(0);
       setIsDragging(false);
+      setStartDayExpanded(false);
 
-      const fallbackDates = getDefaultCustomDateRange(
-        today,
-        existingRules,
-        activeCycle,
-      );
+      const fallbackDates = getDefaultCustomDateRange(today, activeCycle);
 
       if (editingRule) {
         setActiveEditId(editingRule.id);
@@ -261,12 +228,13 @@ export function BudgetFormDrawer({
           normalizeBudgetStartDay(editingRule.period, editingRule.startDay),
         );
         setRollover(editingRule.rollover);
-        setActivePicker('amount');
       } else {
         setActiveEditId(null);
         setIsLegacyEdit(Boolean(preset?.isLegacyEdit));
-        const initialPeriod: BudgetPeriod = preset?.period ?? 'monthly';
+
+        const initialPeriod: BudgetPeriod = preset?.period ?? 'cycle';
         setPeriod(initialPeriod);
+
         const presetDatesValid =
           typeof preset?.customStartDate === 'string' &&
           typeof preset?.customEndDate === 'string' &&
@@ -279,15 +247,40 @@ export function BudgetFormDrawer({
         setCustomEndDate(
           presetDatesValid ? preset!.customEndDate! : fallbackDates.endDate,
         );
-        if (preset && 'categoryId' in preset) {
-          setCategorySelected(true);
-          setCategoryId(preset.categoryId ?? null);
-          setActivePicker(initialPeriod === 'cycle' ? 'dateRange' : 'amount');
-        } else {
-          setCategorySelected(false);
-          setCategoryId(null);
-          setActivePicker('category');
+
+        // Compute occupied keys for creation mode (no activeEditId)
+        const createOccupied = new Set<string>();
+        for (const r of existingRules) {
+          createOccupied.add(r.categoryId === null ? '__TOTAL__' : r.categoryId);
         }
+
+        const pickDefaultTarget = (): {
+          selected: boolean;
+          targetId: string | null;
+        } => {
+          if (preset && 'categoryId' in preset) {
+            const presetId = preset.categoryId ?? null;
+            const presetKey = presetId === null ? '__TOTAL__' : presetId;
+            if (!createOccupied.has(presetKey)) {
+              return { selected: true, targetId: presetId };
+            }
+          }
+          if (!createOccupied.has('__TOTAL__')) {
+            return { selected: true, targetId: null };
+          }
+          const firstAvailable = expenseCategories.find(
+            (cat) => !createOccupied.has(cat.id),
+          );
+          if (firstAvailable) {
+            return { selected: true, targetId: firstAvailable.id };
+          }
+          return { selected: false, targetId: null };
+        };
+
+        const defaultTarget = pickDefaultTarget();
+        setCategorySelected(defaultTarget.selected);
+        setCategoryId(defaultTarget.targetId);
+
         setAmountStr(
           preset?.amount && preset.amount > 0
             ? String(roundMoney(preset.amount))
@@ -319,7 +312,15 @@ export function BudgetFormDrawer({
       setDragY(0);
     }, SHEET_TRANSITION_MS + 20);
     return () => window.clearTimeout(timer);
-  }, [open, editingRule, preset, activeCycle, today, existingRules]);
+  }, [
+    open,
+    editingRule,
+    preset,
+    activeCycle,
+    today,
+    existingRules,
+    expenseCategories,
+  ]);
 
   const handleDragPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -381,61 +382,33 @@ export function BudgetFormDrawer({
       : 0;
   const canSubmit = categorySelected && parsedAmount > 0 && isDateRangeValid;
 
-  const selectedCategoryObj =
-    categorySelected && categoryId !== null
-      ? categories.find((c) => c.id === categoryId) ?? null
-      : null;
+  const activeSegmentIndex = PERIOD_SEGMENTS.findIndex(
+    (seg) => seg.value === period,
+  );
+  const showStartDayRow =
+    period === 'monthly' || period === 'weekly' || period === 'yearly';
 
-  const categoryPillLabel = !categorySelected
-    ? '一个类别'
-    : categoryId === null
-      ? '总预算'
-      : selectedCategoryObj?.name ?? '未分类';
-
-  const customRangePillLabel =
-    isValidDateString(customStartDate) &&
-    isValidDateString(customEndDate) &&
-    customEndDate >= customStartDate
-      ? formatBudgetRangeLabel(
-          customStartDate,
-          customEndDate,
-          today,
-          'cycle',
-          1,
-        )
-      : '选择起止日期';
-
-  const showStartDayPill = period !== 'cycle' && period !== 'daily';
-
-  const pillClass = (picker: ActivePicker, isPlaceholder = false) =>
-    `inline-flex items-center gap-1.5 px-3.5 py-1 mx-1 my-1 rounded-full border align-baseline text-[18px] leading-snug font-semibold transition-all active:scale-95 ${
-      activePicker === picker
-        ? 'bg-white/[0.18] border-white/60 text-white shadow-[0_0_12px_rgba(255,255,255,0.16)]'
-        : isPlaceholder
-          ? 'bg-white/[0.10] border-white/[0.18] text-white/60 hover:bg-white/[0.15]'
-          : 'bg-white/[0.12] border-white/[0.18] text-white hover:bg-white/[0.16]'
-    }`;
+  const amountDigitSizeClass =
+    amountStr.length >= 10
+      ? 'text-[34px]'
+      : amountStr.length >= 8
+        ? 'text-[40px]'
+        : 'text-[46px]';
 
   const handleSelectPeriod = (nextPeriod: BudgetPeriod) => {
     setPeriod(nextPeriod);
     setStartDay(1);
+    setStartDayExpanded(false);
     if (nextPeriod === 'cycle') {
       if (
         !isValidDateString(customStartDate) ||
         !isValidDateString(customEndDate) ||
         customEndDate < customStartDate
       ) {
-        const defaults = getDefaultCustomDateRange(
-          today,
-          existingRules,
-          activeCycle,
-        );
+        const defaults = getDefaultCustomDateRange(today, activeCycle);
         setCustomStartDate(defaults.startDate);
         setCustomEndDate(defaults.endDate);
       }
-      setActivePicker('dateRange');
-    } else {
-      setActivePicker('amount');
     }
   };
 
@@ -444,7 +417,6 @@ export function BudgetFormDrawer({
     if (occupiedKeys.has(key)) return;
     setCategoryId(nextCatId);
     setCategorySelected(true);
-    setActivePicker('amount');
   };
 
   const handleSubmit = () => {
@@ -472,7 +444,10 @@ export function BudgetFormDrawer({
     : 'translate3d(0, 100%, 0)';
 
   const digitKeyClass =
-    'h-[46px] rounded-[16px] bg-white/[0.08] border border-white/[0.09] text-[20px] font-semibold text-white tabular-nums active:scale-[0.96] active:bg-white/[0.18] transition-transform flex items-center justify-center';
+    'h-[42px] rounded-[14px] bg-white/[0.08] border border-white/[0.09] text-[19px] font-semibold text-white tabular-nums active:scale-[0.96] active:bg-white/[0.18] transition-transform flex items-center justify-center';
+
+  const totalOccupied = occupiedKeys.has('__TOTAL__');
+  const totalSelected = categorySelected && categoryId === null;
 
   return (
     <div
@@ -498,7 +473,7 @@ export function BudgetFormDrawer({
         aria-modal="true"
         aria-label={isEditing ? '编辑预算' : '新建预算'}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[480px] max-h-[90vh] flex flex-col bg-[#121324]/92 backdrop-blur-2xl rounded-t-[36px] border-t border-white/20 shadow-[0_-20px_50px_rgba(0,0,0,0.48)] text-white will-change-transform"
+        className="relative w-full max-w-[480px] max-h-[92vh] flex flex-col bg-[#121324]/92 backdrop-blur-2xl rounded-t-[36px] border-t border-white/20 shadow-[0_-20px_50px_rgba(0,0,0,0.48)] text-white will-change-transform"
         style={{
           transform: sheetTransform,
           transition: isDragging
@@ -513,9 +488,9 @@ export function BudgetFormDrawer({
           onPointerUp={(e) => finishDrag(e, false)}
           onPointerCancel={(e) => finishDrag(e, true)}
           style={{ touchAction: 'none' }}
-          className="shrink-0 cursor-grab active:cursor-grabbing select-none px-4 pt-2.5 pb-2"
+          className="shrink-0 cursor-grab active:cursor-grabbing select-none px-4 pt-2.5 pb-1.5"
         >
-          <div className="pb-2.5 flex justify-center">
+          <div className="pb-2 flex justify-center">
             <div
               aria-hidden="true"
               className="w-9 h-1 rounded-full bg-white/25"
@@ -540,505 +515,370 @@ export function BudgetFormDrawer({
           </div>
         </div>
 
-        {/* Natural-Language Fill-in-the-Blank Sentence */}
-        <div className="shrink-0 px-5 pt-2 pb-3">
-          <p className="text-[20px] leading-[2.15] font-bold text-white/85 tracking-tight">
-            {period === 'cycle' ? (
-              <>
-                <span>在</span>
-                <button
-                  type="button"
-                  onClick={() => setActivePicker('dateRange')}
-                  className={`${pillClass('dateRange')} tabular-nums`}
-                >
-                  <CalendarRange
-                    className="w-4 h-4 text-white/85 shrink-0"
-                    strokeWidth={2}
-                  />
-                  <span>{customRangePillLabel}</span>
-                </button>
-                <span>期间，</span>
-                <button
-                  type="button"
-                  onClick={() => setActivePicker('category')}
-                  className={pillClass('category', !categorySelected)}
-                >
-                  {categorySelected &&
-                    (categoryId === null ? (
-                      <Target
-                        className="w-4 h-4 text-white/90 shrink-0"
-                        strokeWidth={2}
-                      />
-                    ) : (
-                      <CategoryIcon
-                        name={selectedCategoryObj?.icon ?? 'Tag'}
-                        className="w-4 h-4 text-white/90 shrink-0"
-                        strokeWidth={2}
-                      />
-                    ))}
-                  <span>{categoryPillLabel}</span>
-                </button>
-                <span>最多花费</span>
-                <button
-                  type="button"
-                  onClick={() => setActivePicker('amount')}
-                  className={`${pillClass('amount')} tabular-nums`}
-                >
-                  ¥{amountStr}
-                </button>
-                <span>，</span>
-                <button
-                  type="button"
-                  onClick={() => setActivePicker('rollover')}
-                  className={pillClass('rollover')}
-                >
-                  {rollover ? '自动结转' : '不结转'}
-                </button>
-                <span>。</span>
-              </>
-            ) : (
-              <>
-                <span>每</span>
-                <button
-                  type="button"
-                  onClick={() => setActivePicker('period')}
-                  className={pillClass('period')}
-                >
-                  {PERIOD_PILL_LABELS[period]}
-                </button>
-                <span>在</span>
-                <button
-                  type="button"
-                  onClick={() => setActivePicker('category')}
-                  className={pillClass('category', !categorySelected)}
-                >
-                  {categorySelected &&
-                    (categoryId === null ? (
-                      <Target
-                        className="w-4 h-4 text-white/90 shrink-0"
-                        strokeWidth={2}
-                      />
-                    ) : (
-                      <CategoryIcon
-                        name={selectedCategoryObj?.icon ?? 'Tag'}
-                        className="w-4 h-4 text-white/90 shrink-0"
-                        strokeWidth={2}
-                      />
-                    ))}
-                  <span>{categoryPillLabel}</span>
-                </button>
-                <span>上最多花费</span>
-                <button
-                  type="button"
-                  onClick={() => setActivePicker('amount')}
-                  className={`${pillClass('amount')} tabular-nums`}
-                >
-                  ¥{amountStr}
-                </button>
-                <span>，</span>
-                {showStartDayPill && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setActivePicker('startDay')}
-                      className={pillClass('startDay')}
-                    >
-                      {formatStartDayLabel(period, startDay)}
-                    </button>
-                    <span>起，</span>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setActivePicker('rollover')}
-                  className={pillClass('rollover')}
-                >
-                  {rollover ? '自动结转' : '不结转'}
-                </button>
-                <span>。</span>
-              </>
-            )}
-          </p>
+        {/* Layer 1: Centered Oversized Amount Header (ready for direct keypad input on open) */}
+        <div className="shrink-0 px-5 pt-1 pb-2.5 flex items-baseline justify-center gap-1.5 tabular-nums leading-none">
+          <span className="text-[26px] font-bold text-white/60 leading-none shrink-0">
+            ¥
+          </span>
+          <span
+            className={`${amountDigitSizeClass} font-extrabold text-white leading-none tracking-tight tabular-nums truncate max-w-full`}
+          >
+            {amountStr}
+          </span>
         </div>
 
-        {/* Dynamic Smoked Glass Picker Panel */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pb-2">
-          {activePicker === 'period' && (
-            <div className="rounded-[24px] bg-white/[0.06] border border-white/[0.12] p-2 space-y-1">
-              {PERIOD_MENU_OPTIONS.map((opt) => {
-                const selected = period === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => handleSelectPeriod(opt.value)}
-                    className={`w-full px-4 py-3 rounded-[18px] flex items-center justify-between text-[14px] transition-colors ${
-                      selected
-                        ? 'bg-white/[0.14] text-white font-bold'
-                        : 'text-white/80 font-medium hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    {selected && (
-                      <Check
-                        className="w-4 h-4 text-white shrink-0"
-                        strokeWidth={2.5}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {activePicker === 'dateRange' && period === 'cycle' && (
-            <div className="rounded-[24px] bg-white/[0.06] border border-white/[0.12] p-4 space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[13px] font-bold text-white truncate">
-                    自定义周期日期
-                  </span>
-                  {customDaysCount > 0 && (
-                    <span className="text-[11.5px] font-medium text-white/55 tabular-nums shrink-0">
-                      共 {customDaysCount} 天
-                    </span>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActivePicker('period')}
-                  className="px-3 py-1 rounded-full bg-white/[0.10] border border-white/[0.14] text-[11.5px] font-semibold text-white/85 hover:bg-white/[0.16] active:scale-95 transition-all shrink-0"
-                >
-                  切换周期
-                </button>
-              </div>
-
-              {/* Dual-column native date inputs following iOS Safari overflow/overlap safeguards */}
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block min-w-0 w-full overflow-hidden">
-                  <span className="block text-[12px] font-medium text-white/65">
-                    开始日期
-                  </span>
-                  <input
-                    type="date"
-                    value={customStartDate}
-                    onChange={(e) => {
-                      const nextStart = e.target.value;
-                      setCustomStartDate(nextStart);
-                      if (
-                        nextStart &&
-                        customEndDate &&
-                        nextStart > customEndDate
-                      ) {
-                        setCustomEndDate(nextStart);
-                      }
-                    }}
-                    className="mt-1.5 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.08] border border-white/[0.14] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
-                    required
-                  />
-                </label>
-
-                <label className="block min-w-0 w-full overflow-hidden">
-                  <span className="block text-[12px] font-medium text-white/65">
-                    结束日期
-                  </span>
-                  <input
-                    type="date"
-                    value={customEndDate}
-                    min={customStartDate || undefined}
-                    onChange={(e) => setCustomEndDate(e.target.value)}
-                    className="mt-1.5 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.08] border border-white/[0.14] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
-                    required
-                  />
-                </label>
-              </div>
-
-              {!isDateRangeValid && (
-                <p className="text-[12px] font-medium text-white/70 text-center">
-                  请选择有效的开始与结束日期（结束日期不能早于开始日期）
-                </p>
+        {/* Middle Scrollable Configuration Stack (Layers 2–4) */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pb-3 space-y-3.5">
+          {/* Layer 2: Budget Target — Single-Row Horizontal Scrollable Icon Pills */}
+          <section aria-label="预算对象" className="space-y-2">
+            <div className="px-0.5 flex items-center justify-between">
+              <span className="text-[12px] font-medium text-white/50">
+                预算对象
+              </span>
+              {!categorySelected && (
+                <span className="text-[11px] font-medium text-white/45">
+                  所有对象均已设置预算
+                </span>
               )}
+            </div>
 
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+              {/* First Item: Total Budget (pure text pill without icon) */}
               <button
                 type="button"
-                disabled={!isDateRangeValid}
-                onClick={() =>
-                  setActivePicker(categorySelected ? 'amount' : 'category')
-                }
-                className={`w-full h-10 rounded-full bg-white/[0.14] border border-white/[0.18] text-[13px] font-semibold text-white transition-all ${
-                  isDateRangeValid
-                    ? 'hover:bg-white/[0.20] active:scale-[0.98]'
-                    : 'opacity-40 cursor-not-allowed'
+                disabled={totalOccupied}
+                onClick={() => handleSelectCategory(null)}
+                className={`h-9 px-3.5 rounded-full border inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap shrink-0 transition-all ${
+                  totalSelected
+                    ? 'bg-white text-[var(--theme-ink)] border-white font-bold shadow-[0_4px_14px_rgba(0,0,0,0.22)]'
+                    : totalOccupied
+                      ? 'bg-white/[0.03] border-white/[0.06] text-white/30 cursor-not-allowed font-medium'
+                      : 'bg-white/[0.08] border-white/[0.12] text-white/80 font-medium hover:bg-white/[0.12] active:scale-95'
                 }`}
               >
-                完成日期选择
+                <span>总预算</span>
+                {totalOccupied && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/[0.08] text-white/40 leading-none">
+                    已设
+                  </span>
+                )}
               </button>
-            </div>
-          )}
 
-          {activePicker === 'category' && (
-            <div className="rounded-[24px] bg-white/[0.06] border border-white/[0.12] p-3 space-y-2.5">
-              {/* Total Budget Option */}
-              {(() => {
-                const totalOccupied = occupiedKeys.has('__TOTAL__');
-                const totalSelected = categorySelected && categoryId === null;
+              {/* Expense Categories */}
+              {expenseCategories.map((cat) => {
+                const isOccupied = occupiedKeys.has(cat.id);
+                const isSelected = categorySelected && categoryId === cat.id;
                 return (
                   <button
+                    key={cat.id}
                     type="button"
-                    disabled={totalOccupied}
-                    onClick={() => handleSelectCategory(null)}
-                    className={`w-full px-4 py-3 rounded-[18px] border flex items-center justify-between transition-all ${
-                      totalSelected
-                        ? 'bg-white text-[var(--theme-ink)] border-white font-bold'
-                        : totalOccupied
-                          ? 'bg-white/[0.03] border-white/[0.06] text-white/35 cursor-not-allowed'
-                          : 'bg-white/[0.08] border-white/[0.12] text-white font-semibold hover:bg-white/[0.12] active:scale-[0.99]'
+                    disabled={isOccupied}
+                    onClick={() => handleSelectCategory(cat.id)}
+                    className={`h-9 px-3.5 rounded-full border inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap shrink-0 transition-all ${
+                      isSelected
+                        ? 'bg-white text-[var(--theme-ink)] border-white font-bold shadow-[0_4px_14px_rgba(0,0,0,0.22)]'
+                        : isOccupied
+                          ? 'bg-white/[0.03] border-white/[0.06] text-white/30 cursor-not-allowed font-medium'
+                          : 'bg-white/[0.08] border-white/[0.12] text-white/80 font-medium hover:bg-white/[0.12] active:scale-95'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Target className="w-5 h-5 shrink-0" strokeWidth={2} />
-                      <span className="text-[14px]">总预算</span>
-                    </div>
-                    {totalOccupied ? (
-                      <span className="text-[11px] font-medium text-white/40">
+                    <CategoryIcon
+                      name={cat.icon}
+                      className="w-4 h-4 shrink-0"
+                      strokeWidth={2}
+                    />
+                    <span>{cat.name}</span>
+                    {isOccupied && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/[0.08] text-white/40 leading-none">
                         已设
                       </span>
-                    ) : totalSelected ? (
-                      <Check className="w-4 h-4 shrink-0" strokeWidth={2.5} />
-                    ) : null}
-                  </button>
-                );
-              })()}
-
-              {/* Expense Category Grid */}
-              <div className="grid grid-cols-4 gap-2 max-h-[220px] overflow-y-auto overscroll-contain no-scrollbar pt-0.5">
-                {expenseCategories.map((cat) => {
-                  const occupied = occupiedKeys.has(cat.id);
-                  const selected = categorySelected && categoryId === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      disabled={occupied}
-                      onClick={() => handleSelectCategory(cat.id)}
-                      className={`relative rounded-[18px] border px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 transition-all ${
-                        selected
-                          ? 'bg-white text-[var(--theme-ink)] border-white'
-                          : occupied
-                            ? 'bg-white/[0.03] border-white/[0.06] text-white/30 cursor-not-allowed'
-                            : 'bg-white/[0.06] border-white/[0.10] text-white/90 hover:bg-white/[0.12] active:scale-95'
-                      }`}
-                    >
-                      <CategoryIcon
-                        name={cat.icon}
-                        className="w-5 h-5 shrink-0"
-                        strokeWidth={1.9}
-                      />
-                      <span className="text-[11px] font-semibold truncate max-w-full leading-tight">
-                        {cat.name}
-                      </span>
-                      {occupied && (
-                        <span className="text-[9px] font-medium text-white/40 leading-none">
-                          已设
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {activePicker === 'startDay' && showStartDayPill && (
-            <div className="rounded-[24px] bg-white/[0.06] border border-white/[0.12] p-3">
-              {period === 'weekly' && (
-                <div className="grid grid-cols-4 gap-2">
-                  {WEEKDAY_NAMES.map((name, idx) => {
-                    const dayNum = idx + 1;
-                    const selected = startDay === dayNum;
-                    return (
-                      <button
-                        key={name}
-                        type="button"
-                        onClick={() => {
-                          setStartDay(dayNum);
-                          setActivePicker('amount');
-                        }}
-                        className={`h-10 rounded-full text-[13px] transition-all active:scale-95 ${
-                          selected
-                            ? 'bg-white text-[var(--theme-ink)] font-bold'
-                            : 'bg-white/[0.08] border border-white/[0.10] text-white/85 font-semibold'
-                        }`}
-                      >
-                        {name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {period === 'monthly' && (
-                <div className="grid grid-cols-7 gap-1.5">
-                  {Array.from({ length: 28 }, (_, i) => i + 1).map((dayNum) => {
-                    const selected = startDay === dayNum;
-                    return (
-                      <button
-                        key={dayNum}
-                        type="button"
-                        onClick={() => {
-                          setStartDay(dayNum);
-                          setActivePicker('amount');
-                        }}
-                        className={`h-9 rounded-full text-[13px] tabular-nums transition-all active:scale-95 ${
-                          selected
-                            ? 'bg-white text-[var(--theme-ink)] font-bold'
-                            : 'bg-white/[0.08] border border-white/[0.10] text-white/85 font-medium'
-                        }`}
-                      >
-                        {dayNum}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {period === 'yearly' && (
-                <div className="grid grid-cols-4 gap-2">
-                  {Array.from({ length: 12 }, (_, i) => i + 1).map(
-                    (monthNum) => {
-                      const selected = startDay === monthNum;
-                      return (
-                        <button
-                          key={monthNum}
-                          type="button"
-                          onClick={() => {
-                            setStartDay(monthNum);
-                            setActivePicker('amount');
-                          }}
-                          className={`h-10 rounded-full text-[13px] tabular-nums transition-all active:scale-95 ${
-                            selected
-                              ? 'bg-white text-[var(--theme-ink)] font-bold'
-                              : 'bg-white/[0.08] border border-white/[0.10] text-white/85 font-semibold'
-                          }`}
-                        >
-                          {monthNum}月
-                        </button>
-                      );
-                    },
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activePicker === 'rollover' && (
-            <div className="rounded-[24px] bg-white/[0.06] border border-white/[0.12] p-2.5 space-y-1.5">
-              {(
-                [
-                  {
-                    value: false,
-                    title: '不结转',
-                    desc: '每期重新按设定上限计算，互不影响',
-                  },
-                  {
-                    value: true,
-                    title: '自动结转',
-                    desc: '上期结余或超支顺延至下期',
-                  },
-                ] as const
-              ).map((opt) => {
-                const selected = rollover === opt.value;
-                return (
-                  <button
-                    key={opt.title}
-                    type="button"
-                    onClick={() => {
-                      setRollover(opt.value);
-                      setActivePicker('amount');
-                    }}
-                    className={`w-full px-4 py-3 rounded-[18px] flex items-center justify-between gap-3 text-left transition-colors ${
-                      selected
-                        ? 'bg-white/[0.14] text-white'
-                        : 'text-white/80 hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[14px] font-bold">{opt.title}</div>
-                      <div className="text-[11.5px] text-white/55 mt-0.5">
-                        {opt.desc}
-                      </div>
-                    </div>
-                    {selected && (
-                      <Check
-                        className="w-4 h-4 text-white shrink-0"
-                        strokeWidth={2.5}
-                      />
                     )}
                   </button>
                 );
               })}
             </div>
-          )}
+          </section>
 
-          {activePicker === 'amount' && (
-            <div
-              className="grid grid-cols-3 gap-2 pt-1"
-              aria-label="预算金额数字键盘"
-            >
-              {(['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const).map(
-                (digit) => (
-                  <button
-                    key={digit}
-                    type="button"
-                    onClick={() =>
-                      setAmountStr((prev) => applyAmountKey(prev, digit))
-                    }
-                    className={digitKeyClass}
-                  >
-                    {digit}
-                  </button>
-                ),
+          {/* Layer 3: Budget Period — 4-Segment Control + On-Demand Inline Controls */}
+          <section aria-label="预算周期" className="space-y-2.5">
+            <div className="px-0.5 flex items-center justify-between">
+              <span className="text-[12px] font-medium text-white/50">
+                预算周期
+              </span>
+              {period === 'cycle' && customDaysCount > 0 && (
+                <span className="text-[11.5px] font-semibold text-white/55 tabular-nums">
+                  共 {customDaysCount} 天
+                </span>
               )}
-              <button
-                type="button"
-                aria-label="小数点"
-                onClick={() => setAmountStr((prev) => applyAmountKey(prev, '.'))}
-                className={`${digitKeyClass} text-[22px] font-bold`}
-              >
-                .
-              </button>
-              <button
-                type="button"
-                onClick={() => setAmountStr((prev) => applyAmountKey(prev, '0'))}
-                className={digitKeyClass}
-              >
-                0
-              </button>
-              <button
-                type="button"
-                aria-label="退格"
-                onClick={() =>
-                  setAmountStr((prev) => applyAmountKey(prev, 'backspace'))
-                }
-                className="h-[46px] rounded-[16px] bg-white/[0.12] border border-white/[0.10] text-white active:scale-[0.96] active:bg-white/[0.22] transition-transform flex items-center justify-center"
-              >
-                <Delete className="w-[19px] h-[19px]" strokeWidth={1.9} />
-              </button>
             </div>
-          )}
+
+            {/* 4-Column Smoked Glass Segmented Switcher */}
+            <div
+              role="tablist"
+              aria-label="选择预算周期"
+              className="relative grid grid-cols-4 p-[3px] rounded-full bg-white/[0.06] border border-white/[0.12]"
+            >
+              {activeSegmentIndex >= 0 && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc((100%-6px)/4)] rounded-full bg-white text-[var(--theme-ink)] shadow-[0_2px_10px_rgba(0,0,0,0.22)] transition-transform duration-200 ease-out"
+                  style={{
+                    transform: `translate3d(${activeSegmentIndex * 100}%, 0, 0)`,
+                  }}
+                />
+              )}
+
+              {PERIOD_SEGMENTS.map((seg) => {
+                const isActive = period === seg.value;
+                return (
+                  <button
+                    key={seg.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handleSelectPeriod(seg.value)}
+                    className={`relative z-10 h-8 rounded-full text-[12.5px] leading-none flex items-center justify-center transition-colors duration-200 ${
+                      isActive
+                        ? 'text-[var(--theme-ink)] font-bold'
+                        : 'text-white/70 hover:text-white font-semibold'
+                    }`}
+                  >
+                    {seg.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* When '自定义' is selected: Dual-Column Native Date Inputs */}
+            {period === 'cycle' && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block min-w-0 w-full overflow-hidden">
+                    <span className="block text-[11.5px] font-medium text-white/55 px-0.5">
+                      开始日期
+                    </span>
+                    <input
+                      type="date"
+                      value={customStartDate}
+                      onChange={(e) => {
+                        const nextStart = e.target.value;
+                        setCustomStartDate(nextStart);
+                        if (
+                          nextStart &&
+                          customEndDate &&
+                          nextStart > customEndDate
+                        ) {
+                          setCustomEndDate(nextStart);
+                        }
+                      }}
+                      className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-10 px-3 rounded-2xl bg-white/[0.08] border border-white/[0.12] text-[13.5px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                      required
+                    />
+                  </label>
+
+                  <label className="block min-w-0 w-full overflow-hidden">
+                    <span className="block text-[11.5px] font-medium text-white/55 px-0.5">
+                      结束日期
+                    </span>
+                    <input
+                      type="date"
+                      value={customEndDate}
+                      min={customStartDate || undefined}
+                      onChange={(e) => setCustomEndDate(e.target.value)}
+                      className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-10 px-3 rounded-2xl bg-white/[0.08] border border-white/[0.12] text-[13.5px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                      required
+                    />
+                  </label>
+                </div>
+
+                {!isDateRangeValid && (
+                  <p className="text-[11.5px] font-medium text-white/65 text-center">
+                    结束日期不能早于开始日期
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* When '每月' / '每周' / '每年' is selected: Compact Clickable Start-Day Row */}
+            {showStartDayRow && (
+              <div className="rounded-2xl bg-white/[0.06] border border-white/[0.10] overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={startDayExpanded}
+                  onClick={() => setStartDayExpanded((prev) => !prev)}
+                  className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors"
+                >
+                  <span className="text-[13px] font-medium text-white/65">
+                    起始日
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-white tabular-nums">
+                    <span>{formatStartDaySummary(period, startDay)}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-white/55 transition-transform duration-200 ${
+                        startDayExpanded ? 'rotate-180' : ''
+                      }`}
+                      strokeWidth={2.2}
+                    />
+                  </span>
+                </button>
+
+                {startDayExpanded && (
+                  <div className="px-3 pb-3 pt-1 border-t border-white/[0.08]">
+                    {period === 'monthly' && (
+                      <div className="grid grid-cols-7 gap-1.5">
+                        {Array.from({ length: 28 }, (_, i) => i + 1).map(
+                          (day) => {
+                            const selected = startDay === day;
+                            return (
+                              <button
+                                key={day}
+                                type="button"
+                                onClick={() => {
+                                  setStartDay(day);
+                                  setStartDayExpanded(false);
+                                }}
+                                className={`h-8 rounded-xl text-[12px] tabular-nums transition-all active:scale-95 ${
+                                  selected
+                                    ? 'bg-white text-[var(--theme-ink)] font-bold'
+                                    : 'bg-white/[0.07] text-white/80 font-medium hover:bg-white/[0.14]'
+                                }`}
+                              >
+                                {day}
+                              </button>
+                            );
+                          },
+                        )}
+                      </div>
+                    )}
+
+                    {period === 'weekly' && (
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {WEEKDAY_NAMES.map((label, idx) => {
+                          const value = idx + 1;
+                          const selected = startDay === value;
+                          return (
+                            <button
+                              key={label}
+                              type="button"
+                              onClick={() => {
+                                setStartDay(value);
+                                setStartDayExpanded(false);
+                              }}
+                              className={`h-8 rounded-xl text-[12px] transition-all active:scale-95 ${
+                                selected
+                                  ? 'bg-white text-[var(--theme-ink)] font-bold'
+                                  : 'bg-white/[0.07] text-white/80 font-medium hover:bg-white/[0.14]'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {period === 'yearly' && (
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {Array.from({ length: 12 }, (_, i) => i + 1).map(
+                          (month) => {
+                            const selected = startDay === month;
+                            return (
+                              <button
+                                key={month}
+                                type="button"
+                                onClick={() => {
+                                  setStartDay(month);
+                                  setStartDayExpanded(false);
+                                }}
+                                className={`h-8 rounded-xl text-[12px] tabular-nums transition-all active:scale-95 ${
+                                  selected
+                                    ? 'bg-white text-[var(--theme-ink)] font-bold'
+                                    : 'bg-white/[0.07] text-white/80 font-medium hover:bg-white/[0.14]'
+                                }`}
+                              >
+                                {month}月
+                              </button>
+                            );
+                          },
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Layer 4: Automatic Rollover Toggle Row */}
+          <div className="rounded-2xl bg-white/[0.06] border border-white/[0.10] px-4 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-semibold text-white leading-tight">
+                上期结余自动结转
+              </div>
+              <div className="text-[11px] text-white/45 leading-tight mt-0.5">
+                省下或超支顺延至下期
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={rollover}
+              aria-label="上期结余自动结转"
+              onClick={() => setRollover((prev) => !prev)}
+              className={`relative inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-full border transition-colors duration-200 focus:outline-none ${
+                rollover
+                  ? 'bg-white border-white'
+                  : 'bg-white/[0.14] border-white/[0.18]'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-[22px] w-[22px] rounded-full shadow-[0_2px_6px_rgba(0,0,0,0.28)] transition-transform duration-200 ${
+                  rollover
+                    ? 'translate-x-[22px] bg-[#121324]'
+                    : 'translate-x-[2px] bg-white/90'
+                }`}
+              />
+            </button>
+          </div>
         </div>
 
-        {/* Fixed Bottom Pure White Pearl CTA Button */}
-        <div className="shrink-0 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+18px)]">
+        {/* Bottom Docked 3×4 Pure White Numeric Keypad + Full-Width Primary Submit Button */}
+        <div className="shrink-0 px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] border-t border-white/[0.08] bg-[#121324]/60">
+          <div className="grid grid-cols-3 gap-1.5">
+            {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map(
+              (key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setAmountStr((prev) => applyAmountKey(prev, key))}
+                  className={digitKeyClass}
+                >
+                  {key}
+                </button>
+              ),
+            )}
+            <button
+              type="button"
+              aria-label="删除一位数字"
+              onClick={() =>
+                setAmountStr((prev) => applyAmountKey(prev, 'backspace'))
+              }
+              className={digitKeyClass}
+            >
+              <Delete className="w-5 h-5 text-white/90" strokeWidth={2} />
+            </button>
+          </div>
+
           <button
             type="button"
             disabled={!canSubmit}
             onClick={handleSubmit}
-            className={`w-full h-12 rounded-full bg-white text-[var(--theme-ink)] text-[15px] font-bold tracking-wide shadow-[0_6px_20px_rgba(0,0,0,0.28)] transition-all ${
+            className={`mt-2.5 w-full h-11 rounded-full text-[15px] font-bold transition-all ${
               canSubmit
-                ? 'active:scale-[0.98]'
-                : 'opacity-35 pointer-events-none'
+                ? 'bg-white text-[var(--theme-ink)] shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98]'
+                : 'bg-white/[0.10] border border-white/[0.12] text-white/40 cursor-not-allowed'
             }`}
           >
             {isEditing ? '保存修改' : '创建预算'}

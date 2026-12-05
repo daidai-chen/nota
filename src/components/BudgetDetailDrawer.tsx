@@ -4,7 +4,6 @@ import {
   ChevronRight,
   MoreHorizontal,
   Pencil,
-  Target,
   Trash2,
   X,
 } from 'lucide-react';
@@ -279,12 +278,7 @@ export function BudgetDetailDrawer({
       </button>
 
       <div className="min-w-0 flex-1 flex items-center justify-center gap-2 px-1">
-        {!activeRule || activeRule.categoryId === null ? (
-          <Target
-            className="w-[18px] h-[18px] text-white/90 shrink-0"
-            strokeWidth={2}
-          />
-        ) : (
+        {activeRule && activeRule.categoryId !== null && (
           <CategoryIcon
             name={category?.icon ?? 'Tag'}
             className="w-[18px] h-[18px] text-white/90 shrink-0"

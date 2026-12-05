@@ -4,7 +4,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Plus, Target } from 'lucide-react';
+import { Plus, Scale } from 'lucide-react';
 
 export type NavTab = 'home' | 'stats' | 'budget' | 'settings';
 
@@ -83,7 +83,7 @@ function SettingsNavIcon({ className, strokeWidth = 2.1 }: NavIconProps) {
 
 function BudgetNavIcon({ className, strokeWidth = 2.1 }: NavIconProps) {
   return (
-    <Target
+    <Scale
       className={className}
       strokeWidth={strokeWidth}
       aria-hidden="true"

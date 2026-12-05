@@ -101,18 +101,20 @@ export function HomePage({
         </span>
       </header>
 
-      {/* Compact Pure-Spending Hero Card with Day / Week / Month Toggle */}
+      {/* Frameless Floating Spending Hero with Day / Week / Month Toggle */}
       <BudgetHeroCard summary={homeSummary} />
 
       {/* Full Natural-Month Daily Grouped Transaction Feed */}
-      <DailyTransactionList
-        transactions={monthTransactions}
-        categories={categories}
-        onEditTransaction={onEditTransaction}
-        onDuplicateTransaction={handleDuplicate}
-        onDeleteTransaction={onDeleteTransaction}
-        emptyText="本月暂无账单，点击底部 + 记一笔"
-      />
+      <div className="pt-2">
+        <DailyTransactionList
+          transactions={monthTransactions}
+          categories={categories}
+          onEditTransaction={onEditTransaction}
+          onDuplicateTransaction={handleDuplicate}
+          onDeleteTransaction={onDeleteTransaction}
+          emptyText="本月暂无账单，点击底部 + 记一笔"
+        />
+      </div>
     </main>
   );
 }

@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from 'react';
@@ -375,13 +376,28 @@ export function StatsPage({
     });
   }, [allCycles]);
 
+  const prevActiveCycleIdRef = useRef<string | null>(activeCycleId);
+
   useEffect(() => {
+    const activeChanged = prevActiveCycleIdRef.current !== activeCycleId;
+    prevActiveCycleIdRef.current = activeCycleId;
+
+    const activeExists = Boolean(
+      activeCycleId && allCycles.some((c) => c.id === activeCycleId),
+    );
     const fallbackCycleId =
-      (activeCycleId && allCycles.some((c) => c.id === activeCycleId)
-        ? activeCycleId
-        : null) ??
+      (activeExists ? activeCycleId : null) ??
       orderedCycles[orderedCycles.length - 1]?.id ??
       null;
+
+    if (activeChanged && activeExists && selectedCycleId !== activeCycleId) {
+      updateViewState((prev) => ({
+        ...prev,
+        selectedCycleId: activeCycleId,
+      }));
+      return;
+    }
+
     if (
       (!selectedCycleId && fallbackCycleId) ||
       (selectedCycleId && !allCycles.some((c) => c.id === selectedCycleId))
@@ -532,6 +548,19 @@ export function StatsPage({
     [scopedTxs],
   );
 
+  const effectiveCycleBudget = useMemo(() => {
+    if (!selectedCycle) return 0;
+    if (selectedCycle.initialBudget > 0) return selectedCycle.initialBudget;
+    const matchingTotalRule = budgetRules.find(
+      (r) =>
+        r.categoryId === null &&
+        r.period === 'cycle' &&
+        r.customStartDate === selectedCycle.startDate &&
+        r.customEndDate === selectedCycle.endDate,
+    );
+    return matchingTotalRule ? matchingTotalRule.amount : 0;
+  }, [selectedCycle, budgetRules]);
+
   const totalIncome = isBudgetCycleView
     ? selectedCycle
       ? getCycleTotalIncome(selectedCycle, transactions)
@@ -544,7 +573,9 @@ export function StatsPage({
     : rangeTotals.totalExpense;
   const finalBalance = isBudgetCycleView
     ? selectedCycle
-      ? getTotalRemainingBudget(selectedCycle, transactions)
+      ? effectiveCycleBudget > 0 && selectedCycle.initialBudget <= 0
+        ? roundMoney(effectiveCycleBudget + totalIncome - totalExpense)
+        : getTotalRemainingBudget(selectedCycle, transactions)
       : 0
     : rangeTotals.netBalance;
 
@@ -1031,9 +1062,9 @@ export function StatsPage({
                 <div className="text-[12px] font-medium text-white/60">
                   初始预算
                 </div>
-                {isBudgetCycleView ? (
+                {isBudgetCycleView && effectiveCycleBudget > 0 ? (
                   <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
-                    ¥{formatAmount(selectedCycle?.initialBudget ?? 0)}
+                    ¥{formatAmount(effectiveCycleBudget)}
                   </div>
                 ) : (
                   <div

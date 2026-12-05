@@ -8,8 +8,11 @@ import type {
   Transaction,
   TransactionType,
 } from './types/ledger';
-import { getTodayDateString } from './core/budget';
-import { hasValidCustomCycleDates } from './core/budgetRules';
+import { formatCycleRangeName, getTodayDateString } from './core/budget';
+import {
+  hasValidCustomCycleDates,
+  sortCyclesChronologically,
+} from './core/budgetRules';
 import {
   createDefaultStatsViewState,
   loadStatsViewState,
@@ -382,6 +385,71 @@ export function App() {
     [],
   );
 
+  // Living-expense Cycle CRUD (synced with BudgetPage & StatsPage)
+  const handleSelectCycle = useCallback(
+    (cycleId: string) => {
+      setActiveCycleId(cycleId);
+      void ledgerStorage.saveActiveCycleId(cycleId);
+      handleUpdateStatsViewState((prev) => ({
+        ...prev,
+        selectedCycleId: cycleId,
+      }));
+    },
+    [handleUpdateStatsViewState],
+  );
+
+  const handleCreateCycle = useCallback(
+    (payload: { startDate: string; endDate: string }) => {
+      const created: BudgetCycle = {
+        id: generateId('cycle'),
+        name: formatCycleRangeName(payload.startDate, payload.endDate),
+        startDate: payload.startDate,
+        endDate: payload.endDate,
+        initialBudget: 0,
+        createdAt: Date.now(),
+      };
+      setCycles((prev) => {
+        const next = [...prev, created];
+        void ledgerStorage.saveCycles(next);
+        return next;
+      });
+      setActiveCycleId(created.id);
+      void ledgerStorage.saveActiveCycleId(created.id);
+      handleUpdateStatsViewState((prev) => ({
+        ...prev,
+        selectedCycleId: created.id,
+      }));
+    },
+    [handleUpdateStatsViewState],
+  );
+
+  const handleDeleteCycle = useCallback(
+    (cycleId: string) => {
+      const nextCycles = cycles.filter((c) => c.id !== cycleId);
+      const orderedRemaining = sortCyclesChronologically(nextCycles);
+      const nextActiveId =
+        activeCycleId === cycleId
+          ? orderedRemaining[orderedRemaining.length - 1]?.id ?? null
+          : activeCycleId;
+
+      setCycles(nextCycles);
+      setActiveCycleId(nextActiveId);
+      void ledgerStorage.saveCycles(nextCycles);
+      void ledgerStorage.saveActiveCycleId(nextActiveId);
+
+      const hasCycles = hasAnyCycleHistory(nextCycles, budgets);
+      handleUpdateStatsViewState((prev) => ({
+        ...prev,
+        dimension: normalizeDimension(prev.dimension, hasCycles),
+        selectedCycleId:
+          prev.selectedCycleId === cycleId
+            ? nextActiveId
+            : prev.selectedCycleId,
+      }));
+    },
+    [cycles, activeCycleId, budgets, handleUpdateStatsViewState],
+  );
+
   // Backup & Restore
   const handleExportBackup = useCallback(async () => {
     const data = await ledgerStorage.exportBackup();
@@ -467,6 +535,9 @@ export function App() {
           categories={categories}
           transactions={transactions}
           budgetRules={budgets}
+          onSelectCycle={handleSelectCycle}
+          onCreateCycle={handleCreateCycle}
+          onDeleteCycle={handleDeleteCycle}
           onSaveBudgetRule={handleSaveBudgetRule}
           onDeleteBudgetRule={handleDeleteBudgetRule}
           onEditTransaction={(tx) => {

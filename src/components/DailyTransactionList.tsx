@@ -278,9 +278,9 @@ function SwipeableTransactionRow({
   return (
     <div
       data-swipe-row-id={tx.id}
-      className="relative overflow-hidden rounded-full isolate"
+      className="relative overflow-x-clip rounded-2xl isolate"
     >
-      {/* Right-side full-pill action buttons revealed naturally as the capsule slides left */}
+      {/* Right-side full-pill action buttons revealed naturally as the open row slides left */}
       {canSwipe && (
         <div
           aria-hidden={!isOpen}
@@ -308,7 +308,7 @@ function SwipeableTransactionRow({
                 onDuplicate(tx);
                 onClose();
               }}
-              className="flex-1 h-[44px] px-3.5 rounded-full bg-white/[0.16] border border-white/[0.24] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] text-white text-[12px] font-semibold leading-none whitespace-nowrap flex items-center justify-center hover:bg-white/[0.22] active:scale-95 transition-all duration-200 ease-out"
+              className="flex-1 h-[40px] px-3.5 rounded-full bg-white/[0.16] border border-white/[0.24] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] text-white text-[12px] font-semibold leading-none whitespace-nowrap flex items-center justify-center hover:bg-white/[0.22] active:scale-95 transition-all duration-200 ease-out"
             >
               再记
             </button>
@@ -327,7 +327,7 @@ function SwipeableTransactionRow({
                   onRequestDelete();
                 }
               }}
-              className={`flex-1 h-[44px] px-3.5 rounded-full backdrop-blur-xl border text-[12px] leading-none whitespace-nowrap flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
+              className={`flex-1 h-[40px] px-3.5 rounded-full backdrop-blur-xl border text-[12px] leading-none whitespace-nowrap flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
                 isConfirmingDelete
                   ? 'bg-[#E0434B] text-white border-[#E0434B] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.22)] active:bg-[#C9363E]'
                   : 'bg-[#E0434B]/[0.22] text-[#F25C61] border-[#E0434B]/[0.38] font-semibold hover:bg-[#E0434B]/[0.28]'
@@ -339,7 +339,7 @@ function SwipeableTransactionRow({
         </div>
       )}
 
-      {/* Standalone full-pill luminous transaction capsule nested inside the frosted daily card */}
+      {/* Open frameless transaction row nested inside the frosted daily card */}
       <div
         role="button"
         tabIndex={0}
@@ -356,21 +356,23 @@ function SwipeableTransactionRow({
             ? 'none'
             : `transform ${SWIPE_DURATION_MS}ms ${SWIPE_SPRING}, background-color 150ms ease`,
         }}
-        className={`relative z-10 w-full text-left rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3 flex items-center gap-3 hover:bg-white/[0.11] active:bg-white/[0.13] transition-colors select-none will-change-transform cursor-pointer ${
+        className={`relative z-10 w-full text-left py-2 px-1 rounded-2xl flex items-center gap-3 hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors select-none will-change-transform cursor-pointer ${
           isDragging ? 'transition-none' : ''
         }`}
       >
-        <CategoryIcon
-          name={category?.icon ?? 'Tag'}
-          className="w-5 h-5 text-white/90 shrink-0"
-          strokeWidth={2}
-        />
+        <div className="w-10 h-10 rounded-full bg-white/[0.09] flex items-center justify-center shrink-0">
+          <CategoryIcon
+            name={category?.icon ?? 'Tag'}
+            className="w-5 h-5 text-white/90"
+            strokeWidth={2}
+          />
+        </div>
 
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-semibold text-white leading-tight truncate">
+          <div className="text-[15px] font-semibold text-white leading-tight truncate">
             {category?.name ?? '未分类'}
           </div>
-          <div className="text-[11px] text-white/55 leading-tight truncate mt-0.5 tabular-nums">
+          <div className="text-[12px] text-white/50 leading-tight truncate mt-0.5 tabular-nums">
             {metaText}
           </div>
         </div>
@@ -504,11 +506,11 @@ export function DailyTransactionList({
       {dailyGroups.map((group) => (
         <div
           key={group.date}
-          className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-3"
+          className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] px-4 py-4"
         >
           {/* Single-day header tucked inside the top of the daily glass card */}
-          <div className="px-2 pt-0.5 pb-2.5 flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-white/65 tabular-nums">
+          <div className="px-1 pb-3 flex items-center justify-between gap-2">
+            <span className="text-[14px] font-semibold text-white/75 tabular-nums">
               {group.label}
             </span>
             <div className="flex items-center gap-3 text-[12px] tabular-nums">
@@ -543,8 +545,8 @@ export function DailyTransactionList({
             </div>
           </div>
 
-          {/* Independent full-pill transaction capsules nested inside the card */}
-          <div className="space-y-2">
+          {/* Open frameless transaction rows separated naturally by vertical rhythm */}
+          <div className="space-y-1.5">
             {group.items.map((tx) => (
               <SwipeableTransactionRow
                 key={tx.id}

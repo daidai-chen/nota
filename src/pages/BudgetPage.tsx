@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Target } from 'lucide-react';
+import { CalendarRange, ChevronDown, Plus } from 'lucide-react';
 import type {
   BudgetCycle,
   BudgetPeriod,
@@ -7,7 +7,7 @@ import type {
   Category,
   Transaction,
 } from '../types/ledger';
-import { formatSmartAmount } from '../core/budget';
+import { formatCycleRangeName, formatSmartAmount } from '../core/budget';
 import {
   createImplicitCycleBudgetRule,
   getBudgetRuleSnapshot,
@@ -20,6 +20,7 @@ import {
   type BudgetFormPreset,
 } from '../components/BudgetFormDrawer';
 import { BudgetDetailDrawer } from '../components/BudgetDetailDrawer';
+import { CycleManageDrawer } from '../components/CycleManageDrawer';
 
 interface BudgetPageProps {
   today: string;
@@ -28,6 +29,9 @@ interface BudgetPageProps {
   categories: Category[];
   transactions: Transaction[];
   budgetRules: BudgetRule[];
+  onSelectCycle: (cycleId: string) => void;
+  onCreateCycle: (payload: { startDate: string; endDate: string }) => void;
+  onDeleteCycle: (cycleId: string) => void;
   onSaveBudgetRule: (payload: {
     id?: string;
     categoryId: string | null;
@@ -114,6 +118,9 @@ export function BudgetPage({
   categories,
   transactions,
   budgetRules,
+  onSelectCycle,
+  onCreateCycle,
+  onDeleteCycle,
   onSaveBudgetRule,
   onDeleteBudgetRule,
   onEditTransaction,
@@ -124,13 +131,14 @@ export function BudgetPage({
   const [editingRule, setEditingRule] = useState<BudgetRule | null>(null);
   const [formPreset, setFormPreset] = useState<BudgetFormPreset | null>(null);
   const [detailRuleId, setDetailRuleId] = useState<string | null>(null);
+  const [cycleDrawerOpen, setCycleDrawerOpen] = useState(false);
 
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
     [categories],
   );
 
-  // Explicit total budget rule takes priority; otherwise seamlessly inherit legacy activeCycle
+  // Explicit total budget rule takes priority; otherwise seamlessly inherit legacy activeCycle with initialBudget > 0
   const explicitTotalRule = useMemo(
     () => budgetRules.find((r) => r.categoryId === null) ?? null,
     [budgetRules],
@@ -138,7 +146,7 @@ export function BudgetPage({
 
   const implicitCycleRule = useMemo(() => {
     if (explicitTotalRule) return null;
-    if (activeCycle) {
+    if (activeCycle && activeCycle.initialBudget > 0) {
       return createImplicitCycleBudgetRule(activeCycle);
     }
     return null;
@@ -218,6 +226,36 @@ export function BudgetPage({
         </button>
       </header>
 
+      {/* Centered Living-Expense Cycle Switcher / Creator Pill */}
+      <div className="flex justify-center">
+        <button
+          type="button"
+          aria-label={activeCycle ? '切换或新建生活费周期' : '设置生活费周期'}
+          onClick={() => setCycleDrawerOpen(true)}
+          className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-[12.5px] font-semibold text-white/90 hover:bg-white/[0.15] active:scale-95 transition-all tabular-nums max-w-full"
+        >
+          <CalendarRange
+            className="w-3.5 h-3.5 text-white/75 shrink-0"
+            strokeWidth={2}
+          />
+          <span className="truncate">
+            {activeCycle
+              ? activeCycle.name ||
+                formatCycleRangeName(
+                  activeCycle.startDate,
+                  activeCycle.endDate,
+                )
+              : '+ 设置生活费周期'}
+          </span>
+          {activeCycle && (
+            <ChevronDown
+              className="w-3.5 h-3.5 text-white/60 shrink-0"
+              strokeWidth={2.2}
+            />
+          )}
+        </button>
+      </div>
+
       {/* Top Full-Width Total Budget Hero Card */}
       {totalRule && totalSnapshot ? (
         <button
@@ -227,15 +265,9 @@ export function BudgetPage({
         >
           {/* Top Row */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Target
-                className="w-[18px] h-[18px] text-white/90 shrink-0"
-                strokeWidth={2}
-              />
-              <span className="hero-legible text-[15px] font-bold text-white truncate">
-                总预算
-              </span>
-            </div>
+            <span className="hero-legible text-[15px] font-bold text-white truncate min-w-0">
+              总预算
+            </span>
             <span className="hero-legible text-[12px] font-semibold text-white/55 tabular-nums shrink-0">
               {getDaysBadgeText(totalSnapshot)}
             </span>
@@ -295,15 +327,9 @@ export function BudgetPage({
         >
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2">
-                <Target
-                  className="w-5 h-5 text-white/85 shrink-0"
-                  strokeWidth={2}
-                />
-                <span className="hero-legible text-[16px] font-bold text-white">
-                  尚未设定总预算
-                </span>
-              </div>
+              <span className="hero-legible block text-[16px] font-bold text-white">
+                尚未设定总预算
+              </span>
               <p className="hero-legible text-[12.5px] text-white/60 leading-relaxed">
                 设定每期总支出上限，实时对照消费节奏与时间进度
               </p>
@@ -390,7 +416,19 @@ export function BudgetPage({
         </section>
       )}
 
-      {/* Fill-in-the-blank Budget Form Drawer */}
+      {/* Living-Expense Cycle Management Drawer */}
+      <CycleManageDrawer
+        open={cycleDrawerOpen}
+        today={today}
+        cycles={cycles}
+        activeCycleId={activeCycle?.id ?? null}
+        onClose={() => setCycleDrawerOpen(false)}
+        onSelectCycle={onSelectCycle}
+        onCreateCycle={onCreateCycle}
+        onDeleteCycle={onDeleteCycle}
+      />
+
+      {/* Structured Budget Form Drawer */}
       <BudgetFormDrawer
         open={formOpen}
         today={today}
