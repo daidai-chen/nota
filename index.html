@@ -6,15 +6,49 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#1B293F" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F2F2F7" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta
-      name="apple-mobile-web-app-status-bar-style"
-      content="black-translucent"
-    />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Nota" />
+    <script>
+      (function () {
+        try {
+          var key = 'minimal_ledger_v1_theme_mode';
+          var raw = localStorage.getItem(key);
+          var mode =
+            raw === 'light' || raw === 'dark' || raw === 'system'
+              ? raw
+              : 'system';
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved =
+            mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+          var isDark = resolved === 'dark';
+          var bg = isDark ? '#000000' : '#F2F2F7';
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.setAttribute('data-theme', resolved);
+          root.style.colorScheme = resolved;
+          root.style.backgroundColor = bg;
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) metaTheme.setAttribute('content', bg);
+          var metaScheme = document.querySelector('meta[name="color-scheme"]');
+          if (metaScheme) metaScheme.setAttribute('content', resolved);
+          var metaStatus = document.querySelector(
+            'meta[name="apple-mobile-web-app-status-bar-style"]',
+          );
+          if (metaStatus) {
+            metaStatus.setAttribute(
+              'content',
+              isDark ? 'black-translucent' : 'default',
+            );
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

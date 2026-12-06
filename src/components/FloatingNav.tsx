@@ -384,7 +384,7 @@ export function FloatingNav({
   return (
     <nav
       aria-label="底部导航"
-      className="fixed left-1/2 -translate-x-1/2 z-40 bottom-[max(12px,calc(env(safe-area-inset-bottom)-12px))]"
+      className="fixed left-1/2 -translate-x-1/2 z-40 bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))]"
     >
       <div
         ref={trackRef}
@@ -393,12 +393,12 @@ export function FloatingNav({
         onPointerUp={(e) => finishGesture(e, false)}
         onPointerCancel={(e) => finishGesture(e, true)}
         style={{ touchAction: 'none' }}
-        className="relative w-[324px] max-w-[calc(100vw-24px)] h-[62px] rounded-full p-[4px] bg-white/[0.14] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.22] shadow-[0_12px_32px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)] grid grid-cols-5 select-none"
+        className="liquid-glass-nav relative w-[324px] max-w-[calc(100vw-24px)] h-[62px] rounded-full p-[4px] bg-white/[0.74] dark:bg-[#242426]/[0.76] backdrop-blur-[28px] backdrop-saturate-[1.6] border border-black/[0.08] dark:border-white/[0.14] shadow-[0_10px_30px_rgba(17,19,21,0.10),0_2px_8px_rgba(17,19,21,0.05),inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.20)] grid grid-cols-5 select-none"
       >
-        {/* Luminous translucent frosted-glass sliding droplet (z-10, glides seamlessly behind center '+' button) */}
+        {/* Specular sliding droplet (no nested backdrop-filter to prevent glass-on-glass Safari compositing artifacts) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute z-10 top-[4px] bottom-[4px] left-[4px] w-[calc((100%-8px)/5)] will-change-transform"
+          className="liquid-glass-nav-slider pointer-events-none absolute z-10 top-[4px] bottom-[4px] left-[4px] w-[calc((100%-8px)/5)] will-change-transform"
           style={{
             transform: `translate3d(${thumbTranslateX}, 0, 0)`,
             transition: isDragging
@@ -407,7 +407,7 @@ export function FloatingNav({
           }}
         >
           <div
-            className="w-full h-full rounded-full bg-white/[0.34] backdrop-blur-md border border-white/45 shadow-[0_0_12px_rgba(255,255,255,0.22),0_4px_12px_rgba(0,0,0,0.14),inset_0_1px_1px_rgba(255,255,255,0.65)] transition-transform duration-200"
+            className="liquid-glass-thumb w-full h-full rounded-full bg-black/[0.09] dark:bg-white/[0.18] border border-black/[0.05] dark:border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.72)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-transform duration-200"
             style={{
               transform: isDragging ? 'scale(1.12)' : 'scale(1)',
               transitionTimingFunction: SPRING_CURVE,
@@ -427,7 +427,7 @@ export function FloatingNav({
                   data-nav-action="add"
                   aria-label={slot.label}
                   onClick={onQuickAdd}
-                  className="w-[46px] h-[46px] rounded-full bg-white text-[var(--theme-ink)] shadow-[0_4px_16px_rgba(255,255,255,0.22)] flex items-center justify-center active:scale-[0.92] transition-transform focus:outline-none"
+                  className="w-[46px] h-[46px] rounded-full bg-[#111315] text-white dark:bg-white dark:text-black shadow-[0_4px_14px_rgba(17,19,21,0.22)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.45)] flex items-center justify-center active:scale-[0.92] transition-transform focus:outline-none"
                 >
                   <Plus className="w-[22px] h-[22px]" strokeWidth={2.5} />
                 </button>
@@ -448,9 +448,9 @@ export function FloatingNav({
                 if (gestureRef.current.suppressNextClick) return;
                 onChange(slot.id);
               }}
-              className="relative z-[15] h-full rounded-full flex items-center justify-center text-white focus:outline-none touch-none"
+              className="relative z-[15] h-full rounded-full flex items-center justify-center text-[#111315] dark:text-white focus:outline-none touch-none"
             >
-              <Icon className="w-6 h-6" strokeWidth={2.1} />
+              <Icon className="w-6 h-6" strokeWidth={isActive ? 2.3 : 1.9} />
             </button>
           );
         })}

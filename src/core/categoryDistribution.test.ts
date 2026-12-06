@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES, type Transaction } from '../types/ledger';
 import {
   DONUT_CENTER,
+  DONUT_DARK_PALETTE,
   DONUT_INNER_RADIUS,
+  DONUT_LIGHT_PALETTE,
   DONUT_OUTER_RADIUS,
   DONUT_PARALLEL_GAP_PX,
   buildCategoryDistribution,
   formatDistributionPercent,
-  getDonutIconColor,
+  getDonutSliceColor,
   getDonutSliceOpacity,
   shouldShowSliceIcon,
 } from './categoryDistribution';
@@ -42,12 +44,18 @@ describe('categoryDistribution', () => {
     expect(getDonutSliceOpacity(12)).toBe(0.08);
   });
 
-  it('auto-inverts icon color at opacity >= 0.55 threshold', () => {
-    expect(getDonutIconColor(0.82)).toBe('var(--theme-ink)');
-    expect(getDonutIconColor(0.62)).toBe('var(--theme-ink)');
-    expect(getDonutIconColor(0.55)).toBe('var(--theme-ink)');
-    expect(getDonutIconColor(0.45)).toBe('rgba(255, 255, 255, 0.92)');
-    expect(getDonutIconColor(0.12)).toBe('rgba(255, 255, 255, 0.92)');
+  it('returns monochrome light and dark step palettes for donut slices', () => {
+    expect(getDonutSliceColor(0, 'light')).toBe(DONUT_LIGHT_PALETTE[0]);
+    expect(getDonutSliceColor(3, 'light')).toBe(DONUT_LIGHT_PALETTE[3]);
+    expect(getDonutSliceColor(9, 'light')).toBe(
+      DONUT_LIGHT_PALETTE[DONUT_LIGHT_PALETTE.length - 1],
+    );
+
+    expect(getDonutSliceColor(0, 'dark')).toBe(DONUT_DARK_PALETTE[0]);
+    expect(getDonutSliceColor(3, 'dark')).toBe(DONUT_DARK_PALETTE[3]);
+    expect(getDonutSliceColor(9, 'dark')).toBe(
+      DONUT_DARK_PALETTE[DONUT_DARK_PALETTE.length - 1],
+    );
   });
 
   it('shows icons only on slices with >= 10% share', () => {
@@ -77,7 +85,6 @@ describe('categoryDistribution', () => {
     const [only] = result.items;
     expect(only.isFullCircle).toBe(true);
     expect(only.opacity).toBe(0.82);
-    expect(only.iconColor).toBe('var(--theme-ink)');
     expect(only.showIcon).toBe(true);
     expect(only.path.match(/\bA\b/g)?.length).toBe(4);
     expect(only.iconX).toBeCloseTo(DONUT_CENTER, 3);
@@ -129,13 +136,6 @@ describe('categoryDistribution', () => {
       true,
       false,
       false,
-    ]);
-    expect(expenseRes.items.map((i) => i.iconColor)).toEqual([
-      'var(--theme-ink)',
-      'var(--theme-ink)',
-      'rgba(255, 255, 255, 0.92)',
-      'rgba(255, 255, 255, 0.92)',
-      'rgba(255, 255, 255, 0.92)',
     ]);
 
     // Verify no slice ever inverts (even the 0.2% tiny slice)

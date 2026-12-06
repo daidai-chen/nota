@@ -442,15 +442,15 @@ export function DailyExpenseChart({
   };
 
   return (
-    <section className="bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-[24px] p-5">
+    <section className="surface-card border border-[var(--border-hairline)] p-5">
       {/* Header: title + optional active category filter pill */}
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2 min-w-0">
-          <h2 className="text-[15px] font-bold text-white shrink-0">
+          <h2 className="text-[15px] font-bold text-[var(--text-primary)] shrink-0">
             支出明细
           </h2>
           {isMonthly && (
-            <span className="text-[11px] font-medium text-white/50">
+            <span className="text-[11px] font-medium text-[var(--text-secondary)]">
               按月统计
             </span>
           )}
@@ -459,7 +459,7 @@ export function DailyExpenseChart({
               type="button"
               onClick={onClearFilter}
               aria-label={`清除${filterCategoryName}筛选`}
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-[var(--theme-ink)] text-[11px] font-bold shadow-sm active:opacity-80 transition-opacity max-w-[160px]"
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[11px] font-bold shadow-sm active:opacity-80 transition-opacity max-w-[160px]"
             >
               <span className="truncate">{filterCategoryName}</span>
               <X className="w-3 h-3 shrink-0" />
@@ -470,7 +470,7 @@ export function DailyExpenseChart({
 
       {!hasExpense || buckets.length === 0 ? (
         <div className="h-[164px] flex items-center justify-center">
-          <p className="text-[13px] text-white/55">暂无支出数据</p>
+          <p className="text-[13px] text-[var(--text-secondary)]">暂无支出数据</p>
         </div>
       ) : (
         <div>
@@ -484,29 +484,29 @@ export function DailyExpenseChart({
             {!isSingleBucket && (
               <>
                 <div
-                  className="absolute inset-x-0 border-t border-dashed border-white/25 pointer-events-none z-10"
+                  className="absolute inset-x-0 border-t border-dashed border-black/15 dark:border-white/25 pointer-events-none z-10"
                   style={{ bottom: `${avgHeightPx}px` }}
                   aria-hidden="true"
                 />
                 <div
-                  className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-black/35 border border-white/[0.12] backdrop-blur-md"
+                  className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
                   style={{ bottom: `${avgHeightPx + 3}px` }}
                 >
-                  <span className="text-[10px] font-medium text-white/65 leading-none">
+                  <span className="text-[11px] font-medium text-[var(--text-secondary)] leading-none">
                     {isMonthly ? '月均' : '平均'}
                   </span>
-                  <span className="text-[11px] font-bold text-white tabular-nums leading-none">
+                  <span className="text-[11px] font-bold text-[var(--text-primary)] tabular-nums leading-none">
                     ¥{formatSmartAmount(averageExpense)}
                   </span>
                 </div>
               </>
             )}
 
-            {/* Selected Bucket Pure White Pearl Tooltip Bubble + White Vertical Connector Stem */}
+            {/* Selected Bucket Monochrome Tooltip Bubble + Vertical Connector Stem */}
             {selectedBucket && (
               <>
                 <div
-                  className={`absolute w-px bg-white/75 pointer-events-none z-10 ${
+                  className={`absolute w-px bg-black/40 dark:bg-white/65 pointer-events-none z-10 ${
                     isScrubbing ? 'transition-none' : 'transition-all duration-150'
                   }`}
                   style={{
@@ -528,11 +528,11 @@ export function DailyExpenseChart({
                     handleOpenBucketDetail();
                   }}
                   aria-label={`查看 ${selectedBucket.label} 收支明细`}
-                  className={`absolute top-0 z-20 bg-white text-[var(--theme-ink)] rounded-[14px] pl-2.5 ${
+                  className={`absolute top-0 z-20 bg-[var(--accent-bg)] text-[var(--accent-text)] rounded-[14px] pl-2.5 ${
                     canOpenDetail
                       ? 'pr-1.5 pointer-events-auto cursor-pointer active:scale-95'
                       : 'pr-2.5 pointer-events-none'
-                  } py-1.5 shadow-lg whitespace-nowrap inline-flex items-center gap-1 ${
+                  } py-1.5 shadow-md whitespace-nowrap inline-flex items-center gap-1 ${
                     isScrubbing
                       ? 'transition-none'
                       : 'transition-[left,transform] duration-150'
@@ -547,7 +547,7 @@ export function DailyExpenseChart({
                   }
                 >
                   <div className="text-center">
-                    <div className="text-[10px] font-semibold opacity-65 leading-tight tabular-nums">
+                    <div className="text-[11px] font-semibold opacity-70 leading-tight tabular-nums">
                       {selectedBucket.label}
                     </div>
                     <div className="text-[13px] font-extrabold tabular-nums leading-tight mt-0.5">
@@ -556,7 +556,7 @@ export function DailyExpenseChart({
                   </div>
                   {canOpenDetail && (
                     <ChevronRight
-                      className="w-3.5 h-3.5 opacity-45 shrink-0"
+                      className="w-3.5 h-3.5 opacity-55 shrink-0"
                       strokeWidth={2.4}
                       aria-hidden="true"
                     />
@@ -567,7 +567,7 @@ export function DailyExpenseChart({
 
             {/* Dashed Baseline */}
             <div
-              className="absolute inset-x-0 bottom-0 border-b border-dashed border-white/20 pointer-events-none"
+              className="absolute inset-x-0 bottom-0 border-b border-dashed border-black/15 dark:border-white/20 pointer-events-none"
               aria-hidden="true"
             />
 
@@ -608,8 +608,8 @@ export function DailyExpenseChart({
                             : 'transition-all duration-200'
                         } ${
                           isSelected
-                            ? 'bg-white shadow-[0_0_10px_rgba(255,255,255,0.55)]'
-                            : 'bg-white/25 group-hover:bg-white/45'
+                            ? 'bg-[#111315] dark:bg-white'
+                            : 'bg-[#8E95A2] group-hover:bg-[#59606B] dark:bg-[#71717A] dark:group-hover:bg-[#A1A1AA]'
                         }`}
                         style={{ height: `${barHeightPx}px` }}
                       />
@@ -654,7 +654,7 @@ export function DailyExpenseChart({
               return (
                 <span
                   key={bucket.key}
-                  className="absolute top-0 text-[11px] font-medium text-white/55 tabular-nums whitespace-nowrap"
+                  className="absolute top-0 text-[11px] font-medium text-[var(--text-secondary)] tabular-nums whitespace-nowrap"
                   style={positionStyle}
                 >
                   {bucket.tickLabel}

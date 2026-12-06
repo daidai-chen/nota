@@ -141,17 +141,17 @@ export function CycleManageDrawer({
         type="button"
         aria-label="关闭"
         onClick={onClose}
-        className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform shrink-0"
+        className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform shrink-0"
       >
         <X className="w-4 h-4" strokeWidth={2.2} />
       </button>
 
       <div className="flex items-center gap-1.5 min-w-0">
         <CalendarRange
-          className="w-[17px] h-[17px] text-white/85 shrink-0"
+          className="w-[17px] h-[17px] text-[var(--text-primary)] shrink-0"
           strokeWidth={2}
         />
-        <h2 className="text-[15px] font-extrabold text-white tracking-tight truncate">
+        <h2 className="text-[15px] font-extrabold text-[var(--text-primary)] tracking-tight truncate">
           生活费周期
         </h2>
       </div>
@@ -178,10 +178,10 @@ export function CycleManageDrawer({
         {sortedCyclesDesc.length > 0 && (
           <section aria-label="已建生活费周期" className="space-y-2">
             <div className="px-1 flex items-center justify-between">
-              <span className="text-[12px] font-medium text-white/50">
+              <span className="text-[12px] font-medium text-[var(--text-secondary)]">
                 切换周期（同步统计页）
               </span>
-              <span className="text-[11px] font-medium text-white/40 tabular-nums">
+              <span className="text-[11px] font-medium text-[var(--text-tertiary)] tabular-nums">
                 共 {sortedCyclesDesc.length} 期
               </span>
             </div>
@@ -203,8 +203,8 @@ export function CycleManageDrawer({
                     key={cycle.id}
                     className={`rounded-[22px] border px-3.5 py-3 flex items-center justify-between gap-2.5 transition-colors ${
                       isActive
-                        ? 'bg-white/[0.12] border-white/[0.28] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
-                        : 'bg-white/[0.05] border-white/[0.09] hover:bg-white/[0.08]'
+                        ? 'bg-[var(--bg-subtle)] border-black/15 dark:border-white/25'
+                        : 'bg-[var(--bg-subtle)]/70 border-transparent'
                     }`}
                   >
                     <button
@@ -218,17 +218,17 @@ export function CycleManageDrawer({
                       className="min-w-0 flex-1 text-left"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[14.5px] font-bold text-white tabular-nums truncate">
+                        <span className="text-[14.5px] font-bold text-[var(--text-primary)] tabular-nums truncate">
                           {label}
                         </span>
                         {isActive && (
-                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white text-[var(--theme-ink)] text-[10.5px] font-bold shrink-0">
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[11px] font-bold shrink-0">
                             <Check className="w-3 h-3" strokeWidth={2.8} />
                             当前
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-[11.5px] text-white/50 tabular-nums truncate">
+                      <div className="mt-0.5 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
                         {cycle.startDate} ~ {cycle.endDate} · 共 {days} 天
                       </div>
                     </button>
@@ -247,8 +247,8 @@ export function CycleManageDrawer({
                       }}
                       className={`shrink-0 rounded-full transition-all active:scale-95 flex items-center justify-center ${
                         isConfirming
-                          ? 'h-8 px-3 bg-[#E0434B] text-white text-[12px] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.28)]'
-                          : 'w-8 h-8 bg-white/[0.06] border border-white/[0.09] text-white/55 hover:bg-[#E0434B]/[0.20] hover:text-[#F25C61] hover:border-[#E0434B]/[0.36]'
+                          ? 'h-8 px-3 bg-[var(--danger-bg)] text-white text-[12px] font-bold shadow-sm'
+                          : 'w-8 h-8 bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger-text)]'
                       }`}
                     >
                       {isConfirming ? (
@@ -272,25 +272,25 @@ export function CycleManageDrawer({
               e.stopPropagation();
               handleQuickRenew();
             }}
-            className="w-full rounded-[22px] bg-white/[0.10] border border-white/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.14] active:scale-[0.985] transition-all"
+            className="w-full rounded-[22px] bg-[var(--bg-subtle)] px-4 py-3.5 flex items-center justify-between gap-3 text-left active:scale-[0.985] transition-all"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-white/[0.12] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[var(--bg-surface)] flex items-center justify-center shrink-0">
                 <RotateCw
-                  className="w-4 h-4 text-white/90"
+                  className="w-4 h-4 text-[var(--text-primary)]"
                   strokeWidth={2.2}
                 />
               </div>
               <div className="min-w-0">
-                <div className="text-[13.5px] font-bold text-white truncate">
+                <div className="text-[13.5px] font-bold text-[var(--text-primary)] truncate">
                   沿用上期 {renewalPreset.days} 天开启新周期
                 </div>
-                <div className="text-[11.5px] text-white/55 tabular-nums truncate mt-0.5">
+                <div className="text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate mt-0.5">
                   {renewalPreset.rangeLabel}（{renewalPreset.startDate} 起）
                 </div>
               </div>
             </div>
-            <span className="px-3 py-1 rounded-full bg-white text-[var(--theme-ink)] text-[11.5px] font-bold shrink-0">
+            <span className="px-3 py-1 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[11.5px] font-bold shrink-0">
               开启
             </span>
           </button>
@@ -300,14 +300,14 @@ export function CycleManageDrawer({
         <form
           onSubmit={handleSubmit}
           onClick={(e) => e.stopPropagation()}
-          className="rounded-[24px] bg-white/[0.05] border border-white/[0.10] p-4 space-y-3.5"
+          className="rounded-[24px] bg-[var(--bg-subtle)] p-4 space-y-3.5"
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[13.5px] font-bold text-white">
+            <h3 className="text-[13.5px] font-bold text-[var(--text-primary)]">
               新建生活费周期
             </h3>
             {selectedDays > 0 && (
-              <span className="text-[11.5px] font-semibold text-white/55 tabular-nums">
+              <span className="text-[11.5px] font-semibold text-[var(--text-secondary)] tabular-nums">
                 共 {selectedDays} 天
               </span>
             )}
@@ -315,7 +315,7 @@ export function CycleManageDrawer({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-white/60">
+              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
                 开始日期
               </span>
               <input
@@ -329,13 +329,13 @@ export function CycleManageDrawer({
                   }
                   setError('');
                 }}
-                className="mt-1.5 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.08] border border-white/[0.14] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                className="mt-1.5 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[14px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
                 required
               />
             </label>
 
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-white/60">
+              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
                 结束日期
               </span>
               <input
@@ -346,14 +346,14 @@ export function CycleManageDrawer({
                   setEndDate(e.target.value);
                   setError('');
                 }}
-                className="mt-1.5 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.08] border border-white/[0.14] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                className="mt-1.5 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[14px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
                 required
               />
             </label>
           </div>
 
           {error && (
-            <p className="text-[12px] font-medium text-white/70 text-center">
+            <p className="text-[12px] font-medium text-[var(--danger-text)] text-center">
               {error}
             </p>
           )}
@@ -363,8 +363,8 @@ export function CycleManageDrawer({
             disabled={!isRangeValid}
             className={`w-full h-11 rounded-full text-[14px] font-bold transition-all ${
               isRangeValid
-                ? 'bg-white text-[var(--theme-ink)] shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98]'
-                : 'bg-white/[0.10] border border-white/[0.12] text-white/40 cursor-not-allowed'
+                ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] active:scale-[0.98]'
+                : 'bg-[var(--bg-surface)] text-[var(--text-tertiary)] cursor-not-allowed'
             }`}
           >
             保存并设为当前周期

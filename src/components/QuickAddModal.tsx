@@ -507,9 +507,9 @@ export function QuickAddModal({
     : 'translate3d(0, 100%, 0)';
 
   const digitKeyClass =
-    'h-[46px] rounded-[16px] bg-white/[0.08] border border-white/[0.06] text-[19px] font-semibold text-white tabular-nums active:scale-[0.96] active:bg-white/[0.18] transition-transform flex items-center justify-center';
+    'h-[46px] rounded-[16px] bg-[var(--bg-subtle)] text-[19px] font-semibold text-[var(--text-primary)] tabular-nums active:scale-[0.96] active:opacity-75 transition-all flex items-center justify-center';
   const funcKeyClass =
-    'h-[46px] rounded-[16px] bg-white/[0.13] border border-white/[0.10] text-white active:scale-[0.96] active:bg-white/[0.22] transition-transform flex items-center justify-center';
+    'h-[46px] rounded-[16px] bg-[var(--bg-subtle)] text-[var(--text-primary)] active:scale-[0.96] active:opacity-75 transition-all flex items-center justify-center';
 
   return (
     <div
@@ -519,7 +519,7 @@ export function QuickAddModal({
       {/* Dimmed Backdrop with drag-synced opacity */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-[2px]"
         style={{
           opacity: backdropOpacity,
           transition: isDragging
@@ -543,7 +543,7 @@ export function QuickAddModal({
             }
           }
         }}
-        className="relative w-full max-w-[480px] h-[calc(100dvh-env(safe-area-inset-top)-8px)] max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] flex flex-col bg-[#121524]/[0.92] backdrop-blur-2xl rounded-t-[36px] border-t border-white/[0.16] shadow-[0_-16px_48px_rgba(0,0,0,0.45)] text-white px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] will-change-transform"
+        className="relative w-full max-w-[480px] h-[calc(100dvh-env(safe-area-inset-top)-8px)] max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] flex flex-col bg-[var(--bg-surface)] rounded-t-[36px] border-t border-[var(--border-hairline)] shadow-[0_-12px_36px_rgba(17,19,21,0.12)] dark:shadow-[0_-16px_48px_rgba(0,0,0,0.65)] text-[var(--text-primary)] px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] will-change-transform"
         style={{
           transform: sheetTransform,
           transition: isDragging
@@ -561,7 +561,7 @@ export function QuickAddModal({
           }`}
         >
           {toastText && (
-            <div className="px-4 py-1.5 rounded-full bg-white/95 text-[var(--theme-ink)] border border-white/40 text-[12px] font-bold shadow-[0_8px_24px_rgba(0,0,0,0.4)] whitespace-nowrap tabular-nums backdrop-blur-xl">
+            <div className="px-4 py-1.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[12px] font-bold shadow-[0_8px_24px_rgba(0,0,0,0.22)] whitespace-nowrap tabular-nums">
               {toastText}
             </div>
           )}
@@ -580,7 +580,7 @@ export function QuickAddModal({
           <div className="pt-1 pb-2.5 flex justify-center">
             <div
               aria-hidden="true"
-              className="w-9 h-1 rounded-full bg-white/25"
+              className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20"
             />
           </div>
 
@@ -588,14 +588,14 @@ export function QuickAddModal({
           <div className="flex items-center justify-between">
             <div className="w-9" aria-hidden="true" />
 
-            <div className="bg-white/[0.08] p-1 rounded-full border border-white/[0.12] inline-flex items-center">
+            <div className="bg-[var(--bg-subtle)] p-1 rounded-full inline-flex items-center">
               <button
                 type="button"
                 onClick={() => handleSwitchType('expense')}
                 className={`px-5 py-1.5 rounded-full text-[13px] transition-all ${
                   type === 'expense'
-                    ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
-                    : 'text-white/65 font-medium'
+                    ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-bold shadow-sm'
+                    : 'text-[var(--text-secondary)] font-medium'
                 }`}
               >
                 支出
@@ -605,8 +605,8 @@ export function QuickAddModal({
                 onClick={() => handleSwitchType('income')}
                 className={`px-5 py-1.5 rounded-full text-[13px] transition-all ${
                   type === 'income'
-                    ? 'bg-white text-[var(--theme-ink)] font-bold shadow-sm'
-                    : 'text-white/65 font-medium'
+                    ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-bold shadow-sm'
+                    : 'text-[var(--text-secondary)] font-medium'
                 }`}
               >
                 收入
@@ -617,7 +617,7 @@ export function QuickAddModal({
               type="button"
               aria-label="关闭"
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
+              className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform"
             >
               <X className="w-4 h-4" />
             </button>
@@ -625,16 +625,16 @@ export function QuickAddModal({
 
           {/* Amount / Expression Display */}
           <div className="mt-2 mb-1.5 px-2 flex items-baseline justify-between gap-2 min-h-[44px]">
-            <span className="text-[13px] font-medium text-white/60 shrink-0">
+            <span className="text-[13px] font-medium text-[var(--text-secondary)] shrink-0">
               {type === 'expense' ? '支出金额' : '收入金额'}
             </span>
             <div
               key={shakeCount}
-              className={`${amountSizeClass} font-extrabold tracking-tight tabular-nums leading-tight text-right truncate ${
-                type === 'income' ? 'text-white/85' : 'text-white'
-              } ${shakeCount > 0 && errorTip ? 'nota-shake' : ''}`}
+              className={`${amountSizeClass} font-extrabold tracking-tight tabular-nums leading-tight text-right truncate text-[var(--text-primary)] ${
+                shakeCount > 0 && errorTip ? 'nota-shake' : ''
+              }`}
             >
-              <span className="text-[20px] mr-0.5 font-bold opacity-75">
+              <span className="text-[20px] mr-0.5 font-bold text-[var(--text-secondary)]">
                 {type === 'income' ? '+¥' : '¥'}
               </span>
               {amountExpr}
@@ -643,7 +643,7 @@ export function QuickAddModal({
         </div>
 
         {errorTip && (
-          <p className="shrink-0 text-center text-[12px] font-medium text-white/75 mb-1.5">
+          <p className="shrink-0 text-center text-[12px] font-medium text-[var(--danger-text)] mb-1.5">
             {errorTip}
           </p>
         )}
@@ -681,20 +681,17 @@ export function QuickAddModal({
                 <div
                   className={`w-[64px] h-[64px] rounded-[19px] squircle flex items-center justify-center transition-colors duration-150 ${
                     selected
-                      ? 'bg-white text-[#141624]'
-                      : 'bg-[#222434] text-white/90'
+                      ? 'bg-[var(--accent-bg)]'
+                      : 'bg-[var(--bg-subtle)]'
                   }`}
                 >
-                  <CategoryIcon
-                    name={cat.icon}
-                    className="w-[26px] h-[26px]"
-                  />
+                  <CategoryIcon name={cat.icon} className="text-[30px]" />
                 </div>
                 <span
                   className={`mt-1.5 text-[11px] leading-tight truncate max-w-full transition-colors duration-150 ${
                     selected
-                      ? 'text-white font-bold'
-                      : 'text-white/65 font-medium'
+                      ? 'text-[var(--text-primary)] font-bold'
+                      : 'text-[var(--text-secondary)] font-medium'
                   }`}
                 >
                   {cat.name}
@@ -750,12 +747,12 @@ export function QuickAddModal({
                       ? { animationDelay: `${(idx % 3) * 70}ms` }
                       : {}),
                   }}
-                  className={`relative shrink-0 px-3 py-1 rounded-full border text-[12px] leading-snug whitespace-nowrap select-none transition-all duration-150 active:scale-95 ${
+                  className={`relative shrink-0 px-3.5 py-1.5 min-h-[32px] rounded-full border text-[12px] leading-snug whitespace-nowrap select-none transition-all duration-150 active:scale-95 ${
                     isManagingNotes
-                      ? 'nota-pill-wiggle bg-white/[0.12] text-white/90 border-white/25 font-medium'
+                      ? 'nota-pill-wiggle bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-hairline)] font-medium'
                       : isActive
-                        ? 'bg-white/[0.24] text-white border-white/45 font-semibold'
-                        : 'bg-white/[0.08] text-white/75 border-white/[0.12] hover:bg-white/[0.14] font-medium'
+                        ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-transparent font-semibold'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-transparent font-medium'
                   }`}
                 >
                   <span className="block max-w-[188px] truncate">
@@ -764,7 +761,7 @@ export function QuickAddModal({
                   {isManagingNotes && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#E0434B] text-white shadow-[0_2px_6px_rgba(0,0,0,0.35)] flex items-center justify-center"
+                      className="pointer-events-none absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[var(--danger-bg)] text-white shadow-sm flex items-center justify-center"
                     >
                       <X className="w-2.5 h-2.5" strokeWidth={3} />
                     </span>
@@ -783,7 +780,7 @@ export function QuickAddModal({
             onChange={(e) => setNote(e.target.value)}
             placeholder="写一句备注（选填）"
             maxLength={40}
-            className="w-full h-10 px-3.5 rounded-full bg-white/[0.07] border border-white/10 text-[13px] text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-white/25"
+            className="w-full h-10 px-3.5 rounded-full bg-[var(--bg-subtle)] border border-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
           />
         </div>
 
@@ -800,8 +797,8 @@ export function QuickAddModal({
               {digit}
             </button>
           ))}
-          <label className="relative h-[46px] rounded-[16px] bg-white/[0.13] border border-white/[0.10] text-white active:scale-[0.96] active:bg-white/[0.22] transition-transform flex flex-col items-center justify-center cursor-pointer px-1">
-            <Calendar className="w-3.5 h-3.5 text-white/65 mb-0.5" strokeWidth={2} />
+          <label className="relative h-[46px] rounded-[16px] bg-[var(--bg-subtle)] text-[var(--text-primary)] active:scale-[0.96] active:opacity-75 transition-all flex flex-col items-center justify-center cursor-pointer px-1">
+            <Calendar className="w-3.5 h-3.5 text-[var(--text-secondary)] mb-0.5" strokeWidth={2} />
             <span className="text-[11px] font-semibold leading-none tabular-nums truncate max-w-full">
               {formatCompactMonthDay(date)}
             </span>
@@ -812,7 +809,7 @@ export function QuickAddModal({
                 if (e.target.value) setDate(e.target.value);
               }}
               aria-label="选择日期"
-              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer [color-scheme:dark]"
+              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
             />
           </label>
 
@@ -884,10 +881,10 @@ export function QuickAddModal({
             type="button"
             aria-label="等于"
             onClick={() => handleKeyPress('=')}
-            className={`h-[46px] rounded-[16px] text-[22px] font-medium active:scale-[0.96] transition-all flex items-center justify-center border ${
+            className={`h-[46px] rounded-[16px] text-[22px] font-medium active:scale-[0.96] transition-all flex items-center justify-center ${
               hasOp
-                ? 'bg-white/[0.24] border-white/25 text-white'
-                : 'bg-white/[0.13] border-white/[0.10] text-white'
+                ? 'bg-[var(--accent-bg)] text-[var(--accent-text)]'
+                : 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'
             }`}
           >
             =
@@ -911,8 +908,8 @@ export function QuickAddModal({
                 }}
                 className={`h-12 rounded-full inline-flex items-center justify-center gap-1.5 text-[15px] transition-all active:scale-[0.98] shrink-0 ${
                   confirmDelete
-                    ? 'px-5 bg-[#E0434B] text-white font-bold shadow-sm active:bg-[#C9363E]'
-                    : 'px-5 bg-[#E0434B]/[0.18] text-[#F25C61] font-semibold active:bg-[#E0434B]/[0.26]'
+                    ? 'px-5 bg-[var(--danger-bg)] text-white font-bold shadow-sm'
+                    : 'px-5 bg-[var(--danger-soft)] text-[var(--danger-text)] font-semibold'
                 }`}
               >
                 <Trash2 className="w-4 h-4" />
@@ -922,7 +919,7 @@ export function QuickAddModal({
             <button
               type="button"
               onClick={() => handleSaveEntry(false)}
-              className="flex-1 h-12 rounded-full bg-white text-[var(--theme-ink)] text-[15px] font-bold tracking-wide shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98] transition-transform"
+              className="flex-1 h-12 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[15px] font-bold tracking-wide active:scale-[0.98] transition-transform"
             >
               保存
             </button>
@@ -932,14 +929,14 @@ export function QuickAddModal({
             <button
               type="button"
               onClick={() => handleSaveEntry(true)}
-              className="h-12 rounded-full bg-white/[0.12] border border-white/[0.12] text-white text-[15px] font-semibold tracking-wide active:scale-[0.98] active:bg-white/[0.20] transition-transform"
+              className="h-12 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[15px] font-semibold tracking-wide active:scale-[0.98] active:opacity-80 transition-all"
             >
               再记
             </button>
             <button
               type="button"
               onClick={() => handleSaveEntry(false)}
-              className="h-12 rounded-full bg-white text-[var(--theme-ink)] text-[15px] font-bold tracking-wide shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98] transition-transform"
+              className="h-12 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[15px] font-bold tracking-wide active:scale-[0.98] transition-transform"
             >
               记一笔
             </button>

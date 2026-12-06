@@ -3,27 +3,65 @@
 @tailwind utilities;
 
 @layer base {
+  /* Light Mode (L1 · iOS 极净灰白) */
   :root {
+    color-scheme: light;
+    --bg-canvas: #f2f2f7;
+    --bg-surface: #ffffff;
+    --bg-subtle: #efeff4;
+    --bg-elevated: #ffffff;
+    --track-bg: #e5e5ea;
+    --text-primary: #111315;
+    --text-secondary: #59606b;
+    --text-tertiary: #6e7582;
+    --border-hairline: rgba(17, 19, 21, 0.06);
+    --accent-bg: #111315;
+    --accent-text: #ffffff;
+    --danger-bg: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.1);
+    --danger-text: #b91c1c;
+    --surface-border: transparent;
+    --surface-shadow: 0 2px 12px rgba(17, 19, 21, 0.04);
+    --elevated-shadow:
+      0 14px 36px rgba(17, 19, 21, 0.12), 0 2px 8px rgba(17, 19, 21, 0.05);
+  }
+
+  /* Dark Mode (D1 · OLED 纯黑) */
+  .dark {
     color-scheme: dark;
-    --theme-ink: #121d2e;
-    --sky-theme-color: #1b293f;
-    --sky-canvas-bg: #080d17;
+    --bg-canvas: #000000;
+    --bg-surface: #1c1c1e;
+    --bg-subtle: #2c2c2e;
+    --bg-elevated: #242426;
+    --track-bg: #2c2c2e;
+    --text-primary: #ffffff;
+    --text-secondary: #98989d;
+    --text-tertiary: #84848a;
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --accent-bg: #ffffff;
+    --accent-text: #000000;
+    --danger-bg: #d6333b;
+    --danger-soft: rgba(214, 51, 59, 0.18);
+    --danger-text: #ff6b70;
+    --surface-border: rgba(255, 255, 255, 0.06);
+    --surface-shadow: none;
+    --elevated-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
   }
 
   html {
     margin: 0;
     padding: 0;
     min-height: 100%;
-    /* Keep root transparent so body background-color propagates to the canvas behind -z-10 */
-    background-color: transparent;
+    background-color: var(--bg-canvas);
+    transition: background-color 180ms ease;
   }
 
   body {
     margin: 0;
     padding: 0;
     min-height: 100%;
-    background-color: var(--sky-theme-color, #1b293f);
-    color: #ffffff;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     font-family:
       ui-rounded,
       'SF Pro Rounded',
@@ -36,6 +74,9 @@
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
+    transition:
+      background-color 180ms ease,
+      color 180ms ease;
   }
 
   button,
@@ -48,67 +89,26 @@
 }
 
 /* =========================================================
-   Catalina 24h Continuous Sky Light Blob Backdrop
+   Pure Solid Surface Hierarchy (L1 Light / D1 OLED Dark)
    ========================================================= */
-.sky-backdrop {
-  transition: background-color 600ms ease;
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--surface-shadow);
+  border-radius: 24px;
 }
 
-@supports (height: 100lvh) {
-  .sky-backdrop {
-    bottom: auto;
-    height: 100lvh;
-  }
+.surface-card-lg {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--surface-shadow);
+  border-radius: 28px;
 }
 
-.sky-blob {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  will-change: transform, opacity;
-  transition:
-    background-color 600ms ease,
-    opacity 600ms ease;
-}
-
-.sky-grain {
-  position: absolute;
-  inset: -50%;
-  pointer-events: none;
-  opacity: 0.06;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-}
-
-/* =========================================================
-   Layered Smoked Glass System
-   ========================================================= */
-.hero-glass {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0.2) 65%,
-    rgba(255, 255, 255, 0.1) 100%
-  );
-  -webkit-backdrop-filter: blur(40px) saturate(125%);
-  backdrop-filter: blur(40px) saturate(125%);
-}
-
-.hero-legible {
-  text-shadow: 0 1px 10px rgba(8, 10, 20, 0.24);
-}
-
-.glass-card {
-  @apply bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] rounded-[24px] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)];
-}
-
-.glass-card-elevated {
-  @apply bg-white/[0.10] backdrop-blur-2xl border border-white/[0.16] rounded-[28px] shadow-[0_16px_40px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.18)];
-}
-
-.glass-item {
-  @apply bg-white/[0.06] backdrop-blur-xl border border-white/[0.09] rounded-[22px] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)];
+.surface-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--elevated-shadow);
 }
 
 .tabular-nums {
@@ -184,16 +184,44 @@
   .nota-donut-center-in {
     animation: none;
   }
+
+  .liquid-glass-nav-slider,
+  .liquid-glass-thumb {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass-nav {
+    background-color: var(--bg-surface) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border-hairline: rgba(17, 19, 21, 0.18);
+    --surface-border: rgba(17, 19, 21, 0.14);
+  }
+
+  .dark {
+    --border-hairline: rgba(255, 255, 255, 0.22);
+    --surface-border: rgba(255, 255, 255, 0.18);
+  }
+
+  .liquid-glass-nav {
+    border-color: var(--border-hairline) !important;
+  }
 }
 
 /* Progressive enhancement: Apple continuous-curvature Squircle on supported browsers.
  * Never uses clip-path so backdrop-filter glass and box-shadow stay intact on iOS Safari.
  * Intentionally excludes .rounded-full / .rounded-t-full pills and circles. */
 @supports (corner-shape: squircle) {
-  .hero-glass,
-  .glass-card,
-  .glass-card-elevated,
-  .glass-item,
+  .surface-card,
+  .surface-card-lg,
+  .surface-elevated,
   .squircle,
   .rounded-lg,
   .rounded-xl,

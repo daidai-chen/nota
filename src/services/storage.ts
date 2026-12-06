@@ -13,6 +13,11 @@ import {
 import { formatAmount, isValidDateString, roundMoney } from '../core/budget';
 import type { HiddenNotesMap } from '../core/noteSuggestions';
 import { sortTransactionsDesc } from '../core/search';
+import {
+  extractLatestEmoji,
+  isEmojiString,
+  resolveCategoryEmoji,
+} from '../utils/icons';
 
 const PREFIX = 'minimal_ledger_v1_';
 
@@ -27,6 +32,7 @@ const KEYS = {
   catV534Migrated: `${PREFIX}cat_v534_migrated`,
   catV534OrderFix: `${PREFIX}cat_v534_order_fix`,
   catFoodSoupFix: `${PREFIX}cat_food_soup_fix`,
+  catEmojiMigrated: `${PREFIX}cat_emoji_migrated`,
 } as const;
 
 const VALID_BUDGET_PERIODS = new Set<BudgetPeriod>([
@@ -452,6 +458,167 @@ export function migrateCategoriesFoodSoupFix(
   return changed ? next : existing;
 }
 
+const LEGACY_EXPENSE_NAME_TO_DEFAULT_ID: Record<string, string> = {
+  饮品咖啡: 'cat_exp_drink',
+  日用品: 'cat_exp_daily',
+  日用: 'cat_exp_daily',
+  服饰: 'cat_exp_clothes',
+  理发: 'cat_exp_haircut',
+  医疗健康: 'cat_exp_medical',
+  美容护肤: 'cat_exp_beauty',
+  住房: 'cat_exp_housing',
+  礼物红包: 'cat_exp_gift',
+  运动健身: 'cat_exp_fitness',
+  话费网络: 'cat_exp_telecom',
+  'app 订阅': 'cat_exp_subscription',
+  app订阅: 'cat_exp_subscription',
+};
+
+const LEGACY_INCOME_NAME_TO_DEFAULT_ID: Record<string, string> = {
+  兼职: 'cat_inc_parttime',
+  退款: 'cat_inc_refund',
+};
+
+function migrateCategoryGroupToEmoji(
+  existingGroup: Category[],
+  defaultGroup: Category[],
+  legacyNameMap: Record<string, string>,
+  tailDefaultId: string,
+): Category[] {
+  const matchedExistingIndices = new Set<number>();
+  const defToExistingIndex = new Map<string, number>();
+
+  // Pass 1: exact id match
+  for (const def of defaultGroup) {
+    const idx = existingGroup.findIndex(
+      (cat, i) => !matchedExistingIndices.has(i) && cat.id === def.id,
+    );
+    if (idx !== -1) {
+      matchedExistingIndices.add(idx);
+      defToExistingIndex.set(def.id, idx);
+    }
+  }
+
+  // Pass 2: exact name match (case-insensitive)
+  for (const def of defaultGroup) {
+    if (defToExistingIndex.has(def.id)) continue;
+    const defKey = def.name.trim().toLowerCase();
+    const idx = existingGroup.findIndex(
+      (cat, i) =>
+        !matchedExistingIndices.has(i) &&
+        cat.name.trim().toLowerCase() === defKey,
+    );
+    if (idx !== -1) {
+      matchedExistingIndices.add(idx);
+      defToExistingIndex.set(def.id, idx);
+    }
+  }
+
+  // Pass 3: legacy default name alias match
+  for (const def of defaultGroup) {
+    if (defToExistingIndex.has(def.id)) continue;
+    const idx = existingGroup.findIndex((cat, i) => {
+      if (matchedExistingIndices.has(i)) return false;
+      const mappedId = legacyNameMap[cat.name.trim().toLowerCase()];
+      return mappedId === def.id;
+    });
+    if (idx !== -1) {
+      matchedExistingIndices.add(idx);
+      defToExistingIndex.set(def.id, idx);
+    }
+  }
+
+  const existingNamesByIdx = existingGroup.map((c) =>
+    c.name.trim().toLowerCase(),
+  );
+
+  const orderedDefaults: Category[] = [];
+  let tailCategory: Category | null = null;
+
+  for (const def of defaultGroup) {
+    const existingIdx = defToExistingIndex.get(def.id);
+    let aligned: Category;
+
+    if (existingIdx !== undefined) {
+      const cat = existingGroup[existingIdx];
+      const normalizedName = cat.name.trim().toLowerCase();
+      const targetNameKey = def.name.trim().toLowerCase();
+      const isLegacyAlias = legacyNameMap[normalizedName] === def.id;
+      const hasNameCollision = existingNamesByIdx.some(
+        (nameKey, i) => i !== existingIdx && nameKey === targetNameKey,
+      );
+
+      const nextName =
+        isLegacyAlias && !hasNameCollision ? def.name : cat.name;
+      const nextIcon = isEmojiString(cat.icon)
+        ? (extractLatestEmoji(cat.icon) ?? def.icon)
+        : def.icon;
+
+      aligned = {
+        ...cat,
+        name: nextName,
+        icon: nextIcon,
+      };
+    } else {
+      aligned = { ...def };
+    }
+
+    if (def.id === tailDefaultId) {
+      tailCategory = aligned;
+    } else {
+      orderedDefaults.push(aligned);
+    }
+  }
+
+  const remainingCustom: Category[] = [];
+  for (let i = 0; i < existingGroup.length; i++) {
+    if (matchedExistingIndices.has(i)) continue;
+    const cat = existingGroup[i];
+    remainingCustom.push({
+      ...cat,
+      icon: resolveCategoryEmoji(cat.icon),
+    });
+  }
+
+  return [
+    ...orderedDefaults,
+    ...remainingCustom,
+    ...(tailCategory ? [tailCategory] : []),
+  ];
+}
+
+/**
+ * One-time lossless category Emoji migration:
+ * - Strictly preserves every existing category's original `id` (100% historical tx & budget compatibility)
+ * - Converts all legacy lucide-react icon names into native Emoji (falling back to '📦')
+ * - Smoothly aligns legacy default category names & icons while deduplicating and backfilling missing defaults
+ * - Orders defaults per the new 24 expense + 8 income list, keeping custom categories before '其他'/'其他收入'
+ */
+export function migrateCategoriesToEmoji(existing: Category[]): Category[] {
+  const existingExpenses = existing.filter((c) => c.type === 'expense');
+  const existingIncomes = existing.filter((c) => c.type === 'income');
+
+  const defaultExpenses = DEFAULT_CATEGORIES.filter(
+    (c) => c.type === 'expense',
+  );
+  const defaultIncomes = DEFAULT_CATEGORIES.filter((c) => c.type === 'income');
+
+  const migratedExpenses = migrateCategoryGroupToEmoji(
+    existingExpenses,
+    defaultExpenses,
+    LEGACY_EXPENSE_NAME_TO_DEFAULT_ID,
+    'cat_exp_other',
+  );
+  const migratedIncomes = migrateCategoryGroupToEmoji(
+    existingIncomes,
+    defaultIncomes,
+    LEGACY_INCOME_NAME_TO_DEFAULT_ID,
+    'cat_inc_other',
+  );
+
+  return [...migratedExpenses, ...migratedIncomes];
+}
+
 export class LocalStorageAdapter implements StorageAdapter {
   async loadState(): Promise<LedgerState> {
     const cycles = safeReadJSON<BudgetCycle[]>(KEYS.cycles, []);
@@ -460,14 +627,8 @@ export class LocalStorageAdapter implements StorageAdapter {
       KEYS.categories,
       null,
     );
-    const hasMigratedV534 = Boolean(
-      safeReadJSON<unknown>(KEYS.catV534Migrated, false),
-    );
-    const hasOrderFixV534 = Boolean(
-      safeReadJSON<unknown>(KEYS.catV534OrderFix, false),
-    );
-    const hasFoodSoupFix = Boolean(
-      safeReadJSON<unknown>(KEYS.catFoodSoupFix, false),
+    const hasEmojiMigrated = Boolean(
+      safeReadJSON<unknown>(KEYS.catEmojiMigrated, false),
     );
 
     let categories: Category[];
@@ -478,40 +639,21 @@ export class LocalStorageAdapter implements StorageAdapter {
         safeWriteJSON(KEYS.catV534Migrated, true);
         safeWriteJSON(KEYS.catV534OrderFix, true);
         safeWriteJSON(KEYS.catFoodSoupFix, true);
+        safeWriteJSON(KEYS.catEmojiMigrated, true);
       } catch {
         // Ignore storage write failure during bootstrap
       }
     } else {
       categories = storedCategories;
-      let dirty = false;
 
-      if (!hasMigratedV534) {
-        categories = migrateCategoriesV534(categories);
-        dirty = true;
-      }
-
-      if (!hasOrderFixV534) {
-        categories = migrateCategoriesV534OrderFix(categories);
-        dirty = true;
-      }
-
-      if (!hasFoodSoupFix) {
-        categories = migrateCategoriesFoodSoupFix(categories);
-        dirty = true;
-      }
-
-      if (dirty) {
+      if (!hasEmojiMigrated) {
+        categories = migrateCategoriesToEmoji(categories);
         try {
           safeWriteJSON(KEYS.categories, categories);
-          if (!hasMigratedV534) {
-            safeWriteJSON(KEYS.catV534Migrated, true);
-          }
-          if (!hasOrderFixV534) {
-            safeWriteJSON(KEYS.catV534OrderFix, true);
-          }
-          if (!hasFoodSoupFix) {
-            safeWriteJSON(KEYS.catFoodSoupFix, true);
-          }
+          safeWriteJSON(KEYS.catV534Migrated, true);
+          safeWriteJSON(KEYS.catV534OrderFix, true);
+          safeWriteJSON(KEYS.catFoodSoupFix, true);
+          safeWriteJSON(KEYS.catEmojiMigrated, true);
         } catch {
           // Ignore storage write failure during migration
         }

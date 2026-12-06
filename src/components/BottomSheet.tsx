@@ -182,7 +182,7 @@ export function BottomSheet({
       {/* Dimmed Backdrop with drag-synced opacity */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-[2px]"
         style={{
           opacity: backdropOpacity,
           transition: isDragging
@@ -191,14 +191,14 @@ export function BottomSheet({
         }}
       />
 
-      {/* Dark Smoked Glass Bottom Sheet */}
+      {/* Solid Surface Bottom Sheet */}
       <div
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-full max-w-[480px] ${heightClassName} flex flex-col bg-[#121324]/88 backdrop-blur-2xl rounded-t-[32px] border-t border-white/20 shadow-[0_-20px_50px_rgba(0,0,0,0.45)] text-white will-change-transform`}
+        className={`relative w-full max-w-[480px] ${heightClassName} flex flex-col bg-[var(--bg-surface)] rounded-t-[32px] border-t border-[var(--border-hairline)] shadow-[0_-12px_36px_rgba(17,19,21,0.12)] dark:shadow-[0_-20px_50px_rgba(0,0,0,0.65)] text-[var(--text-primary)] will-change-transform`}
         style={{
           transform: sheetTransform,
           transition: isDragging
@@ -218,7 +218,7 @@ export function BottomSheet({
           <div className="pb-2.5 flex justify-center">
             <div
               aria-hidden="true"
-              className="w-9 h-1 rounded-full bg-white/25"
+              className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20"
             />
           </div>
           {header}

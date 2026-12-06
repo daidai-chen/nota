@@ -104,15 +104,14 @@ export function TransactionDrawer({
         {activeData.iconName && (
           <CategoryIcon
             name={activeData.iconName}
-            className="w-6 h-6 text-white shrink-0"
-            strokeWidth={2}
+            className="text-[24px] shrink-0"
           />
         )}
         <div className="min-w-0">
-          <h3 className="text-[17px] font-bold text-white tracking-tight truncate leading-snug">
+          <h3 className="text-[17px] font-bold text-[var(--text-primary)] tracking-tight truncate leading-snug">
             {activeData.title}
           </h3>
-          <p className="text-[12px] font-medium text-white/60 mt-0.5 tabular-nums truncate">
+          <p className="text-[12px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums truncate">
             {activeData.subtitle}
           </p>
         </div>
@@ -122,7 +121,7 @@ export function TransactionDrawer({
         type="button"
         aria-label="关闭明细抽屉"
         onClick={onClose}
-        className="w-8 h-8 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/80 active:scale-95 transition-transform shrink-0"
+        className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform shrink-0"
       >
         <X className="w-4 h-4" />
       </button>
@@ -138,8 +137,8 @@ export function TransactionDrawer({
       heightClassName="max-h-[78vh]"
     >
       {activeData.transactions.length === 0 ? (
-        <div className="rounded-[24px] bg-white/[0.045] border border-white/[0.09] px-4 py-8 text-center">
-          <p className="text-[13px] text-white/55">{emptyText}</p>
+        <div className="rounded-[24px] bg-[var(--bg-subtle)] px-4 py-8 text-center">
+          <p className="text-[13px] text-[var(--text-secondary)]">{emptyText}</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -157,26 +156,27 @@ export function TransactionDrawer({
                 key={tx.id}
                 type="button"
                 onClick={() => onEditTransaction(tx)}
-                className="w-full text-left rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3 flex items-center gap-3 hover:bg-white/[0.11] active:bg-white/[0.13] transition-colors"
+                className="w-full text-left rounded-full bg-[var(--bg-subtle)] px-4 py-3 flex items-center gap-3 active:scale-[0.99] transition-all"
               >
                 <CategoryIcon
-                  name={cat?.icon ?? 'Tag'}
-                  className="w-5 h-5 text-white/90 shrink-0"
-                  strokeWidth={2}
+                  name={cat?.icon}
+                  className="w-7 text-[21px] shrink-0"
                 />
 
                 <div className="min-w-0 flex-1">
-                  <div className="text-[14px] font-semibold text-white leading-tight truncate">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)] leading-tight truncate">
                     {cat?.name ?? '未分类'}
                   </div>
-                  <div className="text-[11px] text-white/55 leading-tight truncate mt-0.5 tabular-nums">
+                  <div className="text-[11px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 tabular-nums">
                     {metaText}
                   </div>
                 </div>
 
                 <span
                   className={`text-[15px] font-bold tabular-nums shrink-0 ${
-                    isIncome ? 'text-white/85' : 'text-white'
+                    isIncome
+                      ? 'text-[var(--text-secondary)]'
+                      : 'text-[var(--text-primary)]'
                   }`}
                 >
                   {isIncome ? '+¥' : '-¥'}

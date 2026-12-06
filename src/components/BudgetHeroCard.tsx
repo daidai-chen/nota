@@ -56,20 +56,20 @@ function StaggeredHeroAmount({ amount }: { amount: number }) {
               };
 
   return (
-    <div className="hero-legible mt-4 flex items-baseline justify-center tabular-nums leading-none min-w-0 max-w-full whitespace-nowrap">
+    <div className="mt-4 flex items-baseline justify-center tabular-nums leading-none min-w-0 max-w-full whitespace-nowrap">
       <span
-        className={`${symbolSizeClass} font-bold leading-none mr-1 text-white/65 shrink-0`}
+        className={`${symbolSizeClass} font-bold leading-none mr-1 text-[var(--text-secondary)] shrink-0`}
       >
         ¥
       </span>
       <span
-        className={`${intSizeClass} leading-none font-extrabold text-white tracking-tight tabular-nums truncate`}
+        className={`${intSizeClass} leading-none font-extrabold text-[var(--text-primary)] tracking-tight tabular-nums truncate`}
       >
         {intPart}
       </span>
       {decPart && (
         <span
-          className={`${decSizeClass} font-bold leading-none text-white/70 tabular-nums shrink-0`}
+          className={`${decSizeClass} font-bold leading-none text-[var(--text-secondary)] tabular-nums shrink-0`}
         >
           {decPart}
         </span>
@@ -90,20 +90,20 @@ export function BudgetHeroCard({ summary }: BudgetHeroCardProps) {
 
   return (
     <section aria-label="支出概览" className="pt-8 pb-11">
-      {/* First row: Naturally centered pure-text label + compact smoked-glass Day/Week/Month switcher */}
+      {/* First row: Naturally centered pure-text label + compact Day/Week/Month segmented pill */}
       <div className="flex items-center justify-center gap-3">
-        <span className="hero-legible text-[16px] font-semibold text-white/75">
+        <span className="text-[16px] font-semibold text-[var(--text-secondary)]">
           支出
         </span>
 
         <div
           role="tablist"
           aria-label="支出周期切换"
-          className="relative grid grid-cols-3 p-1 rounded-full bg-black/[0.22] backdrop-blur-md border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.10)] shrink-0"
+          className="relative grid grid-cols-3 p-1 rounded-full bg-[#E5E5EA] dark:bg-[#1C1C1E] border border-black/[0.04] dark:border-white/[0.06] shrink-0"
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-full bg-white/[0.26] border border-white/[0.34] shadow-[0_2px_8px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.40)] transition-transform duration-200 ease-out"
+            className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-full bg-[#FFFFFF] dark:bg-[#2C2C2E] shadow-[0_2px_8px_rgba(17,19,21,0.10)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-transform duration-200 ease-out"
             style={{
               transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
             }}
@@ -117,10 +117,10 @@ export function BudgetHeroCard({ summary }: BudgetHeroCardProps) {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setRange(opt.id)}
-                className={`relative z-10 px-3.5 py-1 min-h-[28px] rounded-full text-[13.5px] leading-none flex items-center justify-center transition-colors duration-200 focus:outline-none ${
+                className={`relative z-10 px-3.5 py-1 min-h-[34px] rounded-full text-[13.5px] leading-none flex items-center justify-center transition-colors duration-200 focus:outline-none ${
                   isActive
-                    ? 'text-white font-bold'
-                    : 'text-white/60 hover:text-white/85 font-semibold'
+                    ? 'text-[var(--text-primary)] font-bold'
+                    : 'text-[var(--text-secondary)] font-semibold'
                 }`}
               >
                 {opt.shortLabel}
@@ -130,7 +130,7 @@ export function BudgetHeroCard({ summary }: BudgetHeroCardProps) {
         </div>
       </div>
 
-      {/* Second row: Oversized centered pure-white tabular-nums spending figure */}
+      {/* Second row: Oversized centered monochrome tabular-nums spending figure */}
       <StaggeredHeroAmount amount={currentTotalExpense} />
     </section>
   );

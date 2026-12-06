@@ -9,7 +9,13 @@ import {
 } from 'react';
 import { ChevronLeft, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { Category, Transaction, TransactionType } from '../types/ledger';
-import { CategoryIcon, SELECTABLE_ICON_NAMES } from '../utils/icons';
+import {
+  CURATED_EMOJIS,
+  CategoryIcon,
+  DEFAULT_FALLBACK_EMOJI,
+  extractLatestEmoji,
+  resolveCategoryEmoji,
+} from '../utils/icons';
 
 const SHEET_SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SHEET_TRANSITION_MS = 380;
@@ -124,7 +130,10 @@ export function CategoryManageDrawer({
   const [activeType, setActiveType] = useState<TransactionType>(initialType);
   const [editor, setEditor] = useState<EditorMode>(null);
   const [formName, setFormName] = useState('');
-  const [formIcon, setFormIcon] = useState<string>('Soup');
+  const [formIcon, setFormIcon] = useState<string>('🍴');
+  const [emojiInput, setEmojiInput] = useState('');
+  const fallbackIconRef = useRef<string>('🍴');
+  const isEmojiComposingRef = useRef(false);
   const [formError, setFormError] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [drawerToast, setDrawerToast] = useState<string | null>(null);
@@ -732,8 +741,12 @@ export function CategoryManageDrawer({
   const openAddForm = () => {
     resetReorderImmediate();
     setPendingDeleteId(null);
+    const defaultEmoji = activeType === 'expense' ? '🍴' : '💼';
     setFormName('');
-    setFormIcon(activeType === 'expense' ? 'Soup' : 'Wallet');
+    setFormIcon(defaultEmoji);
+    fallbackIconRef.current = defaultEmoji;
+    setEmojiInput('');
+    isEmojiComposingRef.current = false;
     setFormError('');
     setEditor({ kind: 'add', type: activeType });
   };
@@ -741,10 +754,37 @@ export function CategoryManageDrawer({
   const openEditForm = (cat: Category) => {
     resetReorderImmediate();
     setPendingDeleteId(null);
+    const resolvedEmoji = resolveCategoryEmoji(cat.icon);
     setFormName(cat.name);
-    setFormIcon(cat.icon);
+    setFormIcon(resolvedEmoji);
+    fallbackIconRef.current = resolvedEmoji;
+    setEmojiInput('');
+    isEmojiComposingRef.current = false;
     setFormError('');
     setEditor({ kind: 'edit', category: cat });
+  };
+
+  const applyCustomEmojiInput = (raw: string) => {
+    if (raw === '') {
+      setEmojiInput('');
+      setFormIcon(
+        resolveCategoryEmoji(fallbackIconRef.current || DEFAULT_FALLBACK_EMOJI),
+      );
+      return;
+    }
+
+    const extracted = extractLatestEmoji(raw);
+    if (extracted) {
+      setFormIcon((prev) => {
+        if (prev && prev !== extracted) {
+          fallbackIconRef.current = prev;
+        }
+        return extracted;
+      });
+      setEmojiInput(extracted);
+    } else {
+      setEmojiInput('');
+    }
   };
 
   const handleSubmitForm = (e: FormEvent) => {
@@ -755,10 +795,11 @@ export function CategoryManageDrawer({
       return;
     }
 
+    const safeIcon = resolveCategoryEmoji(formIcon);
     if (editor?.kind === 'add') {
-      onAddCategory(trimmed, editor.type, formIcon);
+      onAddCategory(trimmed, editor.type, safeIcon);
     } else if (editor?.kind === 'edit') {
-      onUpdateCategory(editor.category.id, trimmed, formIcon);
+      onUpdateCategory(editor.category.id, trimmed, safeIcon);
     }
     setEditor(null);
     setFormError('');
@@ -784,15 +825,6 @@ export function CategoryManageDrawer({
 
     setPendingDeleteId(cat.id);
   };
-
-  // Include current category icon if it's a legacy icon not in the 48 curated icons
-  const pickerIcons = useMemo(() => {
-    const base: string[] = [...SELECTABLE_ICON_NAMES];
-    if (formIcon && !base.includes(formIcon)) {
-      return [formIcon, ...base];
-    }
-    return base;
-  }, [formIcon]);
 
   if (!rendered) return null;
 
@@ -820,7 +852,7 @@ export function CategoryManageDrawer({
       {/* Dimmed Backdrop */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-[2px]"
         style={{
           opacity: backdropOpacity,
           transition: isSheetDragging
@@ -829,7 +861,7 @@ export function CategoryManageDrawer({
         }}
       />
 
-      {/* Dark Smoked Glass Category Management Sheet */}
+      {/* Solid Surface Category Management Sheet */}
       <div
         ref={sheetRef}
         role="dialog"
@@ -841,7 +873,7 @@ export function CategoryManageDrawer({
             setPendingDeleteId(null);
           }
         }}
-        className="relative w-full max-w-[480px] h-[82vh] max-h-[82vh] flex flex-col bg-[#121324]/92 backdrop-blur-2xl rounded-t-[32px] border-t border-white/20 shadow-[0_-20px_50px_rgba(0,0,0,0.45)] text-white will-change-transform"
+        className="relative w-full max-w-[480px] h-[82vh] max-h-[82vh] flex flex-col bg-[var(--bg-surface)] rounded-t-[32px] border-t border-[var(--border-hairline)] shadow-[0_-12px_36px_rgba(17,19,21,0.12)] dark:shadow-[0_-20px_50px_rgba(0,0,0,0.65)] text-[var(--text-primary)] will-change-transform"
         style={{
           transform: sheetTransform,
           transition: isSheetDragging
@@ -859,7 +891,7 @@ export function CategoryManageDrawer({
           }`}
         >
           {drawerToast && (
-            <div className="px-4 py-1.5 rounded-full bg-[#181B2C]/92 text-white border border-white/20 text-[12px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.45)] whitespace-nowrap backdrop-blur-xl">
+            <div className="px-4 py-1.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[12px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.22)] whitespace-nowrap">
               {drawerToast}
             </div>
           )}
@@ -877,7 +909,7 @@ export function CategoryManageDrawer({
           <div className="pb-2.5 flex justify-center">
             <div
               aria-hidden="true"
-              className="w-9 h-1 rounded-full bg-white/25"
+              className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20"
             />
           </div>
 
@@ -890,12 +922,12 @@ export function CategoryManageDrawer({
                   setEditor(null);
                   setFormError('');
                 }}
-                className="w-8 h-8 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
+                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
-              <h3 className="text-[15px] font-bold text-white tracking-tight">
+              <h3 className="text-[15px] font-bold text-[var(--text-primary)] tracking-tight">
                 {editor.kind === 'add'
                   ? `新增${editor.type === 'expense' ? '支出' : '收入'}分类`
                   : '编辑分类'}
@@ -905,20 +937,20 @@ export function CategoryManageDrawer({
                 type="button"
                 aria-label="关闭分类管理"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/80 active:scale-95 transition-transform"
+                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-2">
-              <div className="w-8" aria-hidden="true" />
+              <div className="w-9" aria-hidden="true" />
 
-              {/* Smoked Glass Segmented Toggle matching StatsPage */}
+              {/* Monochrome Segmented Toggle */}
               <div
                 role="tablist"
                 aria-label="收支分类切换"
-                className="inline-flex items-center bg-white/[0.08] border border-white/[0.12] rounded-full p-[3px]"
+                className="inline-flex items-center bg-[var(--bg-subtle)] rounded-full p-[3px]"
               >
                 {(['expense', 'income'] as const).map((tab) => {
                   const active = activeType === tab;
@@ -936,8 +968,8 @@ export function CategoryManageDrawer({
                       }}
                       className={`px-4 py-1.5 rounded-full text-[13px] leading-none transition-all duration-200 ${
                         active
-                          ? 'bg-white/[0.22] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
-                          : 'text-white/55 hover:text-white/80 font-medium'
+                          ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-semibold shadow-sm'
+                          : 'text-[var(--text-secondary)] font-medium'
                       }`}
                     >
                       {tab === 'expense' ? '支出' : '收入'}
@@ -950,7 +982,7 @@ export function CategoryManageDrawer({
                 type="button"
                 aria-label="关闭分类管理"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/80 active:scale-95 transition-transform"
+                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -965,14 +997,10 @@ export function CategoryManageDrawer({
             className="flex-1 min-h-0 flex flex-col"
           >
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-1 pb-4 space-y-4">
-              {/* Name Input + Selected Icon Preview */}
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-[15px] squircle bg-[#222434] flex items-center justify-center text-white/90 shrink-0">
-                  <CategoryIcon
-                    name={formIcon}
-                    className="w-[22px] h-[22px]"
-                    strokeWidth={2}
-                  />
+              {/* Category Name Input */}
+              <div className="space-y-1.5">
+                <div className="text-[12px] font-medium text-[var(--text-secondary)] px-1">
+                  分类名称
                 </div>
                 <input
                   type="text"
@@ -990,39 +1018,81 @@ export function CategoryManageDrawer({
                   }分类名称`}
                   maxLength={12}
                   autoFocus
-                  className="flex-1 min-w-0 h-11 px-4 rounded-full bg-[#1E2030] text-[14px] text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-white/25"
+                  className="w-full h-11 px-4 rounded-full bg-[var(--bg-subtle)] text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
                 />
+                {formError && (
+                  <p className="text-[12px] text-[var(--danger-text)] px-1">{formError}</p>
+                )}
               </div>
 
-              {formError && (
-                <p className="text-[12px] text-[#F25C61] px-1">{formError}</p>
-              )}
-
-              {/* 4-Column Flat Matte Icon Grid Picker */}
-              <div className="space-y-2">
-                <div className="text-[12px] font-medium text-white/55 px-1">
+              {/* Dual Emoji Picker: Custom Preview + Native Keyboard Input + Curated Grid */}
+              <div className="space-y-3">
+                <div className="text-[12px] font-medium text-[var(--text-secondary)] px-1">
                   选择图标
                 </div>
-                <div className="grid grid-cols-4 gap-2.5">
-                  {pickerIcons.map((iconName) => {
-                    const selected = formIcon === iconName;
+
+                {/* Top Custom Preview Tile + System Emoji Keyboard Input */}
+                <div className="flex items-center gap-3">
+                  <div
+                    aria-label={`当前选中图标 ${resolveCategoryEmoji(formIcon)}`}
+                    className="w-14 h-14 rounded-[16px] squircle bg-[var(--bg-subtle)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0"
+                  >
+                    <CategoryIcon name={formIcon} className="text-[30px]" />
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="text"
+                    value={emojiInput}
+                    onCompositionStart={() => {
+                      isEmojiComposingRef.current = true;
+                    }}
+                    onCompositionEnd={(e) => {
+                      isEmojiComposingRef.current = false;
+                      applyCustomEmojiInput(e.currentTarget.value);
+                    }}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (isEmojiComposingRef.current) {
+                        setEmojiInput(raw);
+                        return;
+                      }
+                      applyCustomEmojiInput(raw);
+                    }}
+                    placeholder="点此用键盘输入任意 Emoji"
+                    aria-label="自定义 Emoji 输入"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    className="flex-1 min-w-0 h-11 px-4 rounded-full bg-[var(--bg-subtle)] border border-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
+                  />
+                </div>
+
+                {/* Curated High-Frequency Emoji Grid (6 columns x 12 rows = 72) */}
+                <div className="grid grid-cols-6 gap-2">
+                  {CURATED_EMOJIS.map((emoji) => {
+                    const selected = resolveCategoryEmoji(formIcon) === emoji;
                     return (
                       <button
-                        key={iconName}
+                        key={emoji}
                         type="button"
-                        aria-label={`图标 ${iconName}`}
+                        aria-label={`图标 ${emoji}`}
                         aria-pressed={selected}
-                        onClick={() => setFormIcon(iconName)}
-                        className={`h-12 rounded-[15px] squircle flex items-center justify-center transition-all duration-150 active:scale-95 ${
+                        onClick={() => {
+                          setFormIcon((prev) => {
+                            if (prev && prev !== emoji) {
+                              fallbackIconRef.current = prev;
+                            }
+                            return emoji;
+                          });
+                          setEmojiInput('');
+                        }}
+                        className={`h-11 rounded-[14px] squircle flex items-center justify-center transition-all duration-150 active:scale-95 ${
                           selected
-                            ? 'bg-white text-[#141624]'
-                            : 'bg-[#222434] text-white/90 active:bg-[#2A2D42]'
+                            ? 'bg-[var(--accent-bg)] shadow-sm'
+                            : 'bg-[var(--bg-subtle)]'
                         }`}
                       >
-                        <CategoryIcon
-                          name={iconName}
-                          className="w-[21px] h-[21px]"
-                        />
+                        <CategoryIcon name={emoji} className="text-[24px]" />
                       </button>
                     );
                   })}
@@ -1031,20 +1101,20 @@ export function CategoryManageDrawer({
             </div>
 
             {/* Fixed Form Action Footer */}
-            <div className="shrink-0 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+14px)] border-t border-white/[0.08] flex items-center gap-2.5">
+            <div className="shrink-0 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+14px)] border-t border-[var(--border-hairline)] flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   setEditor(null);
                   setFormError('');
                 }}
-                className="px-5 h-11 rounded-full bg-white/[0.10] border border-white/[0.14] text-white/85 text-[14px] font-semibold active:scale-95 transition-transform"
+                className="px-5 h-11 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[14px] font-semibold active:scale-95 transition-transform"
               >
                 取消
               </button>
               <button
                 type="submit"
-                className="flex-1 h-11 rounded-full bg-white text-[var(--theme-ink)] text-[14px] font-bold shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98] transition-transform"
+                className="flex-1 h-11 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[14px] font-bold active:scale-[0.98] transition-transform"
               >
                 {editor.kind === 'add' ? '保存分类' : '保存修改'}
               </button>
@@ -1054,10 +1124,10 @@ export function CategoryManageDrawer({
           <>
             {/* Light Drag-to-Reorder Hint */}
             <div className="shrink-0 px-4 pb-2 flex items-center justify-between">
-              <span className="text-[11px] text-white/45">
+              <span className="text-[11px] text-[var(--text-tertiary)]">
                 长按分类可上下拖动排序
               </span>
-              <span className="text-[11px] text-white/40 tabular-nums">
+              <span className="text-[11px] text-[var(--text-tertiary)] tabular-nums">
                 共 {filteredCategories.length} 项
               </span>
             </div>
@@ -1130,8 +1200,8 @@ export function CategoryManageDrawer({
                       }}
                       className={`relative flex items-center justify-between gap-2 pl-4 pr-2.5 py-2.5 rounded-full select-none will-change-transform ${
                         isDragged && !isSettlingDragged
-                          ? 'bg-[#1B1E30]/[0.86] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.24] shadow-[0_18px_40px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.22)]'
-                          : `bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] active:bg-white/[0.13] transition-colors ${
+                          ? 'surface-elevated'
+                          : `bg-[var(--bg-subtle)] border border-transparent transition-colors ${
                               isReorderingActive && !isDragged
                                 ? 'opacity-55 transition-opacity'
                                 : 'opacity-100 transition-opacity'
@@ -1141,17 +1211,16 @@ export function CategoryManageDrawer({
                       <div className="flex items-center gap-3 min-w-0 flex-1 pointer-events-none">
                         <CategoryIcon
                           name={cat.icon}
-                          className="w-5 h-5 text-white/90 shrink-0"
-                          strokeWidth={2}
+                          className="w-7 text-[21px] shrink-0"
                         />
-                        <span className="text-[14px] font-semibold text-white truncate">
+                        <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
                           {cat.name}
                         </span>
                       </div>
 
                       <div
                         data-cat-action="true"
-                        className="flex items-center gap-1.5 shrink-0"
+                        className="flex items-center gap-2.5 shrink-0"
                       >
                         <button
                           type="button"
@@ -1161,7 +1230,7 @@ export function CategoryManageDrawer({
                             e.stopPropagation();
                             openEditForm(cat);
                           }}
-                          className="w-8 h-8 rounded-full bg-white/[0.10] border border-white/[0.14] text-white/85 flex items-center justify-center hover:bg-white/[0.16] active:bg-white/[0.20] active:scale-95 transition-all"
+                          className="w-9 h-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-all"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -1179,12 +1248,12 @@ export function CategoryManageDrawer({
                             e.stopPropagation();
                             handleDeleteButtonClick(cat);
                           }}
-                          className={`w-8 h-8 rounded-full border flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
+                          className={`w-9 h-9 rounded-full border flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
                             pendingDeleteId === cat.id
-                              ? 'bg-[#E0434B] border-[#E0434B] text-white shadow-[0_0_12px_rgba(224,67,75,0.45)] active:bg-[#C9363E]'
+                              ? 'bg-[var(--danger-bg)] border-[var(--danger-bg)] text-white shadow-sm'
                               : filteredCategories.length <= 1
-                                ? 'bg-[#E0434B]/[0.12] border-[#E0434B]/[0.20] text-[#F25C61]/55'
-                                : 'bg-[#E0434B]/[0.18] border-[#E0434B]/[0.28] text-[#F25C61] hover:bg-[#E0434B]/[0.26] active:bg-[#E0434B]/[0.34]'
+                                ? 'bg-[var(--danger-soft)] border-transparent text-[var(--danger-text)] opacity-45'
+                                : 'bg-[var(--danger-soft)] border-transparent text-[var(--danger-text)]'
                           }`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1197,11 +1266,11 @@ export function CategoryManageDrawer({
             </div>
 
             {/* Fixed Bottom Action Button (with safe-area inset) */}
-            <div className="shrink-0 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+14px)] border-t border-white/[0.08]">
+            <div className="shrink-0 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+14px)] border-t border-[var(--border-hairline)]">
               <button
                 type="button"
                 onClick={openAddForm}
-                className="w-full h-11 rounded-full bg-white text-[var(--theme-ink)] text-[14px] font-bold shadow-[0_6px_20px_rgba(0,0,0,0.28)] inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+                className="w-full h-11 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[14px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
               >
                 <Plus className="w-4 h-4" strokeWidth={2.5} />
                 <span>

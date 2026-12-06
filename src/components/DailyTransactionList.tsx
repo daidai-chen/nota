@@ -36,6 +36,7 @@ interface DailyTransactionListProps {
   onDuplicateTransaction?: (tx: Transaction) => void;
   onDeleteTransaction?: (id: string) => void;
   emptyText?: string;
+  nested?: boolean;
 }
 
 function formatDailyGroupHeading(dateStr: string): string {
@@ -308,7 +309,7 @@ function SwipeableTransactionRow({
                 onDuplicate(tx);
                 onClose();
               }}
-              className="flex-1 h-[40px] px-3.5 rounded-full bg-white/[0.16] border border-white/[0.24] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] text-white text-[12px] font-semibold leading-none whitespace-nowrap flex items-center justify-center hover:bg-white/[0.22] active:scale-95 transition-all duration-200 ease-out"
+              className="flex-1 h-[40px] px-3.5 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] text-[12px] font-semibold leading-none whitespace-nowrap flex items-center justify-center active:scale-95 transition-all duration-200 ease-out"
             >
               再记
             </button>
@@ -327,10 +328,10 @@ function SwipeableTransactionRow({
                   onRequestDelete();
                 }
               }}
-              className={`flex-1 h-[40px] px-3.5 rounded-full backdrop-blur-xl border text-[12px] leading-none whitespace-nowrap flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
+              className={`flex-1 h-[40px] px-3.5 rounded-full border text-[12px] leading-none whitespace-nowrap flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
                 isConfirmingDelete
-                  ? 'bg-[#E0434B] text-white border-[#E0434B] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.22)] active:bg-[#C9363E]'
-                  : 'bg-[#E0434B]/[0.22] text-[#F25C61] border-[#E0434B]/[0.38] font-semibold hover:bg-[#E0434B]/[0.28]'
+                  ? 'bg-[var(--danger-bg)] text-white border-[var(--danger-bg)] font-bold shadow-sm'
+                  : 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-transparent font-semibold'
               }`}
             >
               {isConfirmingDelete ? '确认' : '删除'}
@@ -339,7 +340,7 @@ function SwipeableTransactionRow({
         </div>
       )}
 
-      {/* Open frameless transaction row nested inside the frosted daily card */}
+      {/* Open frameless transaction row nested inside the daily surface card */}
       <div
         role="button"
         tabIndex={0}
@@ -356,30 +357,26 @@ function SwipeableTransactionRow({
             ? 'none'
             : `transform ${SWIPE_DURATION_MS}ms ${SWIPE_SPRING}, background-color 150ms ease`,
         }}
-        className={`relative z-10 w-full text-left py-2 px-1 rounded-2xl flex items-center gap-3 hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors select-none will-change-transform cursor-pointer ${
+        className={`relative z-10 w-full text-left py-2 px-1 rounded-2xl flex items-center gap-3 hover:bg-black/[0.03] active:bg-black/[0.05] dark:hover:bg-white/[0.04] dark:active:bg-white/[0.06] transition-colors select-none will-change-transform cursor-pointer ${
           isDragging ? 'transition-none' : ''
         }`}
       >
-        <div className="w-10 h-10 rounded-full bg-white/[0.09] flex items-center justify-center shrink-0">
-          <CategoryIcon
-            name={category?.icon ?? 'Tag'}
-            className="w-5 h-5 text-white/90"
-            strokeWidth={2}
-          />
+        <div className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center shrink-0">
+          <CategoryIcon name={category?.icon} className="text-[20px]" />
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-semibold text-white leading-tight truncate">
+          <div className="text-[15px] font-semibold text-[var(--text-primary)] leading-tight truncate">
             {category?.name ?? '未分类'}
           </div>
-          <div className="text-[12px] text-white/50 leading-tight truncate mt-0.5 tabular-nums">
+          <div className="text-[12px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 tabular-nums">
             {metaText}
           </div>
         </div>
 
         <span
           className={`text-[15px] font-bold tabular-nums shrink-0 ${
-            isIncome ? 'text-white/85' : 'text-white'
+            isIncome ? 'text-[var(--text-secondary)]' : 'text-[var(--text-primary)]'
           }`}
         >
           {isIncome ? '+¥' : '-¥'}
@@ -397,6 +394,7 @@ export function DailyTransactionList({
   onDuplicateTransaction,
   onDeleteTransaction,
   emptyText = '暂无账单记录，点击右上角 + 记一笔',
+  nested = false,
 }: DailyTransactionListProps) {
   const [openTxId, setOpenTxId] = useState<string | null>(null);
   const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(
@@ -491,11 +489,15 @@ export function DailyTransactionList({
       });
   }, [transactions]);
 
+  const cardSurfaceClass = nested
+    ? 'surface-card-lg !border-[var(--border-hairline)]'
+    : 'surface-card-lg';
+
   if (dailyGroups.length === 0) {
     return (
       <section aria-label="每日明细">
-        <div className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] px-4 py-7 text-center">
-          <p className="text-[13px] text-white/55">{emptyText}</p>
+        <div className={`${cardSurfaceClass} px-4 py-7 text-center`}>
+          <p className="text-[13px] text-[var(--text-secondary)]">{emptyText}</p>
         </div>
       </section>
     );
@@ -504,23 +506,20 @@ export function DailyTransactionList({
   return (
     <section ref={listRef} aria-label="每日明细" className="space-y-4">
       {dailyGroups.map((group) => (
-        <div
-          key={group.date}
-          className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] px-4 py-4"
-        >
-          {/* Single-day header tucked inside the top of the daily glass card */}
+        <div key={group.date} className={`${cardSurfaceClass} px-4 py-4`}>
+          {/* Single-day header tucked inside the top of the daily surface card */}
           <div className="px-1 pb-3 flex items-center justify-between gap-2">
-            <span className="text-[14px] font-semibold text-white/75 tabular-nums">
+            <span className="text-[14px] font-semibold text-[var(--text-primary)] tabular-nums">
               {group.label}
             </span>
             <div className="flex items-center gap-3 text-[12px] tabular-nums">
-              <span className="text-white/50">
+              <span className="text-[var(--text-secondary)]">
                 支{' '}
                 <span
                   className={
                     group.dayExpense > 0
-                      ? 'font-semibold text-white/90'
-                      : 'font-medium text-white/50'
+                      ? 'font-semibold text-[var(--text-primary)]'
+                      : 'font-medium text-[var(--text-tertiary)]'
                   }
                 >
                   {group.dayExpense > 0
@@ -528,13 +527,13 @@ export function DailyTransactionList({
                     : '0'}
                 </span>
               </span>
-              <span className="text-white/50">
+              <span className="text-[var(--text-secondary)]">
                 收{' '}
                 <span
                   className={
                     group.dayIncome > 0
-                      ? 'font-semibold text-white/90'
-                      : 'font-medium text-white/50'
+                      ? 'font-semibold text-[var(--text-primary)]'
+                      : 'font-medium text-[var(--text-tertiary)]'
                   }
                 >
                   {group.dayIncome > 0

@@ -14,9 +14,18 @@ import type {
   TransactionType,
 } from '../types/ledger';
 import { getTodayDateString } from '../core/budget';
+import type { ThemeMode } from '../core/theme';
 import { validateBackupData } from '../services/storage';
 
+const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' },
+];
+
 interface SettingsPageProps {
+  themeMode: ThemeMode;
+  onChangeThemeMode: (mode: ThemeMode) => void;
   categories: Category[];
   lastBackupAt?: string;
   onOpenCategoryManager: (type: TransactionType) => void;
@@ -26,6 +35,8 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({
+  themeMode,
+  onChangeThemeMode,
   categories,
   lastBackupAt,
   onOpenCategoryManager,
@@ -136,61 +147,111 @@ export function SettingsPage({
     }
   };
 
+  const activeThemeIndex = Math.max(
+    0,
+    THEME_OPTIONS.findIndex((opt) => opt.value === themeMode),
+  );
+
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+96px)] space-y-4">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+104px)] space-y-4">
+      {/* Appearance (System / Light / Dark 3-way segmented switch) */}
+      <section className="surface-card-lg p-5 space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-bold text-[var(--text-primary)]">
+            外观
+          </h2>
+          <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+            {THEME_OPTIONS[activeThemeIndex]?.label}
+          </span>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="外观模式切换"
+          className="relative grid grid-cols-3 p-1 rounded-full bg-[var(--bg-subtle)]"
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-full bg-[var(--accent-bg)] shadow-sm transition-transform duration-200 ease-out"
+            style={{
+              transform: `translate3d(${activeThemeIndex * 100}%, 0, 0)`,
+            }}
+          />
+          {THEME_OPTIONS.map((opt) => {
+            const active = themeMode === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onChangeThemeMode(opt.value)}
+                className={`relative z-10 h-9 rounded-full text-[13px] leading-none flex items-center justify-center transition-colors duration-200 focus:outline-none ${
+                  active
+                    ? 'text-[var(--accent-text)] font-bold'
+                    : 'text-[var(--text-secondary)] font-semibold'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Category Management (Minimalist 2-capsule entry into CategoryManageDrawer) */}
-      <section className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-5 space-y-3.5">
-        <h2 className="text-[15px] font-bold text-white">分类管理</h2>
+      <section className="surface-card-lg p-5 space-y-3.5">
+        <h2 className="text-[15px] font-bold text-[var(--text-primary)]">分类管理</h2>
 
         <div className="space-y-2">
           <button
             type="button"
             onClick={() => onOpenCategoryManager('expense')}
-            className="w-full flex items-center justify-between gap-3 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3.5 hover:bg-white/[0.11] active:bg-white/[0.14] active:scale-[0.99] transition-all"
+            className="w-full flex items-center justify-between gap-3 rounded-full bg-[var(--bg-subtle)] px-4 py-3.5 active:scale-[0.99] transition-all"
           >
             <div className="flex items-center gap-3 min-w-0">
               <ShoppingBag
-                className="w-5 h-5 text-white/90 shrink-0"
+                className="w-5 h-5 text-[var(--text-primary)] shrink-0"
                 strokeWidth={2}
               />
-              <span className="text-[14px] font-semibold text-white truncate">
+              <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
                 支出分类
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[12px] text-white/55 tabular-nums">
+              <span className="text-[12px] text-[var(--text-secondary)] tabular-nums">
                 共 {expenseCategoryCount} 项
               </span>
-              <ChevronRight className="w-4 h-4 text-white/40" />
+              <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" />
             </div>
           </button>
 
           <button
             type="button"
             onClick={() => onOpenCategoryManager('income')}
-            className="w-full flex items-center justify-between gap-3 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3.5 hover:bg-white/[0.11] active:bg-white/[0.14] active:scale-[0.99] transition-all"
+            className="w-full flex items-center justify-between gap-3 rounded-full bg-[var(--bg-subtle)] px-4 py-3.5 active:scale-[0.99] transition-all"
           >
             <div className="flex items-center gap-3 min-w-0">
               <Wallet
-                className="w-5 h-5 text-white/90 shrink-0"
+                className="w-5 h-5 text-[var(--text-primary)] shrink-0"
                 strokeWidth={2}
               />
-              <span className="text-[14px] font-semibold text-white truncate">
+              <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
                 收入分类
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[12px] text-white/55 tabular-nums">
+              <span className="text-[12px] text-[var(--text-secondary)] tabular-nums">
                 共 {incomeCategoryCount} 项
               </span>
-              <ChevronRight className="w-4 h-4 text-white/40" />
+              <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" />
             </div>
           </button>
         </div>
       </section>
 
       {/* JSON Backup & Restore (collapsed by default) */}
-      <section className="rounded-[28px] bg-white/[0.045] backdrop-blur-xl border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-5">
+      <section className="surface-card-lg p-5">
         <button
           type="button"
           aria-expanded={isBackupExpanded}
@@ -198,8 +259,8 @@ export function SettingsPage({
           className="w-full flex items-center justify-between gap-3 text-left active:opacity-80 transition-opacity"
         >
           <div className="min-w-0">
-            <h2 className="text-[15px] font-bold text-white">数据备份与恢复</h2>
-            <p className="text-[12px] text-white/55 mt-0.5 tabular-nums truncate">
+            <h2 className="text-[15px] font-bold text-[var(--text-primary)]">数据备份与恢复</h2>
+            <p className="text-[12px] text-[var(--text-secondary)] mt-0.5 tabular-nums truncate">
               {lastBackupAt
                 ? `上次备份：${new Date(lastBackupAt).toLocaleString('zh-CN', {
                     hour12: false,
@@ -208,7 +269,7 @@ export function SettingsPage({
             </p>
           </div>
           <ChevronDown
-            className={`w-4 h-4 text-white/45 shrink-0 transition-transform duration-300 ${
+            className={`w-4 h-4 text-[var(--text-tertiary)] shrink-0 transition-transform duration-300 ${
               isBackupExpanded ? 'rotate-180' : ''
             }`}
           />
@@ -229,7 +290,7 @@ export function SettingsPage({
                   <button
                     type="button"
                     onClick={handleExport}
-                    className="h-11 rounded-full bg-white text-[var(--theme-ink)] text-[13px] font-bold shadow-[0_6px_18px_rgba(0,0,0,0.22)] inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                    className="h-11 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
                   >
                     <Download className="w-4 h-4" />
                     <span>导出 JSON</span>
@@ -238,7 +299,7 @@ export function SettingsPage({
                   <button
                     type="button"
                     onClick={handleExportCsv}
-                    className="h-11 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-white/[0.12] active:bg-white/[0.15] active:scale-95 transition-all"
+                    className="h-11 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all"
                   >
                     <FileSpreadsheet className="w-4 h-4" />
                     <span>导出 CSV</span>
@@ -248,7 +309,7 @@ export function SettingsPage({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full h-11 rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-white/90 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-white/[0.12] active:bg-white/[0.15] active:scale-95 transition-all"
+                  className="w-full h-11 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all"
                 >
                   <Upload className="w-4 h-4" />
                   <span>导入 JSON 恢复</span>
@@ -264,11 +325,11 @@ export function SettingsPage({
 
               {/* Import preview & secondary confirmation */}
               {pendingBackup && (
-                <div className="rounded-[24px] bg-white/[0.085] border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] p-4 space-y-2.5">
-                  <div className="text-[13px] font-bold text-white">
+                <div className="rounded-[16px] surface-elevated p-4 space-y-2.5">
+                  <div className="text-[13px] font-bold text-[var(--text-primary)]">
                     确认覆盖恢复以下备份？
                   </div>
-                  <div className="text-[12px] text-white/65 space-y-1 tabular-nums">
+                  <div className="text-[12px] text-[var(--text-secondary)] space-y-1 tabular-nums">
                     <div>周期数量：{pendingBackup.cycles.length} 个</div>
                     <div>账单数量：{pendingBackup.transactions.length} 笔</div>
                     <div>分类数量：{pendingBackup.categories.length} 个</div>
@@ -287,14 +348,14 @@ export function SettingsPage({
                     <button
                       type="button"
                       onClick={handleApplyImport}
-                      className="flex-1 h-9 rounded-full bg-white text-[var(--theme-ink)] text-[12px] font-bold shadow-sm active:scale-[0.98] transition-transform"
+                      className="flex-1 h-9 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[12px] font-bold shadow-sm active:scale-[0.98] transition-transform"
                     >
                       确认覆盖恢复
                     </button>
                     <button
                       type="button"
                       onClick={() => setPendingBackup(null)}
-                      className="px-4 h-9 rounded-full bg-white/[0.10] border border-white/[0.14] text-white/80 text-[12px] font-medium hover:bg-white/[0.15] transition-colors"
+                      className="px-4 h-9 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[12px] font-medium transition-colors"
                     >
                       取消
                     </button>
@@ -306,8 +367,8 @@ export function SettingsPage({
                 <p
                   className={`text-[12px] font-semibold text-center ${
                     feedback.type === 'success'
-                      ? 'text-white/90'
-                      : 'text-white/70'
+                      ? 'text-[var(--text-primary)]'
+                      : 'text-[var(--danger-text)]'
                   }`}
                 >
                   {feedback.text}

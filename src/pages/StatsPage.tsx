@@ -58,6 +58,7 @@ import {
 } from '../core/statsPeriod';
 import { hasValidCustomCycleDates } from '../core/budgetRules';
 import { formatDayHeadingWithWeekday } from '../core/search';
+import type { ResolvedTheme } from '../core/theme';
 import { CategoryDistributionCard } from '../components/CategoryDistributionCard';
 import { DailyExpenseChart } from '../components/DailyExpenseChart';
 import { TransactionDrawer } from '../components/TransactionDrawer';
@@ -65,6 +66,7 @@ import { GlobalSearchDrawer } from '../components/GlobalSearchDrawer';
 
 interface StatsPageProps {
   today: string;
+  resolvedTheme?: ResolvedTheme;
   cycles: BudgetCycle[];
   activeCycleId: string | null;
   budgetRules?: BudgetRule[];
@@ -141,21 +143,21 @@ function CustomRangeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 dark:bg-black/65 backdrop-blur-[2px] p-0 sm:p-4"
       onClick={onClose}
     >
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[440px] bg-[#121524]/[0.92] backdrop-blur-2xl rounded-t-[32px] sm:rounded-[32px] border border-white/[0.16] shadow-[0_-16px_48px_rgba(0,0,0,0.45)] text-white [color-scheme:dark] p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] sm:pb-6"
+        className="w-full max-w-[440px] bg-[var(--bg-surface)] rounded-t-[32px] sm:rounded-[32px] border border-[var(--border-hairline)] shadow-[var(--elevated-shadow)] text-[var(--text-primary)] p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] sm:pb-6"
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-[17px] font-bold text-white">自定义统计区间</h3>
+          <h3 className="text-[17px] font-bold text-[var(--text-primary)]">自定义统计区间</h3>
           <button
             type="button"
             aria-label="关闭"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
+            className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform"
           >
             <X className="w-4 h-4" />
           </button>
@@ -182,7 +184,7 @@ function CustomRangeModal({
                   setEndDate(preset.end);
                   setError('');
                 }}
-                className="px-3 py-1 rounded-full bg-white/[0.08] border border-white/[0.12] text-[12px] font-semibold text-white/80 active:bg-white active:text-[var(--theme-ink)] transition-colors"
+                className="px-3 py-1 rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--text-primary)] active:bg-[var(--accent-bg)] active:text-[var(--accent-text)] transition-colors"
               >
                 {preset.label}
               </button>
@@ -191,7 +193,7 @@ function CustomRangeModal({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-white/65">
+              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
                 开始日期
               </span>
               <input
@@ -201,13 +203,13 @@ function CustomRangeModal({
                   setStartDate(e.target.value);
                   setError('');
                 }}
-                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-[var(--bg-subtle)] border border-transparent text-[14px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
                 required
               />
             </label>
 
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-white/65">
+              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
                 结束日期
               </span>
               <input
@@ -218,16 +220,16 @@ function CustomRangeModal({
                   setEndDate(e.target.value);
                   setError('');
                 }}
-                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-[14px] text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-white/25"
+                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-[var(--bg-subtle)] border border-transparent text-[14px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
                 required
               />
             </label>
           </div>
 
           {daysCount > 0 && (
-            <div className="rounded-2xl bg-white/[0.07] border border-white/[0.10] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
-              <span className="text-white/65">已选范围</span>
-              <span className="font-semibold text-white tabular-nums">
+            <div className="rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+              <span className="text-[var(--text-secondary)]">已选范围</span>
+              <span className="font-semibold text-[var(--text-primary)] tabular-nums">
                 共 {daysCount} 天
                 {daysCount > 62 ? ' · 柱状图按月聚合' : ''}
               </span>
@@ -235,7 +237,7 @@ function CustomRangeModal({
           )}
 
           {error && (
-            <p className="text-[12px] font-medium text-white/75 text-center">
+            <p className="text-[12px] font-medium text-[var(--danger-text)] text-center">
               {error}
             </p>
           )}
@@ -243,7 +245,7 @@ function CustomRangeModal({
 
         <button
           type="submit"
-          className="mt-5 w-full h-12 rounded-full bg-white text-[var(--theme-ink)] text-[15px] font-bold shadow-[0_6px_20px_rgba(0,0,0,0.28)] active:scale-[0.98] transition-transform"
+          className="mt-5 w-full h-12 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[15px] font-bold active:scale-[0.98] transition-transform"
         >
           确认查看
         </button>
@@ -254,6 +256,7 @@ function CustomRangeModal({
 
 export function StatsPage({
   today,
+  resolvedTheme = 'light',
   cycles,
   activeCycleId,
   budgetRules = [],
@@ -689,7 +692,7 @@ export function StatsPage({
         open: true,
         title: cat?.name ?? '未分类',
         subtitle: `${activeScopeLabel} · 共 ${list.length} 笔 · 合计 ¥${formatSmartAmount(total)}`,
-        iconName: cat?.icon ?? 'Tag',
+        iconName: cat?.icon ?? '📦',
         displayMode: 'category' as const,
         transactions: list,
         emptyText: `该分类暂无${typeLabel}明细`,
@@ -731,10 +734,10 @@ export function StatsPage({
   const showNoCycleEmptyState = isBudgetCycleView && !selectedCycle;
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+84px)] space-y-4">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+104px)] space-y-4">
       {/* Top Bar: Symmetric Pure-Icon Dimension Switcher + Centered Period Switcher + Search Button */}
       <header className="relative z-30 flex items-center justify-between gap-2 px-1">
-        {/* Top-Left Smoked Glass Pure-Icon Dimension Switcher */}
+        {/* Top-Left Pure-Icon Dimension Switcher */}
         <div className="relative shrink-0">
           <button
             type="button"
@@ -742,10 +745,10 @@ export function StatsPage({
             aria-haspopup="menu"
             aria-expanded={dimensionMenuOpen}
             onClick={() => setDimensionMenuOpen((prev) => !prev)}
-            className="w-10 h-10 rounded-full bg-white/[0.14] backdrop-blur-xl border border-white/[0.22] text-white flex items-center justify-center active:scale-95 transition-transform shrink-0 shadow-[0_6px_20px_rgba(0,0,0,0.18)]"
+            className="relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-transform shrink-0"
           >
             <CalendarRange
-              className="w-[18px] h-[18px] text-white"
+              className="w-[18px] h-[18px] text-[var(--text-primary)]"
               strokeWidth={2}
             />
           </button>
@@ -760,7 +763,7 @@ export function StatsPage({
               <div
                 role="menu"
                 aria-label="统计维度菜单"
-                className="absolute left-0 top-12 z-40 min-w-[126px] rounded-[20px] bg-[#141928]/[0.90] backdrop-blur-2xl border border-white/[0.16] shadow-[0_14px_36px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.14)] p-1.5 space-y-0.5"
+                className="absolute left-0 top-12 z-40 min-w-[126px] rounded-[20px] surface-elevated p-1.5 space-y-0.5"
               >
                 {availableDimensions.map((dim) => {
                   const isActive = effectiveDimension === dim;
@@ -773,14 +776,14 @@ export function StatsPage({
                       onClick={() => handleSelectDimension(dim)}
                       className={`w-full px-3 py-2 rounded-[14px] text-[13px] flex items-center justify-between gap-2 transition-colors ${
                         isActive
-                          ? 'bg-white/[0.16] text-white font-semibold'
-                          : 'text-white/75 hover:bg-white/[0.08] hover:text-white font-medium'
+                          ? 'bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]/60 hover:text-[var(--text-primary)] font-medium'
                       }`}
                     >
                       <span>{DIMENSION_MENU_LABELS[dim]}</span>
                       {isActive && (
                         <Check
-                          className="w-3.5 h-3.5 text-white shrink-0"
+                          className="w-3.5 h-3.5 text-[var(--text-primary)] shrink-0"
                           strokeWidth={2.5}
                           aria-hidden="true"
                         />
@@ -797,7 +800,7 @@ export function StatsPage({
         <div className="min-w-0 flex-1 flex justify-center">
           {effectiveDimension === 'cycle' ? (
             orderedCycles.length > 0 && selectedCycle ? (
-              <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+              <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
                 <button
                   type="button"
                   aria-label="上一个周期"
@@ -813,15 +816,15 @@ export function StatsPage({
                       setDrawerTarget(null);
                     }
                   }}
-                  className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                  className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                     canGoPrevCycle
-                      ? 'text-white active:bg-white/[0.14]'
-                      : 'text-white/25 cursor-not-allowed'
+                      ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
+                      : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
                   }`}
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <span className="px-2 text-[13px] font-bold text-white tabular-nums text-center truncate max-w-[164px]">
+                <span className="px-2 text-[13px] font-bold text-[var(--text-primary)] tabular-nums text-center truncate max-w-[164px]">
                   {selectedCycle.name ||
                     formatCycleRangeName(
                       selectedCycle.startDate,
@@ -843,22 +846,22 @@ export function StatsPage({
                       setDrawerTarget(null);
                     }
                   }}
-                  className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                  className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                     canGoNextCycle
-                      ? 'text-white active:bg-white/[0.14]'
-                      : 'text-white/25 cursor-not-allowed'
+                      ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
+                      : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
                   }`}
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              <span className="text-[14px] font-bold text-white/75 tracking-tight">
+              <span className="text-[14px] font-bold text-[var(--text-secondary)] tracking-tight">
                 暂无周期
               </span>
             )
           ) : effectiveDimension === 'day' ? (
-            <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
               <button
                 type="button"
                 aria-label="前一天"
@@ -869,11 +872,11 @@ export function StatsPage({
                   }));
                   setDrawerTarget(null);
                 }}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors shrink-0"
+                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:bg-[var(--bg-subtle)] transition-colors shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="px-2.5 text-[13px] font-bold text-white tabular-nums min-w-[74px] text-center truncate">
+              <span className="px-2.5 text-[13px] font-bold text-[var(--text-primary)] tabular-nums min-w-[74px] text-center truncate">
                 {formatDaySwitcherLabel(selectedDate, today)}
               </span>
               <button
@@ -888,17 +891,17 @@ export function StatsPage({
                   }));
                   setDrawerTarget(null);
                 }}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                   canGoNextDay
-                    ? 'text-white active:bg-white/[0.14]'
-                    : 'text-white/25 cursor-not-allowed'
+                    ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
+                    : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
                 }`}
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           ) : effectiveDimension === 'week' ? (
-            <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
               <button
                 type="button"
                 aria-label="上一周"
@@ -909,11 +912,11 @@ export function StatsPage({
                   }));
                   setDrawerTarget(null);
                 }}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors shrink-0"
+                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:bg-[var(--bg-subtle)] transition-colors shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="px-2 text-[13px] font-bold text-white tabular-nums min-w-[96px] text-center truncate">
+              <span className="px-2 text-[13px] font-bold text-[var(--text-primary)] tabular-nums min-w-[96px] text-center truncate">
                 {formatWeekSwitcherLabel(selectedWeekStart, selectedWeekEnd)}
               </span>
               <button
@@ -928,17 +931,17 @@ export function StatsPage({
                   }));
                   setDrawerTarget(null);
                 }}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                   canGoNextWeek
-                    ? 'text-white active:bg-white/[0.14]'
-                    : 'text-white/25 cursor-not-allowed'
+                    ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
+                    : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
                 }`}
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           ) : effectiveDimension === 'month' ? (
-            <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
               <button
                 type="button"
                 aria-label="上个月"
@@ -949,11 +952,11 @@ export function StatsPage({
                   }));
                   setDrawerTarget(null);
                 }}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors shrink-0"
+                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:bg-[var(--bg-subtle)] transition-colors shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="px-2 text-[13px] font-bold text-white tabular-nums min-w-[78px] text-center truncate">
+              <span className="px-2 text-[13px] font-bold text-[var(--text-primary)] tabular-nums min-w-[78px] text-center truncate">
                 {formatYearMonthLabel(selectedYearMonth)}
               </span>
               <button
@@ -968,17 +971,17 @@ export function StatsPage({
                   }));
                   setDrawerTarget(null);
                 }}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                   canGoNextMonth
-                    ? 'text-white active:bg-white/[0.14]'
-                    : 'text-white/25 cursor-not-allowed'
+                    ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
+                    : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
                 }`}
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           ) : effectiveDimension === 'year' ? (
-            <div className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] rounded-full p-1 inline-flex items-center gap-0.5 shadow-sm max-w-full">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
               <button
                 type="button"
                 aria-label="上一年"
@@ -989,11 +992,11 @@ export function StatsPage({
                   }));
                   setDrawerTarget(null);
                 }}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-white active:bg-white/[0.14] transition-colors shrink-0"
+                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:bg-[var(--bg-subtle)] transition-colors shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="px-3 text-[13px] font-bold text-white tabular-nums min-w-[66px] text-center truncate">
+              <span className="px-3 text-[13px] font-bold text-[var(--text-primary)] tabular-nums min-w-[66px] text-center truncate">
                 {formatYearSwitcherLabel(selectedYear)}
               </span>
               <button
@@ -1008,10 +1011,10 @@ export function StatsPage({
                   }));
                   setDrawerTarget(null);
                 }}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                   canGoNextYear
-                    ? 'text-white active:bg-white/[0.14]'
-                    : 'text-white/25 cursor-not-allowed'
+                    ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
+                    : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
                 }`}
               >
                 <ChevronRight className="w-4 h-4" />
@@ -1022,53 +1025,53 @@ export function StatsPage({
               type="button"
               onClick={() => setCustomModalOpen(true)}
               aria-label="修改自定义日期区间"
-              className="bg-white/[0.10] backdrop-blur-xl border border-white/[0.16] hover:bg-white/[0.14] active:scale-[0.98] rounded-full px-4 h-9 inline-flex items-center justify-center shadow-sm max-w-full transition-all"
+              className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] active:scale-[0.98] rounded-full px-4 h-9 inline-flex items-center justify-center max-w-full transition-all"
             >
-              <span className="text-[13px] font-bold text-white tabular-nums truncate max-w-[200px]">
+              <span className="text-[13px] font-bold text-[var(--text-primary)] tabular-nums truncate max-w-[200px]">
                 {formatCustomRangeLabel(customStartDate, customEndDate, today)}
               </span>
             </button>
           )}
         </div>
 
-        {/* Smoked Glass Global Search Button */}
+        {/* Global Search Button */}
         <button
           type="button"
           aria-label="搜索历史账单"
           onClick={() => setSearchOpen(true)}
-          className="w-10 h-10 rounded-full bg-white/[0.14] backdrop-blur-xl border border-white/[0.22] text-white flex items-center justify-center active:scale-95 transition-transform shrink-0 shadow-[0_6px_20px_rgba(0,0,0,0.18)]"
+          className="relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-transform shrink-0"
         >
           <Search className="w-[18px] h-[18px]" strokeWidth={2} />
         </button>
       </header>
 
       {showNoCycleEmptyState ? (
-        <section className="glass-card p-6 text-center text-[13px] text-white/55">
+        <section className="surface-card p-6 text-center text-[13px] text-[var(--text-secondary)]">
           创建周期并记账后，这里将展示收支总览与分类占比。
         </section>
       ) : (
         <>
           {/* Overview Summary Card — Fixed 2x2 Four-Grid Across All Modes & Dimensions */}
-          <section className="glass-card-elevated p-5">
+          <section className="surface-card-lg p-5">
             <div className="flex items-center justify-between mb-3.5">
-              <h2 className="text-[15px] font-bold text-white">收支总览</h2>
-              <span className="text-[12px] font-medium text-white/60 tabular-nums">
+              <h2 className="text-[15px] font-bold text-[var(--text-primary)]">收支总览</h2>
+              <span className="text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
                 共 {scopedTxs.length} 笔
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
-                <div className="text-[12px] font-medium text-white/60">
+              <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
+                <div className="text-[12px] font-medium text-[var(--text-secondary)]">
                   初始预算
                 </div>
                 {isBudgetCycleView && effectiveCycleBudget > 0 ? (
-                  <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
+                  <div className="text-[18px] font-bold text-[var(--text-primary)] mt-1 tabular-nums">
                     ¥{formatAmount(effectiveCycleBudget)}
                   </div>
                 ) : (
                   <div
-                    className="text-[18px] font-bold text-white/45 mt-1 tabular-nums"
+                    className="text-[18px] font-bold text-[var(--text-tertiary)] mt-1 tabular-nums"
                     aria-label="当前维度不适用预算"
                   >
                     —
@@ -1076,29 +1079,29 @@ export function StatsPage({
                 )}
               </div>
 
-              <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
-                <div className="text-[12px] font-medium text-white/60">
+              <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
+                <div className="text-[12px] font-medium text-[var(--text-secondary)]">
                   累计收入
                 </div>
-                <div className="text-[18px] font-bold text-white/85 mt-1 tabular-nums">
+                <div className="text-[18px] font-bold text-[var(--text-primary)] mt-1 tabular-nums">
                   +¥{formatAmount(totalIncome)}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
-                <div className="text-[12px] font-medium text-white/60">
+              <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
+                <div className="text-[12px] font-medium text-[var(--text-secondary)]">
                   累计支出
                 </div>
-                <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
+                <div className="text-[18px] font-bold text-[var(--text-primary)] mt-1 tabular-nums">
                   ¥{formatAmount(totalExpense)}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-black/[0.16] border border-white/[0.10] px-3.5 py-3">
-                <div className="text-[12px] font-medium text-white/60">
+              <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
+                <div className="text-[12px] font-medium text-[var(--text-secondary)]">
                   当前结余
                 </div>
-                <div className="text-[18px] font-bold text-white mt-1 tabular-nums">
+                <div className="text-[18px] font-bold text-[var(--text-primary)] mt-1 tabular-nums">
                   {finalBalance < 0 ? '-¥' : '¥'}
                   {formatAmount(Math.abs(finalBalance))}
                 </div>
@@ -1106,10 +1109,11 @@ export function StatsPage({
             </div>
           </section>
 
-          {/* Category Distribution Card — frosted donut chart + pill list + V5.1 drill-down */}
+          {/* Category Distribution Card — monochrome donut chart + pill list + drill-down */}
           <CategoryDistributionCard
             transactions={scopedTxs}
             categories={categories}
+            resolvedTheme={resolvedTheme}
             scopeKey={distributionScopeKey}
             emptyPeriodPrefix={DIMENSION_EMPTY_PREFIX[effectiveDimension]}
             onSelectCategory={handleSelectCategory}

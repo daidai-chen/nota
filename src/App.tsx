@@ -30,10 +30,18 @@ import {
   ledgerStorage,
   reorderCategoriesByType,
 } from './services/storage';
+import {
+  applyResolvedTheme,
+  getSystemPrefersDark,
+  loadThemeMode,
+  resolveTheme,
+  saveThemeMode,
+  subscribeSystemThemeChange,
+  type ThemeMode,
+} from './core/theme';
 import { FloatingNav, type NavTab } from './components/FloatingNav';
 import { QuickAddModal } from './components/QuickAddModal';
 import { CategoryManageDrawer } from './components/CategoryManageDrawer';
-import { SkyBackdrop } from './components/SkyBackdrop';
 import { HomePage } from './pages/HomePage';
 import { StatsPage } from './pages/StatsPage';
 import { BudgetPage } from './pages/BudgetPage';
@@ -60,6 +68,27 @@ export function App() {
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>(() => readTabFromHash());
   const [today, setToday] = useState<string>(() => getTodayDateString());
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    getSystemPrefersDark(),
+  );
+
+  const resolvedTheme = resolveTheme(themeMode, systemPrefersDark);
+
+  useEffect(() => {
+    applyResolvedTheme(resolvedTheme);
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    return subscribeSystemThemeChange((prefersDark) => {
+      setSystemPrefersDark(prefersDark);
+    });
+  }, []);
+
+  const handleChangeThemeMode = useCallback((nextMode: ThemeMode) => {
+    setThemeMode(nextMode);
+    saveThemeMode(nextMode);
+  }, []);
 
   const [cycles, setCycles] = useState<BudgetCycle[]>([]);
   const [activeCycleId, setActiveCycleId] = useState<string | null>(null);
@@ -486,8 +515,7 @@ export function App() {
 
   if (!loaded) {
     return (
-      <div className="relative min-h-screen flex items-center justify-center text-white/65 text-[14px]">
-        <SkyBackdrop />
+      <div className="relative min-h-screen flex items-center justify-center text-[var(--text-secondary)] text-[14px]">
         <span>加载中...</span>
       </div>
     );
@@ -495,7 +523,6 @@ export function App() {
 
   return (
     <div className="relative min-h-screen">
-      <SkyBackdrop />
       {activeTab === 'home' && (
         <HomePage
           today={today}
@@ -513,6 +540,7 @@ export function App() {
       {activeTab === 'stats' && (
         <StatsPage
           today={today}
+          resolvedTheme={resolvedTheme}
           cycles={cycles}
           activeCycleId={activeCycleId}
           budgetRules={budgets}
@@ -551,6 +579,8 @@ export function App() {
 
       {activeTab === 'settings' && (
         <SettingsPage
+          themeMode={themeMode}
+          onChangeThemeMode={handleChangeThemeMode}
           categories={categories}
           lastBackupAt={lastBackupAt}
           onOpenCategoryManager={handleOpenCategoryManager}

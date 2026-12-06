@@ -1,5 +1,6 @@
 import type { Category, Transaction, TransactionType } from '../types/ledger';
 import { roundMoney } from './budget';
+import type { ResolvedTheme } from './theme';
 
 export const DONUT_SIZE = 210;
 export const DONUT_CENTER = DONUT_SIZE / 2; // 105
@@ -8,10 +9,36 @@ export const DONUT_INNER_RADIUS = 53; // 53 / 98 = 54.08%
 export const DONUT_MID_RADIUS = (DONUT_OUTER_RADIUS + DONUT_INNER_RADIUS) / 2; // 75.5
 export const DONUT_PARALLEL_GAP_PX = 3;
 export const DONUT_ICON_MIN_RATIO = 0.1;
-export const DONUT_DARK_ICON_OPACITY_THRESHOLD = 0.55;
 
 const RANK_OPACITIES = [0.82, 0.62, 0.45, 0.3, 0.2] as const;
 const MAX_PAD_SWEEP_RATIO = 0.42;
+
+export const DONUT_LIGHT_PALETTE = [
+  '#111315',
+  '#2E3238',
+  '#4B525E',
+  '#68707D',
+  '#848C98',
+  '#8E95A2',
+] as const;
+
+export const DONUT_DARK_PALETTE = [
+  '#FFFFFF',
+  '#D8D8DE',
+  '#B4B4BC',
+  '#909098',
+  '#74747C',
+  '#6A6A72',
+] as const;
+
+export function getDonutSliceColor(
+  rankIndex: number,
+  theme: ResolvedTheme,
+): string {
+  const palette = theme === 'dark' ? DONUT_DARK_PALETTE : DONUT_LIGHT_PALETTE;
+  const clamped = Math.max(0, Math.min(palette.length - 1, rankIndex));
+  return palette[clamped];
+}
 
 export interface DonutGeometryOptions {
   cx?: number;
@@ -32,7 +59,6 @@ export interface CategoryDistributionItem {
   rank: number; // 0-based
   opacity: number;
   fillColor: string;
-  iconColor: string;
   showIcon: boolean;
   isFullCircle: boolean;
   /** Raw sector angular bounds in radians (-PI/2 = 12 o'clock, clockwise) */
@@ -65,15 +91,6 @@ export function getDonutSliceOpacity(rankIndex: number): number {
   }
   const decayed = 0.12 - (rankIndex - RANK_OPACITIES.length) * 0.02;
   return Math.max(0.08, Math.round(decayed * 100) / 100);
-}
-
-/**
- * Auto-invert slice icon color so icons stay legible on both bright and translucent white slices.
- */
-export function getDonutIconColor(opacity: number): string {
-  return opacity >= DONUT_DARK_ICON_OPACITY_THRESHOLD
-    ? 'var(--theme-ink)'
-    : 'rgba(255, 255, 255, 0.92)';
 }
 
 /**
@@ -304,7 +321,6 @@ export function buildCategoryDistribution(
     const rawPercent = ratio * 100;
     const opacity = getDonutSliceOpacity(index);
     const fillColor = `rgba(255, 255, 255, ${opacity})`;
-    const iconColor = getDonutIconColor(opacity);
     const showIcon = shouldShowSliceIcon(ratio);
 
     if (isSingle) {
@@ -317,7 +333,6 @@ export function buildCategoryDistribution(
         rank: index,
         opacity,
         fillColor,
-        iconColor,
         showIcon: true,
         isFullCircle: true,
         startAngle: startBase,
@@ -359,7 +374,6 @@ export function buildCategoryDistribution(
       rank: index,
       opacity,
       fillColor,
-      iconColor,
       showIcon,
       isFullCircle: false,
       startAngle,

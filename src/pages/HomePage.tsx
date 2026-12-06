@@ -77,7 +77,7 @@ export function HomePage({
   );
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+96px)] space-y-4">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+104px)] space-y-4">
       {/* Lightweight Floating Toast Pill for Quick Actions */}
       <div
         aria-live="polite"
@@ -88,7 +88,7 @@ export function HomePage({
         }`}
       >
         {toastText && (
-          <div className="px-4 py-1.5 rounded-full bg-white/95 text-[var(--theme-ink)] border border-white/40 text-[12px] font-bold shadow-[0_8px_24px_rgba(0,0,0,0.35)] whitespace-nowrap tabular-nums backdrop-blur-xl">
+          <div className="px-4 py-1.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[12px] font-bold shadow-[0_8px_24px_rgba(17,19,21,0.18)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] whitespace-nowrap tabular-nums">
             {toastText}
           </div>
         )}
@@ -96,7 +96,7 @@ export function HomePage({
 
       {/* Symmetric Minimalist Top Bar: Centered Natural Year-Month */}
       <header className="flex items-center justify-center px-1 h-10">
-        <span className="block text-[15px] font-extrabold text-white tracking-tight tabular-nums leading-tight truncate max-w-full">
+        <span className="block text-[15px] font-extrabold text-[var(--text-primary)] tracking-tight tabular-nums leading-tight truncate max-w-full">
           {formatYearMonthLabel(currentYearMonth)}
         </span>
       </header>

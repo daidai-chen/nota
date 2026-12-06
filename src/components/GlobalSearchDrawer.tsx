@@ -28,7 +28,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
         seg.highlight ? (
           <mark
             key={idx}
-            className="bg-white/25 text-white rounded-[4px] px-0.5 font-semibold"
+            className="bg-[var(--accent-bg)] text-[var(--accent-text)] rounded-[4px] px-0.5 font-semibold"
           >
             {seg.text}
           </mark>
@@ -79,8 +79,8 @@ export function GlobalSearchDrawer({
   const header = (
     <div className="space-y-2.5">
       <div className="flex items-center gap-2.5">
-        <div className="flex-1 flex items-center gap-2 h-11 px-4 bg-white/[0.09] border border-white/[0.16] rounded-full focus-within:border-white/35 focus-within:bg-white/[0.13] transition-colors">
-          <Search className="w-4 h-4 text-white/55 shrink-0" />
+        <div className="flex-1 flex items-center gap-2 h-11 px-4 bg-[var(--bg-subtle)] border border-transparent rounded-full focus-within:border-[var(--border-hairline)] transition-colors">
+          <Search className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -91,7 +91,7 @@ export function GlobalSearchDrawer({
             autoComplete="off"
             spellCheck={false}
             aria-label="搜索历史账单"
-            className="flex-1 min-w-0 bg-transparent text-[14px] text-white placeholder:text-white/40 focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
           />
           {query.length > 0 && (
             <button
@@ -101,7 +101,7 @@ export function GlobalSearchDrawer({
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-white/90 active:scale-90 transition-transform shrink-0"
+              className="relative before:content-[''] before:absolute before:-inset-3 w-5 h-5 rounded-full bg-black/15 dark:bg-white/20 flex items-center justify-center text-[var(--text-primary)] active:scale-90 transition-transform shrink-0"
             >
               <X className="w-3 h-3" strokeWidth={2.5} />
             </button>
@@ -111,7 +111,7 @@ export function GlobalSearchDrawer({
         <button
           type="button"
           onClick={onClose}
-          className="text-[13px] font-semibold text-white/70 active:text-white px-1 py-2 shrink-0 transition-colors"
+          className="text-[13px] font-semibold text-[var(--text-secondary)] active:text-[var(--text-primary)] px-1 py-2 shrink-0 transition-colors"
         >
           取消
         </button>
@@ -119,19 +119,19 @@ export function GlobalSearchDrawer({
 
       {/* Concise Match Summary Strip */}
       {trimmedQuery.length > 0 && searchResult.items.length > 0 && (
-        <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 px-1 text-[12px] text-white/60 tabular-nums">
+        <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 px-1 text-[12px] text-[var(--text-secondary)] tabular-nums">
           <span>共匹配 {searchResult.items.length} 笔</span>
-          <span className="text-white/30">·</span>
+          <span className="text-[var(--text-tertiary)]">·</span>
           <span>
             支出{' '}
-            <span className="font-bold text-white">
+            <span className="font-bold text-[var(--text-primary)]">
               ¥{formatSmartAmount(searchResult.totalExpense)}
             </span>
           </span>
-          <span className="text-white/30">·</span>
+          <span className="text-[var(--text-tertiary)]">·</span>
           <span>
             收入{' '}
-            <span className="font-bold text-white/85">
+            <span className="font-bold text-[var(--text-primary)]">
               ¥{formatSmartAmount(searchResult.totalIncome)}
             </span>
           </span>
@@ -152,7 +152,7 @@ export function GlobalSearchDrawer({
         <div className="pt-1 space-y-4">
           {quickTags.length > 0 && (
             <div>
-              <div className="text-[12px] font-semibold text-white/50 mb-2.5 px-1">
+              <div className="text-[12px] font-semibold text-[var(--text-secondary)] mb-2.5 px-1">
                 快捷查找
               </div>
               <div className="flex flex-wrap gap-2">
@@ -161,7 +161,7 @@ export function GlobalSearchDrawer({
                     key={tag}
                     type="button"
                     onClick={() => setQuery(tag)}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.15] border border-white/[0.14] text-[13px] font-medium text-white/90 active:scale-95 transition-all"
+                    className="px-3.5 py-1.5 rounded-full bg-[var(--bg-subtle)] text-[13px] font-medium text-[var(--text-primary)] active:scale-95 transition-all"
                   >
                     {tag}
                   </button>
@@ -170,8 +170,8 @@ export function GlobalSearchDrawer({
             </div>
           )}
 
-          <div className="rounded-[24px] bg-white/[0.045] border border-white/[0.09] px-4 py-6 text-center">
-            <p className="text-[12.5px] text-white/50 tabular-nums">
+          <div className="rounded-[24px] bg-[var(--bg-subtle)] px-4 py-6 text-center">
+            <p className="text-[12.5px] text-[var(--text-secondary)] tabular-nums">
               {transactions.length > 0
                 ? `输入备注或分类名，检索全部 ${transactions.length} 笔历史账单`
                 : '暂无历史账单记录'}
@@ -179,11 +179,11 @@ export function GlobalSearchDrawer({
           </div>
         </div>
       ) : searchResult.items.length === 0 ? (
-        <div className="mt-2 rounded-[24px] bg-white/[0.045] border border-white/[0.09] px-4 py-10 text-center space-y-2">
-          <div className="w-10 h-10 mx-auto rounded-full bg-white/[0.08] border border-white/[0.10] flex items-center justify-center text-white/45">
+        <div className="mt-2 rounded-[24px] bg-[var(--bg-subtle)] px-4 py-10 text-center space-y-2">
+          <div className="w-10 h-10 mx-auto rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-secondary)]">
             <Search className="w-4 h-4" />
           </div>
-          <p className="text-[13px] text-white/55">
+          <p className="text-[13px] text-[var(--text-secondary)]">
             未找到与「{trimmedQuery}」相关的账单
           </p>
         </div>
@@ -201,24 +201,23 @@ export function GlobalSearchDrawer({
                 key={tx.id}
                 type="button"
                 onClick={() => onEditTransaction(tx)}
-                className="w-full text-left rounded-full bg-white/[0.085] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] px-4 py-3 flex items-center gap-3 hover:bg-white/[0.11] active:bg-white/[0.13] transition-colors"
+                className="w-full text-left rounded-full bg-[var(--bg-subtle)] px-4 py-3 flex items-center gap-3 active:scale-[0.99] transition-all"
               >
                 <CategoryIcon
-                  name={cat?.icon ?? 'Tag'}
-                  className="w-5 h-5 text-white/90 shrink-0"
-                  strokeWidth={2}
+                  name={cat?.icon}
+                  className="w-7 text-[21px] shrink-0"
                 />
 
                 <div className="min-w-0 flex-1">
-                  <div className="text-[14px] font-semibold text-white leading-tight truncate">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)] leading-tight truncate">
                     <HighlightedText text={catName} query={trimmedQuery} />
                   </div>
-                  <div className="text-[11px] text-white/55 leading-tight truncate mt-0.5 tabular-nums">
+                  <div className="text-[11px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 tabular-nums">
                     <span>{dateTimeText}</span>
                     {noteText && (
                       <>
-                        <span className="mx-1 text-white/30">·</span>
-                        <span className="text-white/65">
+                        <span className="mx-1 text-[var(--text-tertiary)]">·</span>
+                        <span className="text-[var(--text-secondary)]">
                           <HighlightedText
                             text={noteText}
                             query={trimmedQuery}
@@ -231,7 +230,9 @@ export function GlobalSearchDrawer({
 
                 <span
                   className={`text-[15px] font-bold tabular-nums shrink-0 ${
-                    isIncome ? 'text-white/85' : 'text-white'
+                    isIncome
+                      ? 'text-[var(--text-secondary)]'
+                      : 'text-[var(--text-primary)]'
                   }`}
                 >
                   {isIncome ? '+¥' : '-¥'}

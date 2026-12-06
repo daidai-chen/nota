@@ -138,7 +138,7 @@ function BudgetArcGauge({
         <path
           d={trackPath}
           fill="none"
-          stroke="rgba(255,255,255,0.10)"
+          stroke="var(--track-bg)"
           strokeWidth={ARC_STROKE}
           strokeLinecap="round"
         />
@@ -148,43 +148,34 @@ function BudgetArcGauge({
           <path
             d={trackPath}
             fill="none"
-            stroke={snapshot.isOverBudget ? '#FFFFFF' : 'rgba(255,255,255,0.88)'}
+            stroke="var(--accent-bg)"
             strokeWidth={ARC_STROKE}
             strokeLinecap="round"
             strokeDasharray={`${spentLen.toFixed(2)} ${(arcTotalLen + 4).toFixed(2)}`}
             style={{
               transition: 'stroke-dasharray 320ms cubic-bezier(0.22, 1, 0.36, 1)',
-              filter: snapshot.isOverBudget
-                ? 'drop-shadow(0 0 8px rgba(255,255,255,0.45))'
-                : undefined,
             }}
           />
         )}
 
-        {/* Outer-Ring Solid Pure White Pace Indicator Triangle */}
-        <polygon
-          points={paceTrianglePoints}
-          fill="#FFFFFF"
-          style={{
-            filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.45))',
-          }}
-        />
+        {/* Outer-Ring Monochrome Pace Indicator Triangle */}
+        <polygon points={paceTrianglePoints} fill="var(--accent-bg)" />
       </svg>
 
       {/* Center Readout Overlay */}
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-4 px-10 text-center">
         <div
-          className={`${amountSizeClass} font-extrabold text-white tabular-nums leading-none tracking-tight`}
+          className={`${amountSizeClass} font-extrabold text-[var(--text-primary)] tabular-nums leading-none tracking-tight`}
         >
           ¥{mainDisplayAmount}
         </div>
-        <div className="mt-2 text-[12px] font-medium text-white/55 tabular-nums">
+        <div className="mt-2 text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
           {snapshot.isOverBudget
             ? `已超支 (共 ¥${formatSmartAmount(snapshot.effectiveBudget)})`
             : `剩余 (共 ¥${formatSmartAmount(snapshot.effectiveBudget)})`}
         </div>
         {showRollover && (
-          <div className="mt-1 text-[11px] font-medium text-white/45 tabular-nums">
+          <div className="mt-1 text-[11px] font-medium text-[var(--text-tertiary)] tabular-nums">
             含上期结转 {rolloverPrefix}
             {formatSmartAmount(Math.abs(snapshot.rolloverAmount))}
           </div>
@@ -272,7 +263,7 @@ export function BudgetDetailDrawer({
         type="button"
         aria-label="关闭"
         onClick={onClose}
-        className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform shrink-0"
+        className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform shrink-0"
       >
         <X className="w-4 h-4" strokeWidth={2.2} />
       </button>
@@ -280,12 +271,11 @@ export function BudgetDetailDrawer({
       <div className="min-w-0 flex-1 flex items-center justify-center gap-2 px-1">
         {activeRule && activeRule.categoryId !== null && (
           <CategoryIcon
-            name={category?.icon ?? 'Tag'}
-            className="w-[18px] h-[18px] text-white/90 shrink-0"
-            strokeWidth={2}
+            name={category?.icon}
+            className="text-[20px] shrink-0"
           />
         )}
-        <h2 className="text-[15px] font-extrabold text-white tracking-tight truncate">
+        <h2 className="text-[15px] font-extrabold text-[var(--text-primary)] tracking-tight truncate">
           {title}
         </h2>
       </div>
@@ -299,13 +289,13 @@ export function BudgetDetailDrawer({
             setMenuOpen((prev) => !prev);
             setConfirmDelete(false);
           }}
-          className="w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.12] flex items-center justify-center text-white/85 active:scale-95 transition-transform"
+          className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform"
         >
           <MoreHorizontal className="w-4 h-4" strokeWidth={2.2} />
         </button>
 
         {menuOpen && activeRule && (
-          <div className="absolute right-0 top-11 z-40 w-[176px] rounded-[22px] bg-[#181A2E]/95 backdrop-blur-2xl border border-white/[0.16] shadow-[0_14px_36px_rgba(0,0,0,0.48)] p-1.5 space-y-1">
+          <div className="absolute right-0 top-11 z-40 w-[176px] rounded-[22px] surface-elevated p-1.5 space-y-1">
             {isImplicitCycle ? (
               <button
                 type="button"
@@ -313,9 +303,9 @@ export function BudgetDetailDrawer({
                   setMenuOpen(false);
                   onCreateRuleFromCycle(activeRule);
                 }}
-                className="w-full px-3.5 py-2.5 rounded-[16px] flex items-center gap-2.5 text-[13px] font-semibold text-white/90 hover:bg-white/[0.10] active:scale-[0.98] transition-all"
+                className="w-full px-3.5 py-2.5 rounded-[16px] flex items-center gap-2.5 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.98] transition-all"
               >
-                <Pencil className="w-4 h-4 text-white/75 shrink-0" />
+                <Pencil className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                 <span>编辑预算</span>
               </button>
             ) : (
@@ -327,9 +317,9 @@ export function BudgetDetailDrawer({
                     setConfirmDelete(false);
                     onEditRule(activeRule);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-[16px] flex items-center gap-2.5 text-[13px] font-semibold text-white/90 hover:bg-white/[0.10] active:scale-[0.98] transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-[16px] flex items-center gap-2.5 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.98] transition-all"
                 >
-                  <Pencil className="w-4 h-4 text-white/75 shrink-0" />
+                  <Pencil className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                   <span>编辑预算</span>
                 </button>
 
@@ -346,8 +336,8 @@ export function BudgetDetailDrawer({
                   }}
                   className={`w-full px-3.5 py-2.5 rounded-[16px] flex items-center gap-2.5 text-[13px] active:scale-[0.98] transition-all ${
                     confirmDelete
-                      ? 'bg-[#E0434B] text-white font-bold shadow-sm'
-                      : 'text-[#F25C61] font-semibold hover:bg-[#E0434B]/[0.16]'
+                      ? 'bg-[var(--danger-bg)] text-white font-bold shadow-sm'
+                      : 'text-[var(--danger-text)] font-semibold hover:bg-[var(--danger-soft)]'
                   }`}
                 >
                   <Trash2 className="w-4 h-4 shrink-0" />
@@ -363,7 +353,7 @@ export function BudgetDetailDrawer({
 
   const periodPillOverlay = snapshot ? (
     <div className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+14px)] z-30 flex justify-center px-4">
-      <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2 py-1.5 rounded-full bg-[#181A2C]/85 backdrop-blur-2xl border border-white/[0.16] shadow-[0_12px_32px_rgba(0,0,0,0.45)] max-w-full">
+      <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2 py-1.5 rounded-full surface-elevated max-w-full">
         <button
           type="button"
           aria-label="上一周期"
@@ -371,14 +361,14 @@ export function BudgetDetailDrawer({
           onClick={() => setOffset((prev) => prev - 1)}
           className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
             snapshot.hasPrevious
-              ? 'text-white hover:bg-white/[0.12] active:scale-90'
-              : 'text-white/25 cursor-not-allowed'
+              ? 'text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-90'
+              : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
           }`}
         >
           <ChevronLeft className="w-4 h-4" strokeWidth={2.4} />
         </button>
 
-        <span className="px-2 text-[13px] font-bold text-white tabular-nums truncate">
+        <span className="px-2 text-[13px] font-bold text-[var(--text-primary)] tabular-nums truncate">
           {snapshot.periodLabel}
         </span>
 
@@ -389,8 +379,8 @@ export function BudgetDetailDrawer({
           onClick={() => setOffset((prev) => Math.min(0, prev + 1))}
           className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
             snapshot.hasNext
-              ? 'text-white hover:bg-white/[0.12] active:scale-90'
-              : 'text-white/25 cursor-not-allowed'
+              ? 'text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-90'
+              : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
           }`}
         >
           <ChevronRight className="w-4 h-4" strokeWidth={2.4} />
@@ -411,17 +401,17 @@ export function BudgetDetailDrawer({
       {activeRule && snapshot ? (
         <div className="space-y-4 pb-20">
           {/* Top SVG Arc Gauge */}
-          <section className="rounded-[28px] bg-white/[0.045] border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] px-4 pt-3 pb-4">
+          <section className="bg-transparent border-0 shadow-none px-1 pt-2 pb-1">
             <BudgetArcGauge rule={activeRule} snapshot={snapshot} />
 
             {/* Dual-side Core Metrics Row */}
-            <div className="mt-1 pt-3 border-t border-white/[0.08] flex items-center justify-between gap-3 text-[12.5px] font-semibold tabular-nums">
+            <div className="mt-1 pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between gap-3 text-[12.5px] font-semibold tabular-nums">
               {snapshot.status === 'ended' ? (
                 <>
-                  <span className="text-white/75 truncate">
+                  <span className="text-[var(--text-secondary)] truncate">
                     本周期共花费 ¥{formatSmartAmount(snapshot.spent)}
                   </span>
-                  <span className="text-white/90 shrink-0">
+                  <span className="text-[var(--text-primary)] shrink-0">
                     {snapshot.remaining >= 0
                       ? `结余 ¥${formatSmartAmount(snapshot.remaining)}`
                       : `超支 ¥${formatSmartAmount(Math.abs(snapshot.remaining))}`}
@@ -429,12 +419,12 @@ export function BudgetDetailDrawer({
                 </>
               ) : (
                 <>
-                  <span className="text-white/75 truncate">
+                  <span className="text-[var(--text-secondary)] truncate">
                     {snapshot.isOverBudget || snapshot.remaining <= 0
                       ? '本期预算已用完'
                       : `接下来 ${snapshot.remainingDays} 天每天 ¥${formatSmartAmount(snapshot.dailyRemaining)}`}
                   </span>
-                  <span className="text-white/90 shrink-0">
+                  <span className="text-[var(--text-primary)] shrink-0">
                     预计 ~¥{formatSmartAmount(snapshot.projectedExpense)}
                   </span>
                 </>
@@ -459,10 +449,11 @@ export function BudgetDetailDrawer({
             onDuplicateTransaction={onDuplicateTransaction}
             onDeleteTransaction={onDeleteTransaction}
             emptyText="本周期暂无相关支出"
+            nested
           />
         </div>
       ) : (
-        <div className="py-12 text-center text-[13px] text-white/55">
+        <div className="py-12 text-center text-[13px] text-[var(--text-secondary)]">
           暂无预算周期数据
         </div>
       )}
