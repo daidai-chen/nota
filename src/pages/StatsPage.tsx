@@ -1066,12 +1066,12 @@ export function StatsPage({
                   初始预算
                 </div>
                 {isBudgetCycleView && effectiveCycleBudget > 0 ? (
-                  <div className="text-[18px] font-bold text-[var(--text-primary)] mt-1 tabular-nums">
+                  <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
                     ¥{formatAmount(effectiveCycleBudget)}
                   </div>
                 ) : (
                   <div
-                    className="text-[18px] font-bold text-[var(--text-tertiary)] mt-1 tabular-nums"
+                    className="font-num text-[18px] font-normal text-[var(--text-tertiary)] mt-1 tabular-nums"
                     aria-label="当前维度不适用预算"
                   >
                     —
@@ -1083,7 +1083,7 @@ export function StatsPage({
                 <div className="text-[12px] font-medium text-[var(--text-secondary)]">
                   累计收入
                 </div>
-                <div className="text-[18px] font-bold text-[var(--text-primary)] mt-1 tabular-nums">
+                <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
                   +¥{formatAmount(totalIncome)}
                 </div>
               </div>
@@ -1092,7 +1092,7 @@ export function StatsPage({
                 <div className="text-[12px] font-medium text-[var(--text-secondary)]">
                   累计支出
                 </div>
-                <div className="text-[18px] font-bold text-[var(--text-primary)] mt-1 tabular-nums">
+                <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
                   ¥{formatAmount(totalExpense)}
                 </div>
               </div>
@@ -1101,7 +1101,7 @@ export function StatsPage({
                 <div className="text-[12px] font-medium text-[var(--text-secondary)]">
                   当前结余
                 </div>
-                <div className="text-[18px] font-bold text-[var(--text-primary)] mt-1 tabular-nums">
+                <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
                   {finalBalance < 0 ? '-¥' : '¥'}
                   {formatAmount(Math.abs(finalBalance))}
                 </div>
@@ -1141,13 +1141,14 @@ export function StatsPage({
         onConfirm={handleConfirmCustomRange}
       />
 
-      {/* Unified Dark Smoked Glass Drill-down Drawer */}
+      {/* Unified Drill-down Drawer */}
       <TransactionDrawer
         open={drawerView.open}
         title={drawerView.title}
         subtitle={drawerView.subtitle}
         iconName={drawerView.iconName}
         displayMode={drawerView.displayMode}
+        referenceYear={currentYear}
         transactions={drawerView.transactions}
         categories={categories}
         emptyText={drawerView.emptyText}

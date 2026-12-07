@@ -610,6 +610,7 @@ export function App() {
         onSave={handleSaveTransaction}
         onDelete={handleDeleteTransaction}
         onHideNoteSuggestion={handleHideNoteSuggestion}
+        onOpenCategoryManager={handleOpenCategoryManager}
       />
 
       <CategoryManageDrawer

@@ -165,7 +165,7 @@ function BudgetArcGauge({
       {/* Center Readout Overlay */}
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-4 px-10 text-center">
         <div
-          className={`${amountSizeClass} font-extrabold text-[var(--text-primary)] tabular-nums leading-none tracking-tight`}
+          className={`font-num ${amountSizeClass} font-normal text-[var(--text-primary)] tabular-nums leading-none tracking-[-0.02em]`}
         >
           ¥{mainDisplayAmount}
         </div>

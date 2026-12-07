@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyCalcKey,
   evaluateCalcExpression,
+  formatCalcExpressionForDisplay,
   hasCalcOperator,
   type CalcKey,
 } from './calculator';
@@ -35,6 +36,68 @@ describe('QuickAddModal calculator expression engine', () => {
     expect(applyCalcKey(floatExpr, '=')).toBe('0.3');
   });
 
+  it('supports multiplication and division with standard precedence and roundMoney precision', () => {
+    // Precedence: 10 + 2 × 5 = 20
+    const mulExpr = typeKeys(['1', '0', '+', '2', '×', '5']);
+    expect(mulExpr).toBe('10+2×5');
+    expect(hasCalcOperator(mulExpr)).toBe(true);
+    expect(evaluateCalcExpression(mulExpr)).toBe(20);
+    expect(applyCalcKey(mulExpr, '=')).toBe('20');
+
+    // Precedence with subtraction and division: 20 - 12 ÷ 4 = 17
+    const divExpr = typeKeys(['2', '0', '-', '1', '2', '÷', '4']);
+    expect(divExpr).toBe('20-12÷4');
+    expect(evaluateCalcExpression(divExpr)).toBe(17);
+    expect(applyCalcKey(divExpr, '=')).toBe('17');
+
+    // Repeating decimals rounded to 2 decimal places: 100 ÷ 3 = 33.33
+    expect(evaluateCalcExpression('100÷3')).toBe(33.33);
+    expect(applyCalcKey('100÷3', '=')).toBe('33.33');
+
+    // Left-to-right chained multiplication & division without premature rounding loss
+    expect(evaluateCalcExpression('100÷3×3')).toBe(100);
+    expect(evaluateCalcExpression('18.5×2÷4')).toBe(9.25);
+
+    // Negative leading number with multiplication
+    expect(evaluateCalcExpression('-6×2.5')).toBe(-15);
+    expect(applyCalcKey('-6×2.5', '=')).toBe('-15');
+
+    // Display formatting adds balanced spaces around infix operators
+    expect(formatCalcExpressionForDisplay('128.5+32×2-4÷2')).toBe(
+      '128.5 + 32 × 2 − 4 ÷ 2',
+    );
+    expect(formatCalcExpressionForDisplay('-7+10')).toBe('-7 + 10');
+  });
+
+  it('protects against division by zero and malformed operator sequences', () => {
+    // Direct division by zero
+    expect(evaluateCalcExpression('10÷0')).toBeNull();
+    expect(evaluateCalcExpression('10÷0.00')).toBeNull();
+    expect(evaluateCalcExpression('10÷0.')).toBeNull();
+    expect(evaluateCalcExpression('5+10÷0')).toBeNull();
+    // Pressing '=' on division by zero leaves expression intact instead of producing Infinity/NaN
+    expect(applyCalcKey('10÷0', '=')).toBe('10÷0');
+
+    // Non-zero decimal divisor works normally
+    expect(evaluateCalcExpression('10÷0.5')).toBe(20);
+    expect(evaluateCalcExpression('0÷5')).toBe(0);
+
+    // Dangling × or ÷ is stripped cleanly for live preview
+    expect(evaluateCalcExpression('24×')).toBe(24);
+    expect(evaluateCalcExpression('24÷')).toBe(24);
+    expect(evaluateCalcExpression('10+5×')).toBe(15);
+
+    // Consecutive operators replace previous across all 4 operators
+    expect(typeKeys(['1', '2', '×', '÷', '+', '-'])).toBe('12-');
+    expect(typeKeys(['1', '2', '.', '×'])).toBe('12×');
+    expect(typeKeys(['×'])).toBe('0');
+    expect(typeKeys(['÷'])).toBe('0');
+
+    // Malformed double operators rejected
+    expect(evaluateCalcExpression('10÷÷2')).toBeNull();
+    expect(evaluateCalcExpression('10××2')).toBeNull();
+  });
+
   it('prevents consecutive operators and multiple decimal points in a segment', () => {
     // Consecutive operators replace the previous one
     expect(typeKeys(['1', '2', '+', '-', '+'])).toBe('12+');
@@ -50,6 +113,8 @@ describe('QuickAddModal calculator expression engine', () => {
     // Pressing '.' right after an operator inserts '0.'
     expect(typeKeys(['1', '0', '+', '.', '5'])).toBe('10+0.5');
     expect(evaluateCalcExpression('10+0.5')).toBe(10.5);
+    expect(typeKeys(['1', '0', '×', '.', '5'])).toBe('10×0.5');
+    expect(evaluateCalcExpression('10×0.5')).toBe(5);
   });
 
   it('handles dangling trailing operators, backspace, and non-positive results safely', () => {

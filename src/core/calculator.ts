@@ -14,6 +14,8 @@ export type CalcKey =
   | '.'
   | '+'
   | '-'
+  | '×'
+  | '÷'
   | 'backspace'
   | '=';
 
@@ -22,11 +24,18 @@ const MAX_INT_DIGITS = 7;
 const MAX_DEC_DIGITS = 2;
 
 function isOperatorChar(ch: string): boolean {
-  return ch === '+' || ch === '-';
+  return (
+    ch === '+' ||
+    ch === '-' ||
+    ch === '×' ||
+    ch === '÷' ||
+    ch === '*' ||
+    ch === '/'
+  );
 }
 
 /**
- * Return the trailing numeric segment after the last infix '+' or '-'.
+ * Return the trailing numeric segment after the last infix operator (+, -, ×, ÷).
  * Leading '-' (negative settled result) is treated as part of the sign, not an infix op.
  */
 function getCurrentSegment(expr: string): { prefix: string; segment: string } {
@@ -49,7 +58,7 @@ function getCurrentSegment(expr: string): { prefix: string; segment: string } {
 }
 
 /**
- * Whether the expression currently contains an infix addition/subtraction operator.
+ * Whether the expression currently contains an infix arithmetic operator.
  */
 export function hasCalcOperator(expr: string): boolean {
   for (let i = 1; i < expr.length; i++) {
@@ -59,49 +68,92 @@ export function hasCalcOperator(expr: string): boolean {
 }
 
 /**
- * Safely evaluate a simple chained addition/subtraction expression (e.g. "18.5+6-2.5").
+ * Format an arithmetic expression with balanced spacing around infix operators
+ * for the live formula preview line (e.g. "128.5+32" -> "128.5 + 32").
+ */
+export function formatCalcExpressionForDisplay(expr: string): string {
+  if (!expr) return '';
+  let out = '';
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i];
+    if (i > 0 && isOperatorChar(ch)) {
+      const symbol = ch === '*' ? '×' : ch === '/' ? '÷' : ch === '-' ? '−' : ch;
+      out += ` ${symbol} `;
+    } else {
+      out += ch;
+    }
+  }
+  return out.trimEnd();
+}
+
+/**
+ * Safely evaluate a chained arithmetic expression supporting +, -, ×, ÷
+ * with standard operator precedence (×/÷ before +/-) and division-by-zero protection.
  * Trailing dangling operators or decimal points are stripped before evaluation.
- * Returns null if the expression is malformed.
+ * Returns null if the expression is malformed or divides by zero.
  */
 export function evaluateCalcExpression(expr: string): number | null {
-  const cleaned = expr.trim().replace(/[+\-.]+$/, '');
+  const cleaned = expr.trim().replace(/[+\-×÷*/.]+$/, '');
   if (!cleaned) return 0;
 
   let index = 0;
-  let total = 0;
-  let sign = 1;
+  let initialSign = 1;
 
   if (cleaned[0] === '-') {
-    sign = -1;
+    initialSign = -1;
     index = 1;
   } else if (cleaned[0] === '+') {
     index = 1;
   }
 
-  let parsedAny = false;
-  while (index < cleaned.length) {
-    let end = index;
-    while (end < cleaned.length && !isOperatorChar(cleaned[end])) {
-      end += 1;
+  const readNumber = (): number | null => {
+    const start = index;
+    while (index < cleaned.length && !isOperatorChar(cleaned[index])) {
+      index += 1;
     }
-    const token = cleaned.slice(index, end);
+    const token = cleaned.slice(start, index);
     if (!/^\d+(?:\.\d+)?$/.test(token)) {
       return null;
     }
     const num = Number(token);
-    if (!Number.isFinite(num)) return null;
-    total += sign * num;
-    parsedAny = true;
+    return Number.isFinite(num) ? num : null;
+  };
 
-    if (end < cleaned.length) {
-      sign = cleaned[end] === '-' ? -1 : 1;
-      index = end + 1;
+  const firstNum = readNumber();
+  if (firstNum === null) return null;
+
+  let total = 0;
+  let currentTerm = initialSign * firstNum;
+
+  while (index < cleaned.length) {
+    const op = cleaned[index];
+    index += 1;
+
+    const nextNum = readNumber();
+    if (nextNum === null) return null;
+
+    if (op === '+') {
+      total += currentTerm;
+      currentTerm = nextNum;
+    } else if (op === '-') {
+      total += currentTerm;
+      currentTerm = -nextNum;
+    } else if (op === '×' || op === '*') {
+      currentTerm *= nextNum;
+    } else if (op === '÷' || op === '/') {
+      if (nextNum === 0) return null;
+      currentTerm /= nextNum;
     } else {
-      index = end;
+      return null;
+    }
+
+    if (!Number.isFinite(currentTerm) || !Number.isFinite(total)) {
+      return null;
     }
   }
 
-  if (!parsedAny) return null;
+  total += currentTerm;
+  if (!Number.isFinite(total)) return null;
   return roundMoney(total);
 }
 
@@ -134,7 +186,7 @@ export function applyCalcKey(expr: string, key: CalcKey): string {
     return next;
   }
 
-  if (key === '+' || key === '-') {
+  if (key === '+' || key === '-' || key === '×' || key === '÷') {
     if (expr === '0' || expr === '-') return expr;
     const lastChar = expr[expr.length - 1];
     if (isOperatorChar(lastChar)) {

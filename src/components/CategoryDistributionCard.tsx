@@ -315,7 +315,7 @@ export function CategoryDistributionCard({
                 <span className="text-[12px] font-medium text-[var(--text-secondary)] leading-tight">
                   总支出
                 </span>
-                <span className="text-[22px] font-extrabold tabular-nums text-[var(--text-primary)] leading-tight mt-0.5">
+                <span className="font-num text-[22px] font-normal tabular-nums text-[var(--text-primary)] leading-tight tracking-[-0.02em] mt-0.5">
                   ¥0
                 </span>
               </div>
@@ -330,7 +330,7 @@ export function CategoryDistributionCard({
                 className="text-[24px] shrink-0 mb-1"
               />
               <span
-                className={`${getCenterAmountSizeClass(selectedAmountText)} font-extrabold tabular-nums leading-tight tracking-tight ${amountColorClass}`}
+                className={`font-num ${getCenterAmountSizeClass(selectedAmountText)} font-normal tabular-nums leading-tight tracking-[-0.02em] ${amountColorClass}`}
               >
                 {selectedAmountText}
               </span>
@@ -347,7 +347,7 @@ export function CategoryDistributionCard({
                 {isIncome ? '总收入' : '总支出'}
               </span>
               <span
-                className={`${getCenterAmountSizeClass(totalAmountText)} font-extrabold tabular-nums leading-tight tracking-tight mt-1 ${amountColorClass}`}
+                className={`font-num ${getCenterAmountSizeClass(totalAmountText)} font-normal tabular-nums leading-tight tracking-[-0.02em] mt-1 ${amountColorClass}`}
               >
                 {totalAmountText}
               </span>
@@ -412,7 +412,7 @@ export function CategoryDistributionCard({
                   {/* Right: Bold Tabular Amount + Subtle Chevron */}
                   <div className="flex items-center gap-1 shrink-0 tabular-nums">
                     <span
-                      className={`text-[14px] font-bold tabular-nums ${amountColorClass}`}
+                      className={`font-num text-[14px] font-medium tabular-nums ${amountColorClass}`}
                     >
                       ¥{formatSmartAmount(item.amount)}
                     </span>

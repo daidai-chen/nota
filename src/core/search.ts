@@ -162,6 +162,24 @@ export function formatTransactionTime(timestamp: number): string {
 }
 
 /**
+ * Format transaction date only (strictly without HH:mm time):
+ * - Same year (or no referenceYear): "12月1日"
+ * - Cross year: "2025.11.20"
+ */
+export function formatTransactionDate(
+  dateStr: string,
+  referenceYear?: number,
+): string {
+  const { year, month, day } = parseDateString(dateStr);
+  if (referenceYear !== undefined && year !== referenceYear) {
+    const mm = String(month).padStart(2, '0');
+    const dd = String(day).padStart(2, '0');
+    return `${year}.${mm}.${dd}`;
+  }
+  return `${month}月${day}日`;
+}
+
+/**
  * Format transaction date + time:
  * - Same year (or no referenceYear): "12月1日 21:40"
  * - Cross year: "2025.11.20 14:30"
@@ -170,14 +188,9 @@ export function formatTransactionDateTime(
   tx: Pick<Transaction, 'date' | 'createdAt'>,
   referenceYear?: number,
 ): string {
-  const { year, month, day } = parseDateString(tx.date);
+  const dateText = formatTransactionDate(tx.date, referenceYear);
   const timeText = formatTransactionTime(tx.createdAt);
-  if (referenceYear !== undefined && year !== referenceYear) {
-    const mm = String(month).padStart(2, '0');
-    const dd = String(day).padStart(2, '0');
-    return `${year}.${mm}.${dd} ${timeText}`;
-  }
-  return `${month}月${day}日 ${timeText}`;
+  return `${dateText} ${timeText}`;
 }
 
 /**

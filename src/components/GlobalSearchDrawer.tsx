@@ -4,7 +4,7 @@ import type { Category, Transaction } from '../types/ledger';
 import { formatSmartAmount, parseDateString } from '../core/budget';
 import {
   extractQuickSearchTags,
-  formatTransactionDateTime,
+  formatTransactionDate,
   searchTransactions,
   splitHighlightSegments,
 } from '../core/search';
@@ -91,7 +91,7 @@ export function GlobalSearchDrawer({
             autoComplete="off"
             spellCheck={false}
             aria-label="搜索历史账单"
-            className="flex-1 min-w-0 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-[16px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none"
           />
           {query.length > 0 && (
             <button
@@ -124,14 +124,14 @@ export function GlobalSearchDrawer({
           <span className="text-[var(--text-tertiary)]">·</span>
           <span>
             支出{' '}
-            <span className="font-bold text-[var(--text-primary)]">
+            <span className="font-medium text-[var(--text-primary)]">
               ¥{formatSmartAmount(searchResult.totalExpense)}
             </span>
           </span>
           <span className="text-[var(--text-tertiary)]">·</span>
           <span>
             收入{' '}
-            <span className="font-bold text-[var(--text-primary)]">
+            <span className="font-medium text-[var(--text-primary)]">
               ¥{formatSmartAmount(searchResult.totalIncome)}
             </span>
           </span>
@@ -194,7 +194,7 @@ export function GlobalSearchDrawer({
             const catName = cat?.name ?? '未分类';
             const isIncome = tx.type === 'income';
             const noteText = tx.note.trim();
-            const dateTimeText = formatTransactionDateTime(tx, referenceYear);
+            const dateText = formatTransactionDate(tx.date, referenceYear);
 
             return (
               <button
@@ -212,8 +212,8 @@ export function GlobalSearchDrawer({
                   <div className="text-[14px] font-semibold text-[var(--text-primary)] leading-tight truncate">
                     <HighlightedText text={catName} query={trimmedQuery} />
                   </div>
-                  <div className="text-[11px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 tabular-nums">
-                    <span>{dateTimeText}</span>
+                  <div className="text-[12px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 tabular-nums">
+                    <span>{dateText}</span>
                     {noteText && (
                       <>
                         <span className="mx-1 text-[var(--text-tertiary)]">·</span>
@@ -229,7 +229,7 @@ export function GlobalSearchDrawer({
                 </div>
 
                 <span
-                  className={`text-[15px] font-bold tabular-nums shrink-0 ${
+                  className={`font-num text-[15px] font-medium tabular-nums shrink-0 ${
                     isIncome
                       ? 'text-[var(--text-secondary)]'
                       : 'text-[var(--text-primary)]'

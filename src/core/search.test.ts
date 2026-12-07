@@ -3,6 +3,7 @@ import { DEFAULT_CATEGORIES, type Transaction } from '../types/ledger';
 import {
   extractQuickSearchTags,
   formatDayHeadingWithWeekday,
+  formatTransactionDate,
   formatTransactionDateTime,
   searchTransactions,
   splitHighlightSegments,
@@ -132,6 +133,16 @@ describe('extractQuickSearchTags', () => {
 });
 
 describe('date formatting & highlight helpers', () => {
+  it('formats same-year vs cross-year transaction dates without time', () => {
+    expect(formatTransactionDate(sampleTransactions[0].date, 2026)).toBe(
+      '12月1日',
+    );
+    expect(formatTransactionDate(sampleTransactions[2].date, 2026)).toBe(
+      '2025.11.20',
+    );
+    expect(formatTransactionDate('2026-12-07')).toBe('12月7日');
+  });
+
   it('formats same-year vs cross-year transaction timestamps correctly', () => {
     expect(formatTransactionDateTime(sampleTransactions[0], 2026)).toBe(
       '12月1日 09:15',

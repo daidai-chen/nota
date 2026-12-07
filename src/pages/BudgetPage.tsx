@@ -270,22 +270,22 @@ export function BudgetPage({
           </div>
 
           {/* Main Value Row */}
-          <div className="mt-3.5 flex items-baseline flex-wrap gap-x-2 gap-y-1 tabular-nums">
+          <div className="font-num mt-3.5 flex items-baseline flex-wrap gap-x-2 gap-y-1 tabular-nums">
             {totalSnapshot.isOverBudget ? (
               <>
-                <span className="text-[32px] font-extrabold text-[var(--text-primary)] leading-none tracking-tight">
+                <span className="text-[32px] font-normal text-[var(--text-primary)] leading-none tracking-[-0.02em]">
                   已超支 ¥{formatSmartAmount(Math.abs(totalSnapshot.remaining))}
                 </span>
-                <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                <span className="text-[13px] font-normal text-[var(--text-secondary)]">
                   (共 ¥{formatSmartAmount(totalSnapshot.effectiveBudget)})
                 </span>
               </>
             ) : (
               <>
-                <span className="text-[36px] font-extrabold text-[var(--text-primary)] leading-none tracking-tight">
+                <span className="text-[36px] font-normal text-[var(--text-primary)] leading-none tracking-[-0.02em]">
                   ¥{formatSmartAmount(totalSnapshot.remaining)}
                 </span>
-                <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                <span className="text-[13px] font-normal text-[var(--text-secondary)]">
                   剩余 (共 ¥{formatSmartAmount(totalSnapshot.effectiveBudget)})
                 </span>
               </>
@@ -361,12 +361,12 @@ export function BudgetPage({
               {/* Middle: Remaining / Overbudget Amount + Days Remaining */}
               <div className="mt-3.5 min-w-0">
                 {snapshot.isOverBudget ? (
-                  <div className="text-[18px] font-extrabold text-[var(--text-primary)] tabular-nums leading-tight truncate">
+                  <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tabular-nums leading-tight tracking-[-0.02em] truncate">
                     已超支 ¥{formatSmartAmount(Math.abs(snapshot.remaining))}
                   </div>
                 ) : (
-                  <div className="flex items-baseline gap-1 min-w-0 tabular-nums">
-                    <span className="text-[22px] font-extrabold text-[var(--text-primary)] leading-none tracking-tight truncate">
+                  <div className="font-num flex items-baseline gap-1 min-w-0 tabular-nums">
+                    <span className="text-[22px] font-normal text-[var(--text-primary)] leading-none tracking-[-0.02em] truncate">
                       ¥{formatSmartAmount(snapshot.remaining)}
                     </span>
                     <span className="text-[11px] font-medium text-[var(--text-secondary)] shrink-0">

@@ -56,20 +56,20 @@ function StaggeredHeroAmount({ amount }: { amount: number }) {
               };
 
   return (
-    <div className="mt-4 flex items-baseline justify-center tabular-nums leading-none min-w-0 max-w-full whitespace-nowrap">
+    <div className="font-num mt-4 flex items-baseline justify-center tabular-nums leading-none min-w-0 max-w-full whitespace-nowrap">
       <span
-        className={`${symbolSizeClass} font-bold leading-none mr-1 text-[var(--text-secondary)] shrink-0`}
+        className={`${symbolSizeClass} font-normal leading-none mr-1.5 text-[var(--text-secondary)] shrink-0`}
       >
         ¥
       </span>
       <span
-        className={`${intSizeClass} leading-none font-extrabold text-[var(--text-primary)] tracking-tight tabular-nums truncate`}
+        className={`${intSizeClass} leading-none font-normal text-[var(--text-primary)] tracking-[-0.02em] tabular-nums truncate`}
       >
         {intPart}
       </span>
       {decPart && (
         <span
-          className={`${decSizeClass} font-bold leading-none text-[var(--text-secondary)] tabular-nums shrink-0`}
+          className={`${decSizeClass} font-normal leading-none text-[var(--text-secondary)] tracking-[-0.02em] tabular-nums shrink-0`}
         >
           {decPart}
         </span>

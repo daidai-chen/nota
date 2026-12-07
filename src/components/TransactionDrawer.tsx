@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import type { Category, Transaction } from '../types/ledger';
 import { formatSmartAmount } from '../core/budget';
 import {
-  formatTransactionDateTime,
+  formatTransactionDate,
   sortTransactionsDesc,
 } from '../core/search';
 import { CategoryIcon } from '../utils/icons';
@@ -15,6 +15,7 @@ export interface TransactionDrawerProps {
   subtitle: string;
   iconName?: string;
   displayMode: 'category' | 'day' | 'month';
+  referenceYear?: number;
   transactions: Transaction[];
   categories: Category[];
   emptyText?: string;
@@ -27,6 +28,7 @@ interface DrawerSnapshot {
   subtitle: string;
   iconName?: string;
   displayMode: 'category' | 'day' | 'month';
+  referenceYear?: number;
   transactions: Transaction[];
 }
 
@@ -36,6 +38,7 @@ export function TransactionDrawer({
   subtitle,
   iconName,
   displayMode,
+  referenceYear,
   transactions,
   categories,
   emptyText = '暂无账单明细',
@@ -146,10 +149,15 @@ export function TransactionDrawer({
             const cat = categoryMap.get(tx.categoryId);
             const isIncome = tx.type === 'income';
             const noteText = tx.note.trim();
-            const dateTimeText = formatTransactionDateTime(tx);
-            const metaText = noteText
-              ? `${dateTimeText} · ${noteText}`
-              : dateTimeText;
+            const isSingleDay = activeData.displayMode === 'day';
+            const dateText = isSingleDay
+              ? ''
+              : formatTransactionDate(tx.date, referenceYear);
+            const metaText = isSingleDay
+              ? noteText
+              : noteText
+                ? `${dateText} · ${noteText}`
+                : dateText;
 
             return (
               <button
@@ -167,13 +175,19 @@ export function TransactionDrawer({
                   <div className="text-[14px] font-semibold text-[var(--text-primary)] leading-tight truncate">
                     {cat?.name ?? '未分类'}
                   </div>
-                  <div className="text-[11px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 tabular-nums">
-                    {metaText}
-                  </div>
+                  {metaText && (
+                    <div
+                      className={`text-[12px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 ${
+                        isSingleDay ? '' : 'tabular-nums'
+                      }`}
+                    >
+                      {metaText}
+                    </div>
+                  )}
                 </div>
 
                 <span
-                  className={`text-[15px] font-bold tabular-nums shrink-0 ${
+                  className={`font-num text-[15px] font-medium tabular-nums shrink-0 ${
                     isIncome
                       ? 'text-[var(--text-secondary)]'
                       : 'text-[var(--text-primary)]'

@@ -495,7 +495,7 @@ export function DailyExpenseChart({
                   <span className="text-[11px] font-medium text-[var(--text-secondary)] leading-none">
                     {isMonthly ? '月均' : '平均'}
                   </span>
-                  <span className="text-[11px] font-bold text-[var(--text-primary)] tabular-nums leading-none">
+                  <span className="text-[11px] font-medium text-[var(--text-primary)] tabular-nums leading-none">
                     ¥{formatSmartAmount(averageExpense)}
                   </span>
                 </div>
@@ -550,7 +550,7 @@ export function DailyExpenseChart({
                     <div className="text-[11px] font-semibold opacity-70 leading-tight tabular-nums">
                       {selectedBucket.label}
                     </div>
-                    <div className="text-[13px] font-extrabold tabular-nums leading-tight mt-0.5">
+                    <div className="text-[13px] font-medium tabular-nums leading-tight mt-0.5">
                       ¥{formatSmartAmount(selectedBucket.amount)}
                     </div>
                   </div>

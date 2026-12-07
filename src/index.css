@@ -111,7 +111,15 @@
   box-shadow: var(--elevated-shadow);
 }
 
+.font-num,
 .tabular-nums {
+  font-family:
+    'Rubik',
+    -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Display',
+    'PingFang SC',
+    sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -179,10 +187,185 @@
   animation: nota-donut-center-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Subtle entrance for centered frameless note focus mode */
+@keyframes nota-note-focus-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.nota-note-focus-in {
+  animation: nota-note-focus-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Pure radial-gradient touch halo for frameless keypad (zero hard border) */
+.nota-key-halo {
+  background: radial-gradient(
+    circle,
+    rgba(17, 19, 21, 0.13) 0%,
+    rgba(17, 19, 21, 0.06) 45%,
+    rgba(17, 19, 21, 0) 72%
+  );
+  opacity: 0;
+  transform: scale(0.86);
+  transition:
+    opacity 220ms ease-out,
+    transform 220ms ease-out;
+  will-change: opacity, transform;
+}
+
+.dark .nota-key-halo {
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.1) 45%,
+    rgba(255, 255, 255, 0) 72%
+  );
+}
+
+.nota-key-halo[data-pressed='true'] {
+  opacity: 1;
+  transform: scale(1);
+  transition: none;
+}
+
+.nota-key-glyph {
+  transform: scale(1);
+  transition: transform 100ms ease-out;
+}
+
+.nota-key-glyph[data-pressed='true'] {
+  transform: scale(0.94);
+  transition: none;
+}
+
+.nota-sheet-motion {
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nota-backdrop-motion {
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nota-wheel-stage {
+  transition: height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Compact-viewport responsive sizing for QuickAddModal (iPhone SE / 13 mini Safari) */
+.nota-rolling-amount-text {
+  font-size: 56px;
+}
+
+.nota-rolling-symbol-text {
+  font-size: 30px;
+}
+
+.nota-keypad-key {
+  height: 58px;
+}
+
+.nota-footer-btn {
+  height: 52px;
+}
+
+.nota-wheel-wrap {
+  margin-top: 10px;
+}
+
+@media (max-height: 700px) {
+  .nota-rolling-amount-text {
+    font-size: 46px;
+  }
+
+  .nota-rolling-symbol-text {
+    font-size: 25px;
+  }
+
+  .nota-keypad-key {
+    height: 48px;
+  }
+
+  .nota-footer-btn {
+    height: 46px;
+  }
+
+  .nota-wheel-wrap {
+    margin-top: 6px;
+  }
+}
+
+@media (max-height: 600px) {
+  .nota-rolling-amount-text {
+    font-size: 40px;
+  }
+
+  .nota-rolling-symbol-text {
+    font-size: 22px;
+  }
+
+  .nota-keypad-key {
+    height: 44px;
+  }
+
+  .nota-footer-btn {
+    height: 44px;
+  }
+
+  .nota-wheel-wrap {
+    margin-top: 2px;
+  }
+
+  /* P0-5: Reclaim 50px+ when calc bar is expanded on ultra-short Safari viewports (iPhone SE <=600px) */
+  .nota-calc-open .nota-wheel-wrap {
+    margin-top: 0;
+  }
+
+  .nota-calc-open .nota-func-row {
+    padding-bottom: 4px;
+  }
+
+  .nota-calc-open .nota-keypad-key {
+    height: 40px;
+  }
+
+  .nota-calc-open .nota-footer-wrap {
+    padding-top: 4px;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 10px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nota-pill-wiggle,
-  .nota-donut-center-in {
-    animation: none;
+  .nota-donut-center-in,
+  .nota-note-focus-in,
+  .nota-shake {
+    animation: none !important;
+  }
+
+  .nota-sheet-motion,
+  .nota-backdrop-motion,
+  .nota-wheel-stage,
+  .nota-reduced-transition,
+  .nota-key-glyph {
+    transition-duration: 0.01ms !important;
+  }
+
+  .nota-key-glyph[data-pressed='true'] {
+    transform: none !important;
+  }
+
+  .nota-key-halo {
+    transform: scale(1) !important;
+    transition: opacity 120ms ease-out !important;
+  }
+
+  .nota-key-halo[data-pressed='true'] {
+    transition: none !important;
   }
 
   .liquid-glass-nav-slider,
@@ -212,6 +395,10 @@
 
   .liquid-glass-nav {
     border-color: var(--border-hairline) !important;
+  }
+
+  .nota-wheel-highlight {
+    border: 1px solid var(--border-hairline);
   }
 }
 

@@ -45,13 +45,6 @@ function formatDailyGroupHeading(dateStr: string): string {
   return `${month}月${day}日 周${WEEKDAY_NAMES[weekday]}`;
 }
 
-function formatTime(timestamp: number): string {
-  const dt = new Date(timestamp);
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
-}
-
 interface SwipeableTransactionRowProps {
   tx: Transaction;
   category?: Category;
@@ -110,9 +103,7 @@ function SwipeableTransactionRow({
   });
 
   const isIncome = tx.type === 'income';
-  const timeText = formatTime(tx.createdAt);
   const noteText = tx.note.trim();
-  const metaText = noteText ? `${timeText} · ${noteText}` : timeText;
 
   const actionCount = (onDuplicate ? 1 : 0) + (onConfirmDelete ? 1 : 0);
   const maxOffset =
@@ -369,13 +360,15 @@ function SwipeableTransactionRow({
           <div className="text-[15px] font-semibold text-[var(--text-primary)] leading-tight truncate">
             {category?.name ?? '未分类'}
           </div>
-          <div className="text-[12px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 tabular-nums">
-            {metaText}
-          </div>
+          {noteText && (
+            <div className="text-[12px] text-[var(--text-secondary)] leading-tight truncate mt-0.5">
+              {noteText}
+            </div>
+          )}
         </div>
 
         <span
-          className={`text-[15px] font-bold tabular-nums shrink-0 ${
+          className={`font-num text-[15px] font-medium tabular-nums shrink-0 ${
             isIncome ? 'text-[var(--text-secondary)]' : 'text-[var(--text-primary)]'
           }`}
         >
@@ -518,8 +511,8 @@ export function DailyTransactionList({
                 <span
                   className={
                     group.dayExpense > 0
-                      ? 'font-semibold text-[var(--text-primary)]'
-                      : 'font-medium text-[var(--text-tertiary)]'
+                      ? 'font-medium text-[var(--text-primary)]'
+                      : 'font-normal text-[var(--text-tertiary)]'
                   }
                 >
                   {group.dayExpense > 0
@@ -532,8 +525,8 @@ export function DailyTransactionList({
                 <span
                   className={
                     group.dayIncome > 0
-                      ? 'font-semibold text-[var(--text-primary)]'
-                      : 'font-medium text-[var(--text-tertiary)]'
+                      ? 'font-medium text-[var(--text-primary)]'
+                      : 'font-normal text-[var(--text-tertiary)]'
                   }
                 >
                   {group.dayIncome > 0

@@ -1,0 +1,308 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from 'motion/react';
+
+export interface AmountToken {
+  key: string;
+  char: string;
+  kind: 'sign' | 'digit' | 'comma' | 'dot' | 'other';
+}
+
+/**
+ * Format a numeric string with thousands-separator commas on the integer part
+ * while preserving decimal point & fractional digits verbatim, and assign
+ * deterministic stable keys so existing characters never remount during FLIP.
+ *
+ * Key stability guarantees:
+ * - Integer digits anchor left-to-right with their value (`int-0-1`, `int-1-2`),
+ *   so appending/deleting digits on the right or inserting commas never remounts
+ *   earlier digits; replacing muted `0` (`int-0-0`) with `5` (`int-0-5`) cleanly
+ *   blurs out `0` in-place while blooming `5` in the same slot; typing `.` after
+ *   `0` keeps `int-0-0` mounted and slides it smoothly left.
+ * - Thousands commas anchor right-to-left by group index (`comma-1`, `comma-2`),
+ *   so `1,234` -> `12,345` slides `comma-1` smoothly while `1,234,567` only
+ *   blooms `comma-2` and `7`.
+ */
+export function tokenizeFormattedAmount(rawValue: string): {
+  formatted: string;
+  tokens: AmountToken[];
+} {
+  if (!rawValue) {
+    return { formatted: '', tokens: [] };
+  }
+
+  // Standard numeric display: optional leading '-', integer digits, optional '.' + decimal digits
+  const match = /^(-?)(\d+)(?:\.(\d*))?$/.exec(rawValue);
+  if (!match) {
+    const chars = Array.from(rawValue);
+    return {
+      formatted: rawValue,
+      tokens: chars.map((char, idx) => ({
+        key: `other-${idx}-${char}`,
+        char,
+        kind: 'other' as const,
+      })),
+    };
+  }
+
+  const [, sign, intPart, decPart] = match;
+  const hasDot = rawValue.includes('.');
+  const tokens: AmountToken[] = [];
+  let formatted = '';
+
+  if (sign === '-') {
+    tokens.push({ key: 'sign-minus', char: '−', kind: 'sign' });
+    formatted += '-';
+  }
+
+  const intLen = intPart.length;
+  for (let i = 0; i < intLen; i++) {
+    const ch = intPart[i];
+    tokens.push({
+      key: `int-${i}-${ch}`,
+      char: ch,
+      kind: 'digit',
+    });
+    formatted += ch;
+
+    const remaining = intLen - 1 - i;
+    if (remaining > 0 && remaining % 3 === 0) {
+      const groupFromRight = remaining / 3;
+      tokens.push({
+        key: `comma-${groupFromRight}`,
+        char: ',',
+        kind: 'comma',
+      });
+      formatted += ',';
+    }
+  }
+
+  if (hasDot) {
+    tokens.push({ key: 'decimal-dot', char: '.', kind: 'dot' });
+    formatted += '.';
+    if (decPart) {
+      for (let i = 0; i < decPart.length; i++) {
+        const ch = decPart[i];
+        tokens.push({
+          key: `dec-${i}-${ch}`,
+          char: ch,
+          kind: 'digit',
+        });
+        formatted += ch;
+      }
+    }
+  }
+
+  return { formatted, tokens };
+}
+
+function getVisualCharUnits(tokens: AmountToken[]): number {
+  let units = 0;
+  for (const token of tokens) {
+    if (token.kind === 'comma' || token.kind === 'dot') {
+      units += 0.42;
+    } else if (token.kind === 'sign') {
+      units += 0.72;
+    } else {
+      units += 1;
+    }
+  }
+  return units;
+}
+
+function getScaleFactor(visualUnits: number): number {
+  if (visualUnits > 9.5) return 0.6;
+  if (visualUnits > 7.8) return 0.73;
+  if (visualUnits > 6.2) return 0.85;
+  return 1;
+}
+
+const ENTER_SPRING = {
+  type: 'spring' as const,
+  stiffness: 460,
+  damping: 32,
+  mass: 0.8,
+};
+
+const LAYOUT_SPRING = {
+  type: 'spring' as const,
+  stiffness: 460,
+  damping: 34,
+  mass: 0.8,
+};
+
+const EXIT_TRANSITION = {
+  duration: 0.16,
+  ease: [0.22, 1, 0.36, 1] as const,
+};
+
+const SCALE_TRANSITION = {
+  duration: 0.2,
+  ease: [0.22, 1, 0.36, 1] as const,
+};
+
+const INSTANT_TRANSITION = {
+  duration: 0,
+};
+
+export interface RollingAmountProps {
+  /** Primary numeric display string, e.g. "0", "128.5", "123456", or "—" */
+  value: string;
+  /** Optional arithmetic expression preview shown softly above the primary amount */
+  expression?: string;
+  /** Whether the amount is in muted zero state */
+  isZero?: boolean;
+  /** Incremented to trigger horizontal shake on invalid submission (without remounting digits) */
+  shakeKey?: number;
+  /** Currency prefix symbol */
+  symbol?: string;
+  /** Collapse empty formula row on tight viewports to reclaim vertical space */
+  compactEmptyFormula?: boolean;
+}
+
+export function RollingAmount({
+  value,
+  expression,
+  isZero = false,
+  shakeKey = 0,
+  symbol = '¥',
+  compactEmptyFormula = false,
+}: RollingAmountProps) {
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const [shaking, setShaking] = useState(false);
+
+  // Replay horizontal shake cleanly without remounting character spans
+  useEffect(() => {
+    if (shakeKey <= 0) return;
+    setShaking(false);
+    let timer = 0;
+    const raf = window.requestAnimationFrame(() => {
+      setShaking(true);
+      timer = window.setTimeout(() => {
+        setShaking(false);
+      }, 340);
+    });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [shakeKey]);
+
+  const { formatted, tokens } = useMemo(
+    () => tokenizeFormattedAmount(value),
+    [value],
+  );
+  const scale = useMemo(
+    () => getScaleFactor(getVisualCharUnits(tokens)),
+    [tokens],
+  );
+
+  const hasExpression = Boolean(expression && expression.trim().length > 0);
+  const collapseFormulaRow = compactEmptyFormula && !hasExpression;
+
+  return (
+    <div className="w-full flex flex-col items-center justify-center px-4 select-none">
+      {/* Live Formula Preview Row */}
+      <div
+        aria-live="polite"
+        className={`nota-reduced-transition max-w-full flex items-center justify-center transition-all duration-200 ease-out overflow-hidden ${
+          collapseFormulaRow
+            ? 'h-0 mb-0 opacity-0 pointer-events-none'
+            : hasExpression
+              ? 'h-6 mb-1 opacity-100 translate-y-0'
+              : 'h-6 mb-1 opacity-0 translate-y-1 pointer-events-none'
+        }`}
+      >
+        <span className="font-num text-[14px] font-normal text-[var(--text-secondary)] tabular-nums truncate max-w-[290px]">
+          {expression ?? ''}
+        </span>
+      </div>
+
+      {/* Outer Horizontal-Shake Wrapper (decoupled from GPU scale & character FLIP) */}
+      <div
+        aria-label={`金额 ${symbol}${formatted}`}
+        className={`w-full flex items-center justify-center ${
+          shaking ? 'nota-shake' : ''
+        }`}
+      >
+        {/* Full-width stationary offsetParent for popLayout so exiting chars dissolve dead in place */}
+        <motion.div
+          animate={{ scale }}
+          transition={
+            prefersReducedMotion ? INSTANT_TRANSITION : SCALE_TRANSITION
+          }
+          style={{ transformOrigin: 'center center' }}
+          className="relative w-full flex items-center justify-center whitespace-nowrap"
+        >
+          <LayoutGroup id="nota-rolling-amount">
+            {/* Currency Symbol participates in smooth horizontal FLIP centering */}
+            <motion.span
+              key="currency-symbol"
+              layout={prefersReducedMotion ? false : 'position'}
+              transition={
+                prefersReducedMotion ? INSTANT_TRANSITION : LAYOUT_SPRING
+              }
+              aria-hidden="true"
+              className="font-num nota-rolling-symbol-text nota-reduced-transition font-normal text-[var(--text-secondary)] mr-1.5 leading-none self-end pb-[0.22em] transition-colors duration-200 ease-out"
+            >
+              {symbol}
+            </motion.span>
+
+            {/* Digits & Punctuation: iOS .numericText() In-Place Blur Scale + Horizontal FLIP */}
+            <AnimatePresence mode="popLayout" initial={false}>
+              {tokens.map((token) => (
+                <motion.span
+                  key={token.key}
+                  aria-hidden="true"
+                  layout={prefersReducedMotion ? false : 'position'}
+                  initial={
+                    prefersReducedMotion
+                      ? { opacity: 1 }
+                      : { opacity: 0, scale: 0.58, filter: 'blur(6px)' }
+                  }
+                  animate={
+                    prefersReducedMotion
+                      ? { opacity: 1 }
+                      : { opacity: 1, scale: 1, filter: 'blur(0px)' }
+                  }
+                  exit={
+                    prefersReducedMotion
+                      ? { opacity: 0, transition: INSTANT_TRANSITION }
+                      : {
+                          opacity: 0,
+                          scale: 0.58,
+                          filter: 'blur(5px)',
+                          transition: EXIT_TRANSITION,
+                        }
+                  }
+                  transition={
+                    prefersReducedMotion
+                      ? INSTANT_TRANSITION
+                      : {
+                          layout: LAYOUT_SPRING,
+                          opacity: ENTER_SPRING,
+                          scale: ENTER_SPRING,
+                          filter: ENTER_SPRING,
+                        }
+                  }
+                  style={{ transformOrigin: 'center center' }}
+                  className={`font-num nota-rolling-amount-text nota-reduced-transition inline-flex h-[1.14em] leading-[1.14em] font-normal tracking-[-0.02em] tabular-nums items-center justify-center transition-colors duration-200 ease-out ${
+                    isZero
+                      ? 'text-[var(--text-tertiary)]'
+                      : 'text-[var(--text-primary)]'
+                  }`}
+                >
+                  {token.char}
+                </motion.span>
+              ))}
+            </AnimatePresence>
+          </LayoutGroup>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
