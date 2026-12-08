@@ -7,8 +7,20 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type AnimationPlaybackControls,
+} from 'motion/react';
+import { Trash2 } from 'lucide-react';
 import type { Category, Transaction } from '../types/ledger';
 import {
+  addDays,
+  formatLocalDate,
   formatSmartAmount,
   parseDateString,
   roundMoney,
@@ -20,26 +32,60 @@ import {
 import { CategoryIcon } from '../utils/icons';
 
 const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六'] as const;
-const SWIPE_CAPSULE_ACTION_WIDTH = 136;
-const SWIPE_SINGLE_ACTION_WIDTH = 74;
-const AXIS_LOCK_THRESHOLD = 8;
+const SWIPE_DELETE_OFFSET = 64;
+const SWIPE_RUBBER_DAMPING = 0.25;
+const AXIS_LOCK_THRESHOLD = 6;
+const HORIZONTAL_DOMINANCE_RATIO = 1.15;
 const IOS_EDGE_BACK_GUARD_PX = 24;
 const VELOCITY_STALE_MS = 120;
-const SWIPE_SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const SWIPE_DURATION_MS = 380;
+const MAX_SPRING_VELOCITY_PX_S = 2200;
 const DISMISS_CLICK_GUARD_MS = 350;
+
+const SWIPE_SPRING = {
+  type: 'spring' as const,
+  stiffness: 420,
+  damping: 34,
+};
+
+const REDUCED_MOTION_SNAP = {
+  duration: 0.01,
+};
+
+const ROW_EXIT_TRANSITION = {
+  duration: 0.22,
+  ease: [0.22, 1, 0.36, 1] as const,
+};
 
 interface DailyTransactionListProps {
   transactions: Transaction[];
   categories: Category[];
+  today?: string;
   onEditTransaction: (tx: Transaction) => void;
+  /** Kept optional for backward compatibility with secondary callers; home swipe exposes Delete only */
   onDuplicateTransaction?: (tx: Transaction) => void;
   onDeleteTransaction?: (id: string) => void;
   emptyText?: string;
   nested?: boolean;
 }
 
-function formatDailyGroupHeading(dateStr: string): string {
+/**
+ * Format a YYYY-MM-DD group date relative to local today:
+ * - Today -> "今天"
+ * - Yesterday -> "昨日"
+ * - Other dates -> "M月D日 周X"
+ */
+export function formatDailyGroupHeading(
+  dateStr: string,
+  todayStr?: string,
+): string {
+  const localToday = todayStr ?? formatLocalDate(new Date());
+  if (dateStr === localToday) {
+    return '今天';
+  }
+  const localYesterday = addDays(localToday, -1);
+  if (dateStr === localYesterday) {
+    return '昨日';
+  }
   const { year, month, day } = parseDateString(dateStr);
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   return `${month}月${day}日 周${WEEKDAY_NAMES[weekday]}`;
@@ -50,13 +96,12 @@ interface SwipeableTransactionRowProps {
   category?: Category;
   canSwipe: boolean;
   isOpen: boolean;
-  isConfirmingDelete: boolean;
+  prefersReducedMotion: boolean;
+  onSwipeStart: () => void;
   onOpen: () => void;
   onClose: () => void;
   onEdit: (tx: Transaction) => void;
-  onDuplicate?: (tx: Transaction) => void;
-  onRequestDelete: () => void;
-  onConfirmDelete?: (id: string) => void;
+  onDelete?: (id: string) => void;
   shouldConsumeDismissClick: () => boolean;
 }
 
@@ -65,19 +110,22 @@ function SwipeableTransactionRow({
   category,
   canSwipe,
   isOpen,
-  isConfirmingDelete,
+  prefersReducedMotion,
+  onSwipeStart,
   onOpen,
   onClose,
   onEdit,
-  onDuplicate,
-  onRequestDelete,
-  onConfirmDelete,
+  onDelete,
   shouldConsumeDismissClick,
 }: SwipeableTransactionRowProps) {
   const [isDragging, setIsDragging] = useState(false);
-  const [dragOffset, setDragOffset] = useState<number | null>(null);
 
+  const x = useMotionValue(0);
+  const animRef = useRef<AnimationPlaybackControls | null>(null);
+  const animTargetRef = useRef<number | null>(0);
+  const isDraggingRef = useRef(false);
   const suppressClickRef = useRef(false);
+
   const gestureRef = useRef<{
     pointerId: number | null;
     startX: number;
@@ -102,31 +150,52 @@ function SwipeableTransactionRow({
     currentOffset: 0,
   });
 
+  // Synchronized iPhone Clock-style circular delete button reveal tied frame-for-frame to x
+  const buttonOpacity = useTransform(x, (v) =>
+    Math.min(1, Math.max(0, -v / SWIPE_DELETE_OFFSET)),
+  );
+  const buttonScale = useTransform(x, (v) => {
+    const progress = Math.min(1, Math.max(0, -v / SWIPE_DELETE_OFFSET));
+    return 0.35 + 0.65 * progress;
+  });
+  const buttonShiftX = useTransform(x, (v) => {
+    const progress = Math.min(1, Math.max(0, -v / SWIPE_DELETE_OFFSET));
+    return (1 - progress) * 18;
+  });
+
+  // Animate smoothly when open state changes externally (scroll, outside tap, another row swiped)
+  useEffect(() => {
+    if (isDraggingRef.current) return;
+    const targetX = isOpen ? -SWIPE_DELETE_OFFSET : 0;
+    if (animTargetRef.current === targetX) return;
+
+    animTargetRef.current = targetX;
+    animRef.current?.stop();
+    animRef.current = animate(
+      x,
+      targetX,
+      prefersReducedMotion ? REDUCED_MOTION_SNAP : SWIPE_SPRING,
+    );
+  }, [isOpen, prefersReducedMotion, x]);
+
+  useEffect(() => {
+    return () => {
+      animRef.current?.stop();
+    };
+  }, []);
+
   const isIncome = tx.type === 'income';
   const noteText = tx.note.trim();
-
-  const actionCount = (onDuplicate ? 1 : 0) + (onConfirmDelete ? 1 : 0);
-  const maxOffset =
-    actionCount === 1 ? SWIPE_SINGLE_ACTION_WIDTH : SWIPE_CAPSULE_ACTION_WIDTH;
-
-  // Signed translation offset: <= 0 when swiping left, > 0 when rubber-banding right
-  const effectiveSignedOffset =
-    isDragging && dragOffset !== null
-      ? dragOffset
-      : isOpen
-        ? -maxOffset
-        : 0;
-  // Positive left-swipe distance used for synchronized capsule button reveal
-  const leftOffset = Math.max(0, -effectiveSignedOffset);
-  const progress = Math.min(1, leftOffset / maxOffset);
-  const trayShiftX = Math.max(0, maxOffset - leftOffset);
-  const trayScale = 0.86 + 0.14 * progress;
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!canSwipe) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-    const baseOffset = isOpen ? -maxOffset : 0;
+    // Immediately cancel any in-flight spring for instant interruptibility
+    animRef.current?.stop();
+    animRef.current = null;
+
+    const currentX = x.get();
     const now = performance.now();
     gestureRef.current = {
       pointerId: e.pointerId,
@@ -136,9 +205,9 @@ function SwipeableTransactionRow({
       lastTime: now,
       velocityX: 0,
       hasVelocity: false,
-      baseOffset,
+      baseOffset: currentX,
       axis: 'undecided',
-      currentOffset: baseOffset,
+      currentOffset: currentX,
     };
   };
 
@@ -155,7 +224,8 @@ function SwipeableTransactionRow({
         return;
       }
 
-      if (Math.abs(dy) >= Math.abs(dx)) {
+      // Only claim horizontal swipe when horizontal motion clearly dominates vertical scroll
+      if (Math.abs(dx) <= Math.abs(dy) * HORIZONTAL_DOMINANCE_RATIO) {
         g.axis = 'vertical';
         return;
       }
@@ -166,9 +236,19 @@ function SwipeableTransactionRow({
         return;
       }
 
+      // Do not hijack rightward drag when row is already resting closed
+      if (g.baseOffset >= -1 && dx > 0) {
+        g.axis = 'vertical';
+        return;
+      }
+
       g.axis = 'horizontal';
       g.lastX = e.clientX;
       g.lastTime = performance.now();
+      animTargetRef.current = null;
+      isDraggingRef.current = true;
+      onSwipeStart();
+
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -190,9 +270,14 @@ function SwipeableTransactionRow({
         g.lastTime = now;
       }
 
-      const nextOffset = computeDampedSwipeOffset(g.baseOffset, dx, maxOffset);
+      const nextOffset = computeDampedSwipeOffset(
+        g.baseOffset,
+        dx,
+        SWIPE_DELETE_OFFSET,
+        SWIPE_RUBBER_DAMPING,
+      );
       g.currentOffset = nextOffset;
-      setDragOffset(nextOffset);
+      x.set(nextOffset);
     }
   };
 
@@ -214,7 +299,7 @@ function SwipeableTransactionRow({
 
     const wasHorizontal = g.axis === 'horizontal';
     const finalOffset = g.currentOffset;
-    const startedOpen = g.baseOffset < 0;
+    const startedOpen = g.baseOffset < -SWIPE_DELETE_OFFSET * 0.5;
     const isStaleVelocity = performance.now() - g.lastTime > VELOCITY_STALE_MS;
     const releaseVelocityX = isStaleVelocity ? 0 : g.velocityX;
 
@@ -227,19 +312,32 @@ function SwipeableTransactionRow({
         suppressClickRef.current = false;
       }, 120);
 
+      isDraggingRef.current = false;
       setIsDragging(false);
-      setDragOffset(null);
 
-      if (cancelled) {
-        if (!startedOpen) onClose();
-        return;
-      }
+      const shouldOpen = cancelled
+        ? startedOpen
+        : shouldSnapSwipeOpen(
+            finalOffset,
+            releaseVelocityX,
+            startedOpen,
+            SWIPE_DELETE_OFFSET,
+          );
 
-      const shouldOpen = shouldSnapSwipeOpen(
-        finalOffset,
-        releaseVelocityX,
-        startedOpen,
-        maxOffset,
+      const targetX = shouldOpen ? -SWIPE_DELETE_OFFSET : 0;
+      const clampedVelocity = Math.max(
+        -MAX_SPRING_VELOCITY_PX_S,
+        Math.min(MAX_SPRING_VELOCITY_PX_S, releaseVelocityX * 1000),
+      );
+
+      animTargetRef.current = targetX;
+      animRef.current?.stop();
+      animRef.current = animate(
+        x,
+        targetX,
+        prefersReducedMotion
+          ? REDUCED_MOTION_SNAP
+          : { ...SWIPE_SPRING, velocity: clampedVelocity },
       );
 
       if (shouldOpen) {
@@ -247,6 +345,19 @@ function SwipeableTransactionRow({
       } else {
         onClose();
       }
+      return;
+    }
+
+    // If a brief touch paused an in-flight spring without dragging, settle cleanly back to state
+    const expectedX = isOpen ? -SWIPE_DELETE_OFFSET : 0;
+    if (Math.abs(x.get() - expectedX) > 0.5) {
+      animTargetRef.current = expectedX;
+      animRef.current?.stop();
+      animRef.current = animate(
+        x,
+        expectedX,
+        prefersReducedMotion ? REDUCED_MOTION_SNAP : SWIPE_SPRING,
+      );
     }
   };
 
@@ -261,78 +372,83 @@ function SwipeableTransactionRow({
   };
 
   const handleRowKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      onClose();
+      return;
+    }
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       handleRowClick();
     }
   };
 
+  const handleDeleteClick = () => {
+    if (!onDelete) return;
+    try {
+      navigator.vibrate?.(10);
+    } catch {
+      // Ignore environments without Vibration API
+    }
+    onDelete(tx.id);
+    onClose();
+  };
+
   return (
-    <div
+    <motion.div
       data-swipe-row-id={tx.id}
-      className="relative overflow-x-clip rounded-2xl isolate"
+      initial={false}
+      exit={
+        prefersReducedMotion
+          ? { opacity: 0, transition: REDUCED_MOTION_SNAP }
+          : {
+              opacity: 0,
+              height: 0,
+              marginTop: 0,
+              marginBottom: 0,
+              overflow: 'hidden',
+              transition: ROW_EXIT_TRANSITION,
+            }
+      }
+      className="relative overflow-x-clip isolate"
     >
-      {/* Right-side full-pill action buttons revealed naturally as the open row slides left */}
-      {canSwipe && (
+      {/* iPhone Clock-style Pure Red Circular Delete Button */}
+      {canSwipe && onDelete && (
         <div
           aria-hidden={!isOpen}
-          className={`absolute inset-y-0 right-0 flex items-center justify-end gap-1.5 pl-2 will-change-transform ${
-            isDragging ? 'transition-none' : ''
-          }`}
+          className="absolute inset-y-0 right-0 pr-1 flex items-center justify-end"
           style={{
-            width: maxOffset,
-            opacity: progress,
-            transformOrigin: 'right center',
-            transform: `translate3d(${trayShiftX}px, 0, 0) scale(${trayScale})`,
+            width: SWIPE_DELETE_OFFSET,
             pointerEvents: isOpen && !isDragging ? 'auto' : 'none',
-            transition: isDragging
-              ? 'none'
-              : `transform ${SWIPE_DURATION_MS}ms ${SWIPE_SPRING}, opacity ${SWIPE_DURATION_MS}ms ${SWIPE_SPRING}`,
           }}
         >
-          {onDuplicate && (
+          <motion.div
+            style={{
+              opacity: buttonOpacity,
+              scale: prefersReducedMotion ? 1 : buttonScale,
+              x: prefersReducedMotion ? 0 : buttonShiftX,
+              transformOrigin: 'center center',
+            }}
+            className="will-change-transform"
+          >
             <button
               type="button"
               tabIndex={isOpen ? 0 : -1}
-              aria-label="再记一笔"
+              aria-label="删除账单"
               onClick={(e) => {
                 e.stopPropagation();
-                onDuplicate(tx);
-                onClose();
+                handleDeleteClick();
               }}
-              className="flex-1 h-[40px] px-3.5 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] text-[12px] font-semibold leading-none whitespace-nowrap flex items-center justify-center active:scale-95 transition-all duration-200 ease-out"
+              className="w-11 h-11 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] text-white flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(255,59,48,0.28)] dark:shadow-[0_2px_10px_rgba(255,69,58,0.32)] active:scale-90 active:brightness-90 transition-transform duration-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#FF3B30] dark:focus-visible:ring-[#FF453A]"
             >
-              再记
+              <Trash2 className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
             </button>
-          )}
-          {onConfirmDelete && (
-            <button
-              type="button"
-              tabIndex={isOpen ? 0 : -1}
-              aria-label={isConfirmingDelete ? '确认删除账单' : '删除账单'}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isConfirmingDelete) {
-                  onConfirmDelete(tx.id);
-                  onClose();
-                } else {
-                  onRequestDelete();
-                }
-              }}
-              className={`flex-1 h-[40px] px-3.5 rounded-full border text-[12px] leading-none whitespace-nowrap flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
-                isConfirmingDelete
-                  ? 'bg-[var(--danger-bg)] text-white border-[var(--danger-bg)] font-bold shadow-sm'
-                  : 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-transparent font-semibold'
-              }`}
-            >
-              {isConfirmingDelete ? '确认' : '删除'}
-            </button>
-          )}
+          </motion.div>
         </div>
       )}
 
-      {/* Open frameless transaction row nested inside the daily surface card */}
-      <div
+      {/* Frameless Transaction Row seamlessly merged with the card surface (zero grey drag box) */}
+      <motion.div
         role="button"
         tabIndex={0}
         onPointerDown={handlePointerDown}
@@ -342,65 +458,64 @@ function SwipeableTransactionRow({
         onClick={handleRowClick}
         onKeyDown={handleRowKeyDown}
         style={{
+          x,
           touchAction: 'pan-y',
-          transform: `translate3d(${effectiveSignedOffset}px, 0, 0)`,
-          transition: isDragging
-            ? 'none'
-            : `transform ${SWIPE_DURATION_MS}ms ${SWIPE_SPRING}, background-color 150ms ease`,
         }}
-        className={`relative z-10 w-full text-left py-2 px-1 rounded-2xl flex items-center gap-3 hover:bg-black/[0.03] active:bg-black/[0.05] dark:hover:bg-white/[0.04] dark:active:bg-white/[0.06] transition-colors select-none will-change-transform cursor-pointer ${
-          isDragging ? 'transition-none' : ''
+        className={`relative z-10 w-full text-left py-1.5 px-1 flex items-center gap-3 select-none will-change-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 focus-visible:rounded-2xl ${
+          !isDragging && !isOpen
+            ? 'active:opacity-65 transition-opacity duration-150'
+            : ''
         }`}
       >
-        <div className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center shrink-0">
-          <CategoryIcon name={category?.icon} className="text-[20px]" />
+        <div className="w-11 h-11 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center shrink-0">
+          <CategoryIcon name={category?.icon} className="text-[22px]" />
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-semibold text-[var(--text-primary)] leading-tight truncate">
+          <div className="text-[16px] font-medium text-[var(--text-primary)] leading-tight truncate">
             {category?.name ?? '未分类'}
           </div>
           {noteText && (
-            <div className="text-[12px] text-[var(--text-secondary)] leading-tight truncate mt-0.5">
+            <div className="text-[13px] font-normal text-[var(--text-secondary)] leading-tight truncate mt-0.5">
               {noteText}
             </div>
           )}
         </div>
 
         <span
-          className={`font-num text-[15px] font-medium tabular-nums shrink-0 ${
-            isIncome ? 'text-[var(--text-secondary)]' : 'text-[var(--text-primary)]'
+          className={`font-num text-[16.5px] font-medium tabular-nums shrink-0 ${
+            isIncome
+              ? 'text-[var(--text-secondary)]'
+              : 'text-[var(--text-primary)]'
           }`}
         >
           {isIncome ? '+¥' : '-¥'}
           {formatSmartAmount(tx.amount)}
         </span>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
 export function DailyTransactionList({
   transactions,
   categories,
+  today,
   onEditTransaction,
-  onDuplicateTransaction,
   onDeleteTransaction,
   emptyText = '暂无账单记录，点击右上角 + 记一笔',
   nested = false,
 }: DailyTransactionListProps) {
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const [openTxId, setOpenTxId] = useState<string | null>(null);
-  const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(
-    null,
-  );
   const listRef = useRef<HTMLElement | null>(null);
   const dismissedAtRef = useRef<number>(0);
 
-  const canSwipe = Boolean(onDuplicateTransaction || onDeleteTransaction);
+  const canSwipe = Boolean(onDeleteTransaction);
+  const resolvedToday = today ?? formatLocalDate(new Date());
 
   const closeOpenRow = useCallback(() => {
     setOpenTxId(null);
-    setConfirmDeleteTxId(null);
   }, []);
 
   // Reset swipe state if the currently open transaction disappears
@@ -474,13 +589,13 @@ export function DailyTransactionList({
         }
         return {
           date,
-          label: formatDailyGroupHeading(date),
+          label: formatDailyGroupHeading(date, resolvedToday),
           items,
           dayExpense: roundMoney(expenseRaw),
           dayIncome: roundMoney(incomeRaw),
         };
       });
-  }, [transactions]);
+  }, [transactions, resolvedToday]);
 
   const cardSurfaceClass = nested
     ? 'surface-card-lg !border-[var(--border-hairline)]'
@@ -490,22 +605,24 @@ export function DailyTransactionList({
     return (
       <section aria-label="每日明细">
         <div className={`${cardSurfaceClass} px-4 py-7 text-center`}>
-          <p className="text-[13px] text-[var(--text-secondary)]">{emptyText}</p>
+          <p className="text-[13px] text-[var(--text-secondary)]">
+            {emptyText}
+          </p>
         </div>
       </section>
     );
   }
 
   return (
-    <section ref={listRef} aria-label="每日明细" className="space-y-4">
+    <section ref={listRef} aria-label="每日明细" className="space-y-3">
       {dailyGroups.map((group) => (
-        <div key={group.date} className={`${cardSurfaceClass} px-4 py-4`}>
+        <div key={group.date} className={`${cardSurfaceClass} px-4 py-3.5`}>
           {/* Single-day header tucked inside the top of the daily surface card */}
-          <div className="px-1 pb-3 flex items-center justify-between gap-2">
-            <span className="text-[14px] font-semibold text-[var(--text-primary)] tabular-nums">
+          <div className="px-1 pb-2 flex items-center justify-between gap-2">
+            <span className="text-[14px] font-medium text-[var(--text-primary)] tabular-nums">
               {group.label}
             </span>
-            <div className="flex items-center gap-3 text-[12px] tabular-nums">
+            <div className="flex items-center gap-3 text-[13px] font-normal tabular-nums">
               <span className="text-[var(--text-secondary)]">
                 支{' '}
                 <span
@@ -538,27 +655,29 @@ export function DailyTransactionList({
           </div>
 
           {/* Open frameless transaction rows separated naturally by vertical rhythm */}
-          <div className="space-y-1.5">
-            {group.items.map((tx) => (
-              <SwipeableTransactionRow
-                key={tx.id}
-                tx={tx}
-                category={categoryMap.get(tx.categoryId)}
-                canSwipe={canSwipe}
-                isOpen={openTxId === tx.id}
-                isConfirmingDelete={confirmDeleteTxId === tx.id}
-                onOpen={() => {
-                  setOpenTxId(tx.id);
-                  setConfirmDeleteTxId(null);
-                }}
-                onClose={closeOpenRow}
-                onEdit={onEditTransaction}
-                onDuplicate={onDuplicateTransaction}
-                onRequestDelete={() => setConfirmDeleteTxId(tx.id)}
-                onConfirmDelete={onDeleteTransaction}
-                shouldConsumeDismissClick={shouldConsumeDismissClick}
-              />
-            ))}
+          <div className="space-y-0.5">
+            <AnimatePresence initial={false}>
+              {group.items.map((tx) => (
+                <SwipeableTransactionRow
+                  key={tx.id}
+                  tx={tx}
+                  category={categoryMap.get(tx.categoryId)}
+                  canSwipe={canSwipe}
+                  isOpen={openTxId === tx.id}
+                  prefersReducedMotion={prefersReducedMotion}
+                  onSwipeStart={() => {
+                    if (openTxId && openTxId !== tx.id) {
+                      setOpenTxId(null);
+                    }
+                  }}
+                  onOpen={() => setOpenTxId(tx.id)}
+                  onClose={closeOpenRow}
+                  onEdit={onEditTransaction}
+                  onDelete={onDeleteTransaction}
+                  shouldConsumeDismissClick={shouldConsumeDismissClick}
+                />
+              ))}
+            </AnimatePresence>
           </div>
         </div>
       ))}

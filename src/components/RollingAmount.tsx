@@ -121,6 +121,33 @@ function getScaleFactor(visualUnits: number): number {
   return 1;
 }
 
+function getHeroVisualCharUnits(tokens: AmountToken[]): number {
+  let units = 0;
+  for (const token of tokens) {
+    const isDecimal = token.kind === 'dot' || token.key.startsWith('dec-');
+    if (token.kind === 'comma') {
+      units += 0.45;
+    } else if (token.kind === 'dot') {
+      units += 0.28;
+    } else if (isDecimal) {
+      units += 0.58;
+    } else if (token.kind === 'sign') {
+      units += 0.72;
+    } else {
+      units += 1;
+    }
+  }
+  return units;
+}
+
+function getHeroScaleFactor(visualUnits: number): number {
+  if (visualUnits > 11.2) return 0.54;
+  if (visualUnits > 9.8) return 0.64;
+  if (visualUnits > 8.4) return 0.74;
+  if (visualUnits > 7.2) return 0.86;
+  return 1;
+}
+
 const ENTER_SPRING = {
   type: 'spring' as const,
   stiffness: 460,
@@ -162,6 +189,12 @@ export interface RollingAmountProps {
   symbol?: string;
   /** Collapse empty formula row on tight viewports to reclaim vertical space */
   compactEmptyFormula?: boolean;
+  /** Visual presentation preset: 'modal' (QuickAdd) or 'hero' (HomePage spending total) */
+  variant?: 'modal' | 'hero';
+  /** Unique LayoutGroup identifier to prevent cross-instance FLIP interference */
+  layoutGroupId?: string;
+  /** Screen reader label prefix */
+  ariaLabelPrefix?: string;
 }
 
 export function RollingAmount({
@@ -171,9 +204,13 @@ export function RollingAmount({
   shakeKey = 0,
   symbol = '¥',
   compactEmptyFormula = false,
+  variant = 'modal',
+  layoutGroupId = 'nota-rolling-amount',
+  ariaLabelPrefix = '金额',
 }: RollingAmountProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
   const [shaking, setShaking] = useState(false);
+  const isHero = variant === 'hero';
 
   // Replay horizontal shake cleanly without remounting character spans
   useEffect(() => {
@@ -197,35 +234,44 @@ export function RollingAmount({
     [value],
   );
   const scale = useMemo(
-    () => getScaleFactor(getVisualCharUnits(tokens)),
-    [tokens],
+    () =>
+      isHero
+        ? getHeroScaleFactor(getHeroVisualCharUnits(tokens))
+        : getScaleFactor(getVisualCharUnits(tokens)),
+    [isHero, tokens],
   );
 
   const hasExpression = Boolean(expression && expression.trim().length > 0);
   const collapseFormulaRow = compactEmptyFormula && !hasExpression;
 
   return (
-    <div className="w-full flex flex-col items-center justify-center px-4 select-none">
-      {/* Live Formula Preview Row */}
-      <div
-        aria-live="polite"
-        className={`nota-reduced-transition max-w-full flex items-center justify-center transition-all duration-200 ease-out overflow-hidden ${
-          collapseFormulaRow
-            ? 'h-0 mb-0 opacity-0 pointer-events-none'
-            : hasExpression
-              ? 'h-6 mb-1 opacity-100 translate-y-0'
-              : 'h-6 mb-1 opacity-0 translate-y-1 pointer-events-none'
-        }`}
-      >
-        <span className="font-num text-[14px] font-normal text-[var(--text-secondary)] tabular-nums truncate max-w-[290px]">
-          {expression ?? ''}
-        </span>
-      </div>
+    <div
+      className={`w-full flex flex-col items-center justify-center select-none overflow-visible ${
+        isHero ? 'px-0' : 'px-4'
+      }`}
+    >
+      {/* Live Formula Preview Row (modal calculator only) */}
+      {!isHero && (
+        <div
+          aria-live="polite"
+          className={`nota-reduced-transition max-w-full flex items-center justify-center transition-all duration-200 ease-out overflow-hidden ${
+            collapseFormulaRow
+              ? 'h-0 mb-0 opacity-0 pointer-events-none'
+              : hasExpression
+                ? 'h-6 mb-1 opacity-100 translate-y-0'
+                : 'h-6 mb-1 opacity-0 translate-y-1 pointer-events-none'
+          }`}
+        >
+          <span className="font-num text-[14px] font-normal text-[var(--text-secondary)] tabular-nums truncate max-w-[290px]">
+            {expression ?? ''}
+          </span>
+        </div>
+      )}
 
       {/* Outer Horizontal-Shake Wrapper (decoupled from GPU scale & character FLIP) */}
       <div
-        aria-label={`金额 ${symbol}${formatted}`}
-        className={`w-full flex items-center justify-center ${
+        aria-label={`${ariaLabelPrefix} ${symbol}${formatted}`}
+        className={`w-full flex items-center justify-center overflow-visible ${
           shaking ? 'nota-shake' : ''
         }`}
       >
@@ -236,9 +282,9 @@ export function RollingAmount({
             prefersReducedMotion ? INSTANT_TRANSITION : SCALE_TRANSITION
           }
           style={{ transformOrigin: 'center center' }}
-          className="relative w-full flex items-center justify-center whitespace-nowrap"
+          className="relative w-full flex items-center justify-center whitespace-nowrap overflow-visible"
         >
-          <LayoutGroup id="nota-rolling-amount">
+          <LayoutGroup id={layoutGroupId}>
             {/* Currency Symbol participates in smooth horizontal FLIP centering */}
             <motion.span
               key="currency-symbol"
@@ -247,58 +293,73 @@ export function RollingAmount({
                 prefersReducedMotion ? INSTANT_TRANSITION : LAYOUT_SPRING
               }
               aria-hidden="true"
-              className="font-num nota-rolling-symbol-text nota-reduced-transition font-normal text-[var(--text-secondary)] mr-1.5 leading-none self-end pb-[0.22em] transition-colors duration-200 ease-out"
+              className={`font-num nota-reduced-transition font-normal text-[var(--text-secondary)] mr-1.5 leading-none self-end shrink-0 transition-colors duration-200 ease-out ${
+                isHero
+                  ? 'text-[36px] pb-[0.24em]'
+                  : 'nota-rolling-symbol-text pb-[0.22em]'
+              }`}
             >
               {symbol}
             </motion.span>
 
             {/* Digits & Punctuation: iOS .numericText() In-Place Blur Scale + Horizontal FLIP */}
             <AnimatePresence mode="popLayout" initial={false}>
-              {tokens.map((token) => (
-                <motion.span
-                  key={token.key}
-                  aria-hidden="true"
-                  layout={prefersReducedMotion ? false : 'position'}
-                  initial={
-                    prefersReducedMotion
-                      ? { opacity: 1 }
-                      : { opacity: 0, scale: 0.58, filter: 'blur(6px)' }
-                  }
-                  animate={
-                    prefersReducedMotion
-                      ? { opacity: 1 }
-                      : { opacity: 1, scale: 1, filter: 'blur(0px)' }
-                  }
-                  exit={
-                    prefersReducedMotion
-                      ? { opacity: 0, transition: INSTANT_TRANSITION }
-                      : {
-                          opacity: 0,
-                          scale: 0.58,
-                          filter: 'blur(5px)',
-                          transition: EXIT_TRANSITION,
-                        }
-                  }
-                  transition={
-                    prefersReducedMotion
-                      ? INSTANT_TRANSITION
-                      : {
-                          layout: LAYOUT_SPRING,
-                          opacity: ENTER_SPRING,
-                          scale: ENTER_SPRING,
-                          filter: ENTER_SPRING,
-                        }
-                  }
-                  style={{ transformOrigin: 'center center' }}
-                  className={`font-num nota-rolling-amount-text nota-reduced-transition inline-flex h-[1.14em] leading-[1.14em] font-normal tracking-[-0.02em] tabular-nums items-center justify-center transition-colors duration-200 ease-out ${
-                    isZero
-                      ? 'text-[var(--text-tertiary)]'
-                      : 'text-[var(--text-primary)]'
-                  }`}
-                >
-                  {token.char}
-                </motion.span>
-              ))}
+              {tokens.map((token) => {
+                const isHeroDecimal =
+                  isHero &&
+                  (token.kind === 'dot' || token.key.startsWith('dec-'));
+                return (
+                  <motion.span
+                    key={token.key}
+                    aria-hidden="true"
+                    layout={prefersReducedMotion ? false : 'position'}
+                    initial={
+                      prefersReducedMotion
+                        ? { opacity: 1 }
+                        : { opacity: 0, scale: 0.58, filter: 'blur(6px)' }
+                    }
+                    animate={
+                      prefersReducedMotion
+                        ? { opacity: 1 }
+                        : { opacity: 1, scale: 1, filter: 'blur(0px)' }
+                    }
+                    exit={
+                      prefersReducedMotion
+                        ? { opacity: 0, transition: INSTANT_TRANSITION }
+                        : {
+                            opacity: 0,
+                            scale: 0.58,
+                            filter: 'blur(5px)',
+                            transition: EXIT_TRANSITION,
+                          }
+                    }
+                    transition={
+                      prefersReducedMotion
+                        ? INSTANT_TRANSITION
+                        : {
+                            layout: LAYOUT_SPRING,
+                            opacity: ENTER_SPRING,
+                            scale: ENTER_SPRING,
+                            filter: ENTER_SPRING,
+                          }
+                    }
+                    style={{ transformOrigin: 'center center' }}
+                    className={`font-num nota-reduced-transition inline-flex h-[1.14em] leading-[1.14em] font-normal tracking-[-0.02em] tabular-nums items-center justify-center transition-colors duration-200 ease-out ${
+                      isHero
+                        ? isHeroDecimal
+                          ? 'text-[38px] text-[var(--text-secondary)] self-end pb-[0.16em]'
+                          : 'text-[68px] text-[var(--text-primary)]'
+                        : `nota-rolling-amount-text ${
+                            isZero
+                              ? 'text-[var(--text-tertiary)]'
+                              : 'text-[var(--text-primary)]'
+                          }`
+                    }`}
+                  >
+                    {token.char}
+                  </motion.span>
+                );
+              })}
             </AnimatePresence>
           </LayoutGroup>
         </motion.div>
