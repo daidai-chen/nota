@@ -500,7 +500,7 @@ function SwipeableTransactionRow({
           x,
           touchAction: 'pan-y',
         }}
-        className={`relative z-10 w-full text-left py-[6px] px-[18px] flex items-center gap-3.5 select-none will-change-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/20 dark:focus-visible:ring-white/30 focus-visible:rounded-[18px] ${
+        className={`relative z-10 w-full text-left py-[9px] px-[18px] flex items-center gap-3.5 select-none will-change-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/20 dark:focus-visible:ring-white/30 focus-visible:rounded-[18px] ${
           !isDragging && !isOpen
             ? 'active:opacity-65 transition-opacity duration-150'
             : ''
@@ -686,7 +686,7 @@ export function DailyTransactionList({
           radius={DAILY_CARD_RADIUS}
           borderColor={cardBorderColor}
           clipContent
-          className="pt-[18px] pb-[12px]"
+          className="pt-[18px] pb-[9px]"
         >
           {/* Single-day header tucked inside the top of the daily surface card */}
           <div className="px-[18.5px] pb-2.5 flex items-center justify-between gap-2">
