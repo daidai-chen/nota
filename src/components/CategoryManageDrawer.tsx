@@ -927,7 +927,7 @@ export function CategoryManageDrawer({
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
-              <h3 className="text-[15px] font-bold text-[var(--text-primary)] tracking-tight">
+              <h3 className="text-[16px] font-bold text-[var(--text-primary)] tracking-tight">
                 {editor.kind === 'add'
                   ? `新增${editor.type === 'expense' ? '支出' : '收入'}分类`
                   : '编辑分类'}
@@ -1124,10 +1124,10 @@ export function CategoryManageDrawer({
           <>
             {/* Light Drag-to-Reorder Hint */}
             <div className="shrink-0 px-4 pb-2 flex items-center justify-between">
-              <span className="text-[11px] text-[var(--text-tertiary)]">
+              <span className="text-[12px] text-[var(--text-tertiary)]">
                 长按分类可上下拖动排序
               </span>
-              <span className="text-[11px] text-[var(--text-tertiary)] tabular-nums">
+              <span className="text-[12px] text-[var(--text-tertiary)] tabular-nums">
                 共 {filteredCategories.length} 项
               </span>
             </div>
@@ -1213,7 +1213,7 @@ export function CategoryManageDrawer({
                           name={cat.icon}
                           className="w-7 text-[21px] shrink-0"
                         />
-                        <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
+                        <span className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
                           {cat.name}
                         </span>
                       </div>

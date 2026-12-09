@@ -38,20 +38,20 @@ export function BudgetHeroCard({ summary }: BudgetHeroCardProps) {
     >
       {/* Unified Hero Stack centered 1:1 between top year-month and first daily card */}
       <div className="w-full flex flex-col items-center justify-center overflow-visible">
-        {/* First row: Naturally centered pure-text label + compact Day/Week/Month segmented pill */}
-        <div className="flex items-center justify-center gap-3">
-          <span className="text-[16px] font-semibold text-[var(--text-secondary)]">
+        {/* First row: Naturally centered pure-text label + porcelain-craft Day/Week/Month segmented pill */}
+        <div className="flex items-center justify-center gap-2.5">
+          <span className="text-[16.5px] font-medium leading-none text-[var(--text-secondary)]">
             支出
           </span>
 
           <div
             role="tablist"
             aria-label="支出周期切换"
-            className="relative grid grid-cols-3 p-1 rounded-full bg-[#E5E5EA] dark:bg-[#1C1C1E] border border-black/[0.04] dark:border-white/[0.06] shrink-0"
+            className="nota-segmented-track relative grid grid-cols-3 p-[3px] rounded-full shrink-0"
           >
             <span
               aria-hidden="true"
-              className="nota-reduced-transition pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-full bg-[#FFFFFF] dark:bg-[#2C2C2E] shadow-[0_2px_8px_rgba(17,19,21,0.10)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-transform duration-200 ease-out"
+              className="nota-segmented-thumb nota-reduced-transition pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc((100%-6px)/3)] rounded-full transition-transform duration-200 ease-out"
               style={{
                 transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
               }}
@@ -66,10 +66,10 @@ export function BudgetHeroCard({ summary }: BudgetHeroCardProps) {
                   aria-selected={isActive}
                   aria-label={opt.ariaLabel}
                   onClick={() => setRange(opt.id)}
-                  className={`nota-reduced-transition relative z-10 min-w-[44px] px-3.5 py-1 min-h-[34px] rounded-full text-[13.5px] leading-none flex items-center justify-center transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35 before:content-[''] before:absolute before:-inset-y-[5px] before:inset-x-0 ${
+                  className={`nota-reduced-transition relative z-10 min-w-[44px] px-3 py-1 min-h-[34px] rounded-full text-[0.9375rem] leading-none flex items-center justify-center transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35 before:content-[''] before:absolute before:-inset-y-[5px] before:inset-x-0 ${
                     isActive
-                      ? 'text-[var(--text-primary)] font-bold'
-                      : 'text-[var(--text-secondary)] font-semibold'
+                      ? 'text-[var(--text-primary)] font-semibold'
+                      : 'text-[#636366] dark:text-[var(--text-secondary)] font-medium'
                   }`}
                 >
                   {opt.shortLabel}
@@ -79,8 +79,8 @@ export function BudgetHeroCard({ summary }: BudgetHeroCardProps) {
           </div>
         </div>
 
-        {/* Second row: Oversized centered spending figure with optical descender trim (-mb-[12px]) for true A === B visual centering */}
-        <div className="w-full mt-2.5 -mb-[12px] overflow-visible">
+        {/* Second row: Oversized centered spending figure with optical descender trim (-mb-[10px]) for true A === B visual centering */}
+        <div className="w-full mt-2.5 -mb-[10px] overflow-visible">
           <RollingAmount
             value={formatSmartAmount(currentTotalExpense)}
             variant="hero"

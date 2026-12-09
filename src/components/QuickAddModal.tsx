@@ -167,7 +167,7 @@ function FramelessKey({
       {/* Floating Glyph */}
       <span
         data-pressed={pressed ? 'true' : 'false'}
-        className="nota-key-glyph font-num relative z-10 inline-flex items-center justify-center text-[28px] font-normal tabular-nums text-[var(--text-primary)] leading-none"
+        className="nota-key-glyph font-num relative z-10 inline-flex items-center justify-center text-[28px] font-medium tabular-nums text-[var(--text-primary)] leading-none"
       >
         {children}
       </span>
@@ -956,7 +956,7 @@ export function QuickAddModal({
                     if (isNoteEditing) exitNoteEditing();
                     setDatePickerOpen(true);
                   }}
-                  className="relative inline-flex items-center gap-1.5 min-h-[44px] -my-1.5 px-2 -mx-2 text-[15px] font-medium text-[var(--text-secondary)] active:opacity-70 transition-opacity cursor-pointer shrink-0"
+                  className="relative inline-flex items-center gap-1.5 min-h-[44px] -my-1.5 px-2 -mx-2 text-[16px] font-medium text-[var(--text-secondary)] active:opacity-70 transition-opacity cursor-pointer shrink-0"
                 >
                   <Calendar
                     className="w-4 h-4 shrink-0"

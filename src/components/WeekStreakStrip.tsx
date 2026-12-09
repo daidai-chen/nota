@@ -11,8 +11,8 @@ export function WeekStreakStrip({ days }: WeekStreakStripProps) {
   return (
     <section className="surface-card px-4 py-4">
       <div className="flex items-center justify-between mb-3 px-1">
-        <h2 className="text-[15px] font-bold text-[var(--text-primary)]">本周节奏</h2>
-        <span className="text-[12px] text-[var(--text-secondary)] tabular-nums">
+        <h2 className="text-[16px] font-bold text-[var(--text-primary)]">本周节奏</h2>
+        <span className="text-[13px] text-[var(--text-secondary)] tabular-nums">
           已达标 {passedCount} 天
         </span>
       </div>
@@ -25,7 +25,7 @@ export function WeekStreakStrip({ days }: WeekStreakStripProps) {
           return (
             <div key={day.date} className="flex flex-col items-center gap-1.5">
               <span
-                className={`text-[11px] font-medium ${
+                className={`text-[12px] font-medium ${
                   day.isToday
                     ? 'text-[var(--text-primary)] font-bold'
                     : 'text-[var(--text-secondary)]'

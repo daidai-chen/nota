@@ -16,6 +16,7 @@ interface HomePageProps {
   onEditTransaction: (tx: Transaction) => void;
   onDuplicateTransaction: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => void;
+  onQuickAdd: () => void;
 }
 
 export function HomePage({
@@ -24,6 +25,7 @@ export function HomePage({
   transactions,
   onEditTransaction,
   onDeleteTransaction,
+  onQuickAdd,
 }: HomePageProps) {
   const currentYearMonth = getYearMonth(today);
 
@@ -42,7 +44,7 @@ export function HomePage({
     <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+18px)] pb-[calc(env(safe-area-inset-bottom)+104px)] overflow-visible">
       {/* Minimalist Top Bar: Keeps 2026年12月 clear of Dynamic Island blur zone with zero bottom slack */}
       <header className="flex items-center justify-center px-1 pt-3">
-        <span className="block text-[15px] font-medium text-[var(--text-primary)] tracking-tight tabular-nums leading-none truncate max-w-full">
+        <span className="block text-[16px] font-semibold text-[var(--text-primary)] tracking-tight tabular-nums leading-none truncate max-w-full">
           {formatYearMonthLabel(currentYearMonth)}
         </span>
       </header>
@@ -57,7 +59,8 @@ export function HomePage({
         categories={categories}
         onEditTransaction={onEditTransaction}
         onDeleteTransaction={onDeleteTransaction}
-        emptyText="本月暂无账单，点击底部 + 记一笔"
+        onQuickAdd={onQuickAdd}
+        emptyText="本月暂无账单，轻点底部 + 记一笔"
       />
     </main>
   );

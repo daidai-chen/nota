@@ -157,10 +157,10 @@ export function SettingsPage({
       {/* Appearance (System / Light / Dark 3-way segmented switch) */}
       <section className="surface-card-lg p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[15px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-[16px] font-bold text-[var(--text-primary)]">
             外观
           </h2>
-          <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+          <span className="text-[13.5px] font-medium text-[var(--text-secondary)]">
             {THEME_OPTIONS[activeThemeIndex]?.label}
           </span>
         </div>
@@ -186,7 +186,7 @@ export function SettingsPage({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onChangeThemeMode(opt.value)}
-                className={`relative z-10 h-9 rounded-full text-[13px] leading-none flex items-center justify-center transition-colors duration-200 focus:outline-none ${
+                className={`relative z-10 h-9 rounded-full text-[14px] leading-none flex items-center justify-center transition-colors duration-200 focus:outline-none ${
                   active
                     ? 'text-[var(--accent-text)] font-bold'
                     : 'text-[var(--text-secondary)] font-semibold'
@@ -201,7 +201,7 @@ export function SettingsPage({
 
       {/* Category Management (Minimalist 2-capsule entry into CategoryManageDrawer) */}
       <section className="surface-card-lg p-5 space-y-3.5">
-        <h2 className="text-[15px] font-bold text-[var(--text-primary)]">分类管理</h2>
+        <h2 className="text-[16px] font-bold text-[var(--text-primary)]">分类管理</h2>
 
         <div className="space-y-2">
           <button
@@ -214,12 +214,12 @@ export function SettingsPage({
                 className="w-5 h-5 text-[var(--text-primary)] shrink-0"
                 strokeWidth={2}
               />
-              <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
+              <span className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
                 支出分类
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[12px] text-[var(--text-secondary)] tabular-nums">
+              <span className="text-[13.5px] text-[var(--text-secondary)] tabular-nums">
                 共 {expenseCategoryCount} 项
               </span>
               <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" />
@@ -236,12 +236,12 @@ export function SettingsPage({
                 className="w-5 h-5 text-[var(--text-primary)] shrink-0"
                 strokeWidth={2}
               />
-              <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
+              <span className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
                 收入分类
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[12px] text-[var(--text-secondary)] tabular-nums">
+              <span className="text-[13.5px] text-[var(--text-secondary)] tabular-nums">
                 共 {incomeCategoryCount} 项
               </span>
               <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" />
@@ -259,8 +259,8 @@ export function SettingsPage({
           className="w-full flex items-center justify-between gap-3 text-left active:opacity-80 transition-opacity"
         >
           <div className="min-w-0">
-            <h2 className="text-[15px] font-bold text-[var(--text-primary)]">数据备份与恢复</h2>
-            <p className="text-[12px] text-[var(--text-secondary)] mt-0.5 tabular-nums truncate">
+            <h2 className="text-[16px] font-bold text-[var(--text-primary)]">数据备份与恢复</h2>
+            <p className="text-[13.5px] text-[var(--text-secondary)] mt-0.5 tabular-nums truncate">
               {lastBackupAt
                 ? `上次备份：${new Date(lastBackupAt).toLocaleString('zh-CN', {
                     hour12: false,
@@ -290,7 +290,7 @@ export function SettingsPage({
                   <button
                     type="button"
                     onClick={handleExport}
-                    className="h-11 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                    className="h-11 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[14px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
                   >
                     <Download className="w-4 h-4" />
                     <span>导出 JSON</span>
@@ -299,7 +299,7 @@ export function SettingsPage({
                   <button
                     type="button"
                     onClick={handleExportCsv}
-                    className="h-11 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+                    className="h-11 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all"
                   >
                     <FileSpreadsheet className="w-4 h-4" />
                     <span>导出 CSV</span>
@@ -309,7 +309,7 @@ export function SettingsPage({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full h-11 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+                  className="w-full h-11 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all"
                 >
                   <Upload className="w-4 h-4" />
                   <span>导入 JSON 恢复</span>
@@ -329,7 +329,7 @@ export function SettingsPage({
                   <div className="text-[13px] font-bold text-[var(--text-primary)]">
                     确认覆盖恢复以下备份？
                   </div>
-                  <div className="text-[12px] text-[var(--text-secondary)] space-y-1 tabular-nums">
+                  <div className="text-[13px] text-[var(--text-secondary)] space-y-1 tabular-nums">
                     <div>周期数量：{pendingBackup.cycles.length} 个</div>
                     <div>账单数量：{pendingBackup.transactions.length} 笔</div>
                     <div>分类数量：{pendingBackup.categories.length} 个</div>

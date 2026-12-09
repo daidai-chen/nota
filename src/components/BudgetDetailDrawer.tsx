@@ -165,17 +165,17 @@ function BudgetArcGauge({
       {/* Center Readout Overlay */}
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-4 px-10 text-center">
         <div
-          className={`font-num ${amountSizeClass} font-normal text-[var(--text-primary)] tabular-nums leading-none tracking-[-0.02em]`}
+          className={`font-num ${amountSizeClass} font-medium text-[var(--text-primary)] tabular-nums leading-none tracking-[-0.02em]`}
         >
           ¥{mainDisplayAmount}
         </div>
-        <div className="mt-2 text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
+        <div className="mt-2 text-[13px] font-medium text-[var(--text-secondary)] tabular-nums">
           {snapshot.isOverBudget
             ? `已超支 (共 ¥${formatSmartAmount(snapshot.effectiveBudget)})`
             : `剩余 (共 ¥${formatSmartAmount(snapshot.effectiveBudget)})`}
         </div>
         {showRollover && (
-          <div className="mt-1 text-[11px] font-medium text-[var(--text-tertiary)] tabular-nums">
+          <div className="mt-1 text-[12px] font-medium text-[var(--text-tertiary)] tabular-nums">
             含上期结转 {rolloverPrefix}
             {formatSmartAmount(Math.abs(snapshot.rolloverAmount))}
           </div>
@@ -275,7 +275,7 @@ export function BudgetDetailDrawer({
             className="text-[20px] shrink-0"
           />
         )}
-        <h2 className="text-[15px] font-extrabold text-[var(--text-primary)] tracking-tight truncate">
+        <h2 className="text-[16px] font-extrabold text-[var(--text-primary)] tracking-tight truncate">
           {title}
         </h2>
       </div>
@@ -453,7 +453,7 @@ export function BudgetDetailDrawer({
           />
         </div>
       ) : (
-        <div className="py-12 text-center text-[13px] text-[var(--text-secondary)]">
+        <div className="py-12 text-center text-[14px] text-[var(--text-secondary)]">
           暂无预算周期数据
         </div>
       )}

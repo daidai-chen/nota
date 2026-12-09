@@ -114,7 +114,7 @@ export function TransactionDrawer({
           <h3 className="text-[17px] font-bold text-[var(--text-primary)] tracking-tight truncate leading-snug">
             {activeData.title}
           </h3>
-          <p className="text-[12px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums truncate">
+          <p className="text-[13px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums truncate">
             {activeData.subtitle}
           </p>
         </div>
@@ -141,7 +141,7 @@ export function TransactionDrawer({
     >
       {activeData.transactions.length === 0 ? (
         <div className="rounded-[24px] bg-[var(--bg-subtle)] px-4 py-8 text-center">
-          <p className="text-[13px] text-[var(--text-secondary)]">{emptyText}</p>
+          <p className="text-[14px] text-[var(--text-secondary)]">{emptyText}</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -172,12 +172,12 @@ export function TransactionDrawer({
                 />
 
                 <div className="min-w-0 flex-1">
-                  <div className="text-[14px] font-semibold text-[var(--text-primary)] leading-tight truncate">
+                  <div className="text-[15px] font-semibold text-[var(--text-primary)] leading-tight truncate">
                     {cat?.name ?? '未分类'}
                   </div>
                   {metaText && (
                     <div
-                      className={`text-[12px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 ${
+                      className={`text-[13.5px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 ${
                         isSingleDay ? '' : 'tabular-nums'
                       }`}
                     >
@@ -187,10 +187,10 @@ export function TransactionDrawer({
                 </div>
 
                 <span
-                  className={`font-num text-[15px] font-medium tabular-nums shrink-0 ${
+                  className={`font-num text-[16px] tabular-nums shrink-0 ${
                     isIncome
-                      ? 'text-[var(--text-secondary)]'
-                      : 'text-[var(--text-primary)]'
+                      ? 'font-medium text-[var(--text-secondary)]'
+                      : 'font-semibold text-[var(--text-primary)]'
                   }`}
                 >
                   {isIncome ? '+¥' : '-¥'}

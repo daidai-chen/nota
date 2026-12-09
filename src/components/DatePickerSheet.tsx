@@ -254,7 +254,7 @@ export function DatePickerSheet({
           {WEEKDAYS.map((wd) => (
             <div
               key={wd}
-              className="text-center text-[12px] font-medium text-[var(--text-secondary)] leading-5"
+              className="text-center text-[13px] font-medium text-[var(--text-secondary)] leading-5"
             >
               {wd}
             </div>
@@ -299,7 +299,7 @@ export function DatePickerSheet({
                       {cell.monthLabel && (
                         <span
                           aria-hidden="true"
-                          className="pointer-events-none absolute top-[2px] left-1/2 -translate-x-1/2 text-[11px] font-medium leading-none text-[var(--text-secondary)] whitespace-nowrap"
+                          className="pointer-events-none absolute top-[2px] left-1/2 -translate-x-1/2 text-[11.5px] font-medium leading-none text-[var(--text-secondary)] whitespace-nowrap"
                         >
                           {cell.monthLabel}
                         </span>
@@ -309,10 +309,10 @@ export function DatePickerSheet({
                       <span
                         className={`font-num w-9 h-9 rounded-full flex items-center justify-center text-[16px] leading-none transition-colors duration-150 ${
                           isSelected
-                            ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium shadow-sm'
+                            ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-semibold shadow-sm'
                             : isToday
-                              ? 'ring-[1.5px] ring-inset ring-[var(--text-primary)]/40 text-[var(--text-primary)] font-medium'
-                              : 'text-[var(--text-primary)] font-normal'
+                              ? 'ring-[1.5px] ring-inset ring-[var(--text-primary)]/40 text-[var(--text-primary)] font-semibold'
+                              : 'text-[var(--text-primary)] font-medium'
                         }`}
                       >
                         {cell.day}

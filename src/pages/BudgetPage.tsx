@@ -208,7 +208,7 @@ export function BudgetPage({
       <header className="flex items-center justify-between gap-2 px-1">
         <div className="w-10 h-10 shrink-0" aria-hidden="true" />
 
-        <h1 className="text-[15px] font-extrabold text-[var(--text-primary)] tracking-tight text-center">
+        <h1 className="text-[16px] font-extrabold text-[var(--text-primary)] tracking-tight text-center">
           预算
         </h1>
 
@@ -261,10 +261,10 @@ export function BudgetPage({
         >
           {/* Top Row */}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[15px] font-bold text-[var(--text-primary)] truncate min-w-0">
+            <span className="text-[16px] font-bold text-[var(--text-primary)] truncate min-w-0">
               总预算
             </span>
-            <span className="text-[12px] font-semibold text-[var(--text-secondary)] tabular-nums shrink-0">
+            <span className="text-[13.5px] font-semibold text-[var(--text-secondary)] tabular-nums shrink-0">
               {getDaysBadgeText(totalSnapshot)}
             </span>
           </div>
@@ -273,19 +273,19 @@ export function BudgetPage({
           <div className="font-num mt-3.5 flex items-baseline flex-wrap gap-x-2 gap-y-1 tabular-nums">
             {totalSnapshot.isOverBudget ? (
               <>
-                <span className="text-[32px] font-normal text-[var(--text-primary)] leading-none tracking-[-0.02em]">
+                <span className="text-[32px] font-medium text-[var(--text-primary)] leading-none tracking-[-0.02em]">
                   已超支 ¥{formatSmartAmount(Math.abs(totalSnapshot.remaining))}
                 </span>
-                <span className="text-[13px] font-normal text-[var(--text-secondary)]">
+                <span className="text-[14.5px] font-normal text-[var(--text-secondary)]">
                   (共 ¥{formatSmartAmount(totalSnapshot.effectiveBudget)})
                 </span>
               </>
             ) : (
               <>
-                <span className="text-[36px] font-normal text-[var(--text-primary)] leading-none tracking-[-0.02em]">
+                <span className="text-[36px] font-medium text-[var(--text-primary)] leading-none tracking-[-0.02em]">
                   ¥{formatSmartAmount(totalSnapshot.remaining)}
                 </span>
-                <span className="text-[13px] font-normal text-[var(--text-secondary)]">
+                <span className="text-[14.5px] font-normal text-[var(--text-secondary)]">
                   剩余 (共 ¥{formatSmartAmount(totalSnapshot.effectiveBudget)})
                 </span>
               </>
@@ -302,7 +302,7 @@ export function BudgetPage({
           </div>
 
           {/* Bottom Caption */}
-          <div className="mt-3 flex items-center justify-between gap-2 text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
+          <div className="mt-3 flex items-center justify-between gap-2 text-[13.5px] font-medium text-[var(--text-secondary)] tabular-nums">
             <span>
               {totalSnapshot.status === 'ended'
                 ? `本周期共花费 ¥${formatSmartAmount(totalSnapshot.spent)}`
@@ -326,7 +326,7 @@ export function BudgetPage({
               <span className="block text-[16px] font-bold text-[var(--text-primary)]">
                 尚未设定总预算
               </span>
-              <p className="text-[12.5px] text-[var(--text-secondary)] leading-relaxed">
+              <p className="text-[13.5px] text-[var(--text-secondary)] leading-relaxed">
                 设定每期总支出上限，实时对照消费节奏与时间进度
               </p>
             </div>
@@ -353,7 +353,7 @@ export function BudgetPage({
                   name={category?.icon}
                   className="text-[20px] shrink-0"
                 />
-                <span className="text-[14px] font-bold text-[var(--text-primary)] truncate">
+                <span className="text-[15px] font-bold text-[var(--text-primary)] truncate">
                   {category?.name ?? '未分类'}
                 </span>
               </div>
@@ -361,21 +361,21 @@ export function BudgetPage({
               {/* Middle: Remaining / Overbudget Amount + Days Remaining */}
               <div className="mt-3.5 min-w-0">
                 {snapshot.isOverBudget ? (
-                  <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tabular-nums leading-tight tracking-[-0.02em] truncate">
+                  <div className="font-num text-[18px] font-medium text-[var(--text-primary)] tabular-nums leading-tight tracking-[-0.02em] truncate">
                     已超支 ¥{formatSmartAmount(Math.abs(snapshot.remaining))}
                   </div>
                 ) : (
                   <div className="font-num flex items-baseline gap-1 min-w-0 tabular-nums">
-                    <span className="text-[22px] font-normal text-[var(--text-primary)] leading-none tracking-[-0.02em] truncate">
+                    <span className="text-[22px] font-medium text-[var(--text-primary)] leading-none tracking-[-0.02em] truncate">
                       ¥{formatSmartAmount(snapshot.remaining)}
                     </span>
-                    <span className="text-[11px] font-medium text-[var(--text-secondary)] shrink-0">
+                    <span className="text-[13px] font-medium text-[var(--text-secondary)] shrink-0">
                       剩余
                     </span>
                   </div>
                 )}
 
-                <div className="mt-1.5 text-[11px] font-medium text-[var(--text-secondary)] tabular-nums">
+                <div className="mt-1.5 text-[13px] font-medium text-[var(--text-secondary)] tabular-nums">
                   {getDaysBadgeText(snapshot)}
                 </div>
               </div>
@@ -397,7 +397,7 @@ export function BudgetPage({
           aria-label="分类预算"
           className="surface-card-lg px-5 py-7 text-center space-y-2.5"
         >
-          <p className="text-[13px] text-[var(--text-secondary)]">
+          <p className="text-[14px] text-[var(--text-secondary)]">
             还没有分类预算，点击右上角 + 为餐饮、交通等分类单独设限
           </p>
           <button

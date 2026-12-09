@@ -178,10 +178,10 @@ export function CycleManageDrawer({
         {sortedCyclesDesc.length > 0 && (
           <section aria-label="已建生活费周期" className="space-y-2">
             <div className="px-1 flex items-center justify-between">
-              <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="text-[13px] font-medium text-[var(--text-secondary)]">
                 切换周期（同步统计页）
               </span>
-              <span className="text-[11px] font-medium text-[var(--text-tertiary)] tabular-nums">
+              <span className="text-[12px] font-medium text-[var(--text-tertiary)] tabular-nums">
                 共 {sortedCyclesDesc.length} 期
               </span>
             </div>
@@ -228,7 +228,7 @@ export function CycleManageDrawer({
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
+                      <div className="mt-0.5 text-[12.5px] text-[var(--text-secondary)] tabular-nums truncate">
                         {cycle.startDate} ~ {cycle.endDate} · 共 {days} 天
                       </div>
                     </button>
@@ -285,7 +285,7 @@ export function CycleManageDrawer({
                 <div className="text-[13.5px] font-bold text-[var(--text-primary)] truncate">
                   沿用上期 {renewalPreset.days} 天开启新周期
                 </div>
-                <div className="text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate mt-0.5">
+                <div className="text-[12.5px] text-[var(--text-secondary)] tabular-nums truncate mt-0.5">
                   {renewalPreset.rangeLabel}（{renewalPreset.startDate} 起）
                 </div>
               </div>
@@ -307,7 +307,7 @@ export function CycleManageDrawer({
               新建生活费周期
             </h3>
             {selectedDays > 0 && (
-              <span className="text-[11.5px] font-semibold text-[var(--text-secondary)] tabular-nums">
+              <span className="text-[12.5px] font-semibold text-[var(--text-secondary)] tabular-nums">
                 共 {selectedDays} 天
               </span>
             )}
@@ -315,7 +315,7 @@ export function CycleManageDrawer({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="block text-[13px] font-medium text-[var(--text-secondary)]">
                 开始日期
               </span>
               <input
@@ -335,7 +335,7 @@ export function CycleManageDrawer({
             </label>
 
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="block text-[13px] font-medium text-[var(--text-secondary)]">
                 结束日期
               </span>
               <input

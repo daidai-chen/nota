@@ -616,7 +616,7 @@ export function CategoryWheelPicker({
               />
               <span
                 className={`${
-                  compact && visibleRows === 3 ? 'text-[14px]' : 'text-[15px]'
+                  compact && visibleRows === 3 ? 'text-[15px]' : 'text-[16px]'
                 } tracking-tight truncate max-w-[210px] ${
                   isCentered
                     ? 'font-semibold text-[var(--text-primary)]'

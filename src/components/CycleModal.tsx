@@ -137,7 +137,7 @@ export function CycleModal({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="block text-[13px] font-medium text-[var(--text-secondary)]">
                 开始日期
               </span>
               <input
@@ -150,7 +150,7 @@ export function CycleModal({
             </label>
 
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="block text-[13px] font-medium text-[var(--text-secondary)]">
                 结束日期
               </span>
               <input
@@ -165,7 +165,7 @@ export function CycleModal({
           </div>
 
           <label className="block">
-            <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+            <span className="text-[13px] font-medium text-[var(--text-secondary)]">
               本期初始预算（元）
             </span>
             <input
@@ -182,7 +182,7 @@ export function CycleModal({
           </label>
 
           <label className="block">
-            <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+            <span className="text-[13px] font-medium text-[var(--text-secondary)]">
               周期名称（选填）
             </span>
             <input

@@ -446,11 +446,11 @@ export function DailyExpenseChart({
       {/* Header: title + optional active category filter pill */}
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2 min-w-0">
-          <h2 className="text-[15px] font-bold text-[var(--text-primary)] shrink-0">
+          <h2 className="text-[16px] font-bold text-[var(--text-primary)] shrink-0">
             支出明细
           </h2>
           {isMonthly && (
-            <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+            <span className="text-[12px] font-medium text-[var(--text-secondary)]">
               按月统计
             </span>
           )}
@@ -470,7 +470,7 @@ export function DailyExpenseChart({
 
       {!hasExpense || buckets.length === 0 ? (
         <div className="h-[164px] flex items-center justify-center">
-          <p className="text-[13px] text-[var(--text-secondary)]">暂无支出数据</p>
+          <p className="text-[14px] text-[var(--text-secondary)]">暂无支出数据</p>
         </div>
       ) : (
         <div>
@@ -492,10 +492,10 @@ export function DailyExpenseChart({
                   className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
                   style={{ bottom: `${avgHeightPx + 3}px` }}
                 >
-                  <span className="text-[11px] font-medium text-[var(--text-secondary)] leading-none">
+                  <span className="text-[12px] font-medium text-[var(--text-secondary)] leading-none">
                     {isMonthly ? '月均' : '平均'}
                   </span>
-                  <span className="text-[11px] font-medium text-[var(--text-primary)] tabular-nums leading-none">
+                  <span className="text-[12px] font-semibold text-[var(--text-primary)] tabular-nums leading-none">
                     ¥{formatSmartAmount(averageExpense)}
                   </span>
                 </div>
@@ -654,7 +654,7 @@ export function DailyExpenseChart({
               return (
                 <span
                   key={bucket.key}
-                  className="absolute top-0 text-[11px] font-medium text-[var(--text-secondary)] tabular-nums whitespace-nowrap"
+                  className="absolute top-0 text-[12px] font-medium text-[var(--text-secondary)] tabular-nums whitespace-nowrap"
                   style={positionStyle}
                 >
                   {bucket.tickLabel}

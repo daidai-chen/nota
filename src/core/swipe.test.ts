@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SWIPE_ACTION_WIDTH,
   computeDampedSwipeOffset,
+  computeProgressiveSwipeOffset,
   shouldSnapSwipeOpen,
 } from './swipe';
 
@@ -34,5 +35,19 @@ describe('swipe gesture physics', () => {
     expect(shouldSnapSwipeOpen(-110, 0.5, true)).toBe(false);
     expect(shouldSnapSwipeOpen(-90, 0, true)).toBe(true);
     expect(shouldSnapSwipeOpen(-70, 0, true)).toBe(false);
+  });
+
+  it('applies weighted in-bounds tracking and progressive asymptotic rubber-band resistance', () => {
+    // Weighted tracking inside [-64, 0]: -50 * 0.88 = -44
+    expect(computeProgressiveSwipeOffset(0, -50, 64)).toBeCloseTo(-44, 5);
+    // Over-drag builds progressively heavier resistance and never exceeds 64 + maxOverdrag
+    const overSmall = -computeProgressiveSwipeOffset(0, -100, 64) - 64;
+    const overLarge = -computeProgressiveSwipeOffset(0, -400, 64) - 64;
+    expect(overSmall).toBeGreaterThan(0);
+    expect(overSmall).toBeLessThan(10);
+    expect(overLarge).toBeGreaterThan(overSmall);
+    expect(overLarge).toBeLessThan(36);
+    // Rightward over-drag from closed stays tightly damped
+    expect(computeProgressiveSwipeOffset(0, 60, 64)).toBeLessThan(10);
   });
 });

@@ -534,6 +534,7 @@ export function App() {
           }}
           onDuplicateTransaction={handleDuplicateTransaction}
           onDeleteTransaction={handleDeleteTransaction}
+          onQuickAdd={handleOpenQuickAdd}
         />
       )}
 

@@ -233,6 +233,95 @@ export function resolveCategoryEmoji(icon?: string | null): string {
   return DEFAULT_FALLBACK_EMOJI;
 }
 
+export type CategoryTintKey =
+  | 'sky'
+  | 'amber'
+  | 'mint'
+  | 'lavender'
+  | 'rose'
+  | 'neutral';
+
+const CATEGORY_ID_TINT: Record<string, CategoryTintKey> = {
+  // Sky (dining, transit, travel, telecom, subscriptions)
+  cat_exp_food: 'sky',
+  cat_exp_transport: 'sky',
+  cat_exp_travel: 'sky',
+  cat_exp_telecom: 'sky',
+  cat_exp_subscription: 'sky',
+  // Amber (coffee, snacks, groceries, utilities, primary income)
+  cat_exp_drink: 'amber',
+  cat_exp_snack: 'amber',
+  cat_exp_utilities: 'amber',
+  cat_exp_grocery: 'amber',
+  cat_inc_salary: 'amber',
+  cat_inc_bonus: 'amber',
+  cat_inc_redpacket: 'amber',
+  // Mint (fruit, health, fitness, investments, allowance)
+  cat_exp_fruit: 'mint',
+  cat_exp_medical: 'mint',
+  cat_exp_fitness: 'mint',
+  cat_inc_allowance: 'mint',
+  cat_inc_invest: 'mint',
+  // Lavender (social, entertainment, shopping, beauty, gifts)
+  cat_exp_social: 'lavender',
+  cat_exp_fun: 'lavender',
+  cat_exp_shopping: 'lavender',
+  cat_exp_beauty: 'lavender',
+  cat_exp_gift: 'lavender',
+  // Rose (beverages, apparel, personal care, repayment)
+  cat_exp_beverage: 'rose',
+  cat_exp_clothes: 'rose',
+  cat_exp_haircut: 'rose',
+  cat_exp_repay: 'rose',
+  // Neutral (housing, daily essentials, misc, refunds)
+  cat_exp_daily: 'neutral',
+  cat_exp_housing: 'neutral',
+  cat_exp_other: 'neutral',
+  cat_inc_parttime: 'neutral',
+  cat_inc_refund: 'neutral',
+  cat_inc_other: 'neutral',
+};
+
+const CUSTOM_TINT_CYCLE: readonly CategoryTintKey[] = [
+  'sky',
+  'amber',
+  'mint',
+  'lavender',
+  'rose',
+];
+
+const TINT_VAR_MAP: Record<CategoryTintKey, string> = {
+  sky: 'var(--tint-sky)',
+  amber: 'var(--tint-amber)',
+  mint: 'var(--tint-mint)',
+  lavender: 'var(--tint-lavender)',
+  rose: 'var(--tint-rose)',
+  neutral: 'var(--tint-neutral)',
+};
+
+/**
+ * Resolve a restrained Apple-grade low-saturation pastel surface token for a category badge.
+ * Automatically adapts to Light, OLED Dark, and Increased Contrast via CSS custom properties.
+ */
+export function getCategoryBadgeBg(
+  categoryId?: string | null,
+  icon?: string | null,
+): string {
+  if (categoryId && CATEGORY_ID_TINT[categoryId]) {
+    return TINT_VAR_MAP[CATEGORY_ID_TINT[categoryId]];
+  }
+  const seed = (categoryId || icon || '').trim();
+  if (!seed) {
+    return TINT_VAR_MAP.neutral;
+  }
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  const key = CUSTOM_TINT_CYCLE[Math.abs(hash) % CUSTOM_TINT_CYCLE.length];
+  return TINT_VAR_MAP[key];
+}
+
 export function CategoryIcon({
   name,
   className = 'text-[20px]',

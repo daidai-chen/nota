@@ -16,7 +16,7 @@ import {
   useTransform,
   type AnimationPlaybackControls,
 } from 'motion/react';
-import { Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import type { Category, Transaction } from '../types/ledger';
 import {
   addDays,
@@ -26,25 +26,44 @@ import {
   roundMoney,
 } from '../core/budget';
 import {
-  computeDampedSwipeOffset,
+  computeProgressiveSwipeOffset,
   shouldSnapSwipeOpen,
 } from '../core/swipe';
-import { CategoryIcon } from '../utils/icons';
+import { buildSquircleMaskDataUri } from '../core/squircle';
+import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
+import { SquircleSurface } from './SquircleSurface';
+
+/**
+ * Concentric iOS 26 continuous-curvature geometry for daily spending cards:
+ * Outer card radius (36px) - symmetric card inset (18px) = inner Emoji badge radius (18px).
+ */
+const DAILY_CARD_RADIUS = 36;
+const BADGE_SIZE = 46;
+const BADGE_RADIUS = 18;
+const BADGE_SQUIRCLE_MASK = buildSquircleMaskDataUri(
+  BADGE_SIZE,
+  BADGE_SIZE,
+  BADGE_RADIUS,
+);
 
 const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六'] as const;
 const SWIPE_DELETE_OFFSET = 64;
-const SWIPE_RUBBER_DAMPING = 0.25;
+const SWIPE_REVEAL_START = 26;
+const SWIPE_TRACK_RATIO = 0.88;
+const SWIPE_RUBBER_SLOPE = 0.18;
+const SWIPE_MAX_OVERDRAG = 36;
 const AXIS_LOCK_THRESHOLD = 6;
 const HORIZONTAL_DOMINANCE_RATIO = 1.15;
 const IOS_EDGE_BACK_GUARD_PX = 24;
 const VELOCITY_STALE_MS = 120;
-const MAX_SPRING_VELOCITY_PX_S = 2200;
+const MAX_SPRING_VELOCITY_PX_S = 1600;
 const DISMISS_CLICK_GUARD_MS = 350;
 
+// Near critically-damped spring (zeta ~= 0.975) for weighted, oil-smooth Apple tactile settle
 const SWIPE_SPRING = {
   type: 'spring' as const,
-  stiffness: 420,
-  damping: 34,
+  stiffness: 380,
+  damping: 38,
 };
 
 const REDUCED_MOTION_SNAP = {
@@ -64,6 +83,7 @@ interface DailyTransactionListProps {
   /** Kept optional for backward compatibility with secondary callers; home swipe exposes Delete only */
   onDuplicateTransaction?: (tx: Transaction) => void;
   onDeleteTransaction?: (id: string) => void;
+  onQuickAdd?: () => void;
   emptyText?: string;
   nested?: boolean;
 }
@@ -150,17 +170,29 @@ function SwipeableTransactionRow({
     currentOffset: 0,
   });
 
-  // Synchronized iPhone Clock-style circular delete button reveal tied frame-for-frame to x
-  const buttonOpacity = useTransform(x, (v) =>
-    Math.min(1, Math.max(0, -v / SWIPE_DELETE_OFFSET)),
-  );
+  // Exact iPhone Clock-style in-place delayed bloom & dissolve tied frame-for-frame to x:
+  // 1) Dead zone (0..28px): completely hidden while trailing amount clears the button's fixed center
+  // 2) Reveal/hide (28..64px): blooms & dissolves strictly IN PLACE (x = 0, no right-edge slide-in)
+  //    so it never collides with the amount while opening or closing
+  // 3) Over-drag (>64px): stays a crisp circle with subtle tactile growth & gentle centering
+  const buttonOpacity = useTransform(x, (v) => {
+    const d = Math.max(0, -v);
+    if (d <= SWIPE_REVEAL_START) return 0;
+    return Math.min(1, (d - SWIPE_REVEAL_START) / (SWIPE_DELETE_OFFSET - 2 - SWIPE_REVEAL_START));
+  });
   const buttonScale = useTransform(x, (v) => {
-    const progress = Math.min(1, Math.max(0, -v / SWIPE_DELETE_OFFSET));
-    return 0.35 + 0.65 * progress;
+    const d = Math.max(0, -v);
+    if (d <= SWIPE_REVEAL_START) return 0.26;
+    if (d <= SWIPE_DELETE_OFFSET) {
+      const t = (d - SWIPE_REVEAL_START) / (SWIPE_DELETE_OFFSET - SWIPE_REVEAL_START);
+      return 0.26 + 0.74 * t;
+    }
+    const extra = d - SWIPE_DELETE_OFFSET;
+    return 1 + Math.min(0.08, extra / 220);
   });
   const buttonShiftX = useTransform(x, (v) => {
-    const progress = Math.min(1, Math.max(0, -v / SWIPE_DELETE_OFFSET));
-    return (1 - progress) * 18;
+    const extra = Math.max(0, -v - SWIPE_DELETE_OFFSET);
+    return -extra * 0.22;
   });
 
   // Animate smoothly when open state changes externally (scroll, outside tap, another row swiped)
@@ -270,11 +302,13 @@ function SwipeableTransactionRow({
         g.lastTime = now;
       }
 
-      const nextOffset = computeDampedSwipeOffset(
+      const nextOffset = computeProgressiveSwipeOffset(
         g.baseOffset,
         dx,
         SWIPE_DELETE_OFFSET,
-        SWIPE_RUBBER_DAMPING,
+        SWIPE_TRACK_RATIO,
+        SWIPE_RUBBER_SLOPE,
+        SWIPE_MAX_OVERDRAG,
       );
       g.currentOffset = nextOffset;
       x.set(nextOffset);
@@ -412,15 +446,11 @@ function SwipeableTransactionRow({
       }
       className="relative overflow-x-clip isolate"
     >
-      {/* iPhone Clock-style Pure Red Circular Delete Button */}
+      {/* iPhone Clock-style Pure Red Circular Delete Button (delayed in-place bloom & dissolve, 4px GPU raster buffer prevents Safari top-edge clipping) */}
       {canSwipe && onDelete && (
         <div
           aria-hidden={!isOpen}
-          className="absolute inset-y-0 right-0 pr-1 flex items-center justify-end"
-          style={{
-            width: SWIPE_DELETE_OFFSET,
-            pointerEvents: isOpen && !isDragging ? 'auto' : 'none',
-          }}
+          className="pointer-events-none absolute inset-y-0 right-0 pr-[14px] flex items-center justify-end"
         >
           <motion.div
             style={{
@@ -439,15 +469,24 @@ function SwipeableTransactionRow({
                 e.stopPropagation();
                 handleDeleteClick();
               }}
-              className="w-11 h-11 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] text-white flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(255,59,48,0.28)] dark:shadow-[0_2px_10px_rgba(255,69,58,0.32)] active:scale-90 active:brightness-90 transition-transform duration-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#FF3B30] dark:focus-visible:ring-[#FF453A]"
+              style={{
+                pointerEvents: isOpen && !isDragging ? 'auto' : 'none',
+              }}
+              className="w-12 h-12 rounded-full flex items-center justify-center shrink-0 active:scale-90 active:brightness-90 transition-transform duration-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF3B30] dark:focus-visible:ring-[#FF453A]"
             >
-              <Trash2 className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
+              <span className="w-10 h-10 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] text-white flex items-center justify-center">
+                <Trash2
+                  className="w-[18px] h-[18px] shrink-0"
+                  strokeWidth={2.1}
+                  aria-hidden="true"
+                />
+              </span>
             </button>
           </motion.div>
         </div>
       )}
 
-      {/* Frameless Transaction Row seamlessly merged with the card surface (zero grey drag box) */}
+      {/* Frameless Transaction Row spanning full card width so Emoji glides smoothly to the true card edge */}
       <motion.div
         role="button"
         tabIndex={0}
@@ -461,32 +500,43 @@ function SwipeableTransactionRow({
           x,
           touchAction: 'pan-y',
         }}
-        className={`relative z-10 w-full text-left py-1.5 px-1 flex items-center gap-3 select-none will-change-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 focus-visible:rounded-2xl ${
+        className={`relative z-10 w-full text-left py-[6px] px-[18px] flex items-center gap-3.5 select-none will-change-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/20 dark:focus-visible:ring-white/30 focus-visible:rounded-[18px] ${
           !isDragging && !isOpen
             ? 'active:opacity-65 transition-opacity duration-150'
             : ''
         }`}
       >
-        <div className="w-11 h-11 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center shrink-0">
-          <CategoryIcon name={category?.icon} className="text-[22px]" />
+        <div
+          className="category-badge-squircle w-[46px] h-[46px] rounded-[18px] flex items-center justify-center shrink-0"
+          style={{
+            backgroundColor: getCategoryBadgeBg(category?.id, category?.icon),
+            WebkitMaskImage: BADGE_SQUIRCLE_MASK,
+            maskImage: BADGE_SQUIRCLE_MASK,
+            WebkitMaskSize: '100% 100%',
+            maskSize: '100% 100%',
+            WebkitMaskRepeat: 'no-repeat',
+            maskRepeat: 'no-repeat',
+          }}
+        >
+          <CategoryIcon name={category?.icon} className="text-[23px]" />
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="text-[16px] font-medium text-[var(--text-primary)] leading-tight truncate">
+          <div className="text-[1.0625rem] font-semibold text-[var(--text-primary)] leading-snug truncate">
             {category?.name ?? '未分类'}
           </div>
           {noteText && (
-            <div className="text-[13px] font-normal text-[var(--text-secondary)] leading-tight truncate mt-0.5">
+            <div className="text-[0.90625rem] font-normal text-[var(--text-secondary)] leading-snug truncate mt-[2px]">
               {noteText}
             </div>
           )}
         </div>
 
         <span
-          className={`font-num text-[16.5px] font-medium tabular-nums shrink-0 ${
+          className={`font-num text-[1.0625rem] tracking-[-0.01em] tabular-nums shrink-0 ${
             isIncome
-              ? 'text-[var(--text-secondary)]'
-              : 'text-[var(--text-primary)]'
+              ? 'font-medium text-[var(--text-secondary)]'
+              : 'font-semibold text-[var(--text-primary)]'
           }`}
         >
           {isIncome ? '+¥' : '-¥'}
@@ -503,7 +553,8 @@ export function DailyTransactionList({
   today,
   onEditTransaction,
   onDeleteTransaction,
-  emptyText = '暂无账单记录，点击右上角 + 记一笔',
+  onQuickAdd,
+  emptyText = '暂无账单记录，轻点底部 + 记一笔',
   nested = false,
 }: DailyTransactionListProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
@@ -597,60 +648,68 @@ export function DailyTransactionList({
       });
   }, [transactions, resolvedToday]);
 
-  const cardSurfaceClass = nested
-    ? 'surface-card-lg !border-[var(--border-hairline)]'
-    : 'surface-card-lg';
+  const cardBorderColor = nested
+    ? 'var(--border-hairline)'
+    : 'var(--surface-border)';
 
   if (dailyGroups.length === 0) {
     return (
       <section aria-label="每日明细">
-        <div className={`${cardSurfaceClass} px-4 py-7 text-center`}>
-          <p className="text-[13px] text-[var(--text-secondary)]">
+        <SquircleSurface
+          radius={DAILY_CARD_RADIUS}
+          borderColor={cardBorderColor}
+          className="px-5 py-8 text-center flex flex-col items-center gap-3"
+        >
+          <p className="text-[0.9375rem] text-[var(--text-secondary)]">
             {emptyText}
           </p>
-        </div>
+          {onQuickAdd && (
+            <button
+              type="button"
+              onClick={onQuickAdd}
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[0.875rem] font-semibold active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-black/30 dark:focus-visible:ring-white/50"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2.4} aria-hidden="true" />
+              <span>记一笔</span>
+            </button>
+          )}
+        </SquircleSurface>
       </section>
     );
   }
 
   return (
-    <section ref={listRef} aria-label="每日明细" className="space-y-3">
+    <section ref={listRef} aria-label="每日明细" className="space-y-3.5">
       {dailyGroups.map((group) => (
-        <div key={group.date} className={`${cardSurfaceClass} px-4 py-3.5`}>
+        <SquircleSurface
+          key={group.date}
+          radius={DAILY_CARD_RADIUS}
+          borderColor={cardBorderColor}
+          clipContent
+          className="pt-[18px] pb-[12px]"
+        >
           {/* Single-day header tucked inside the top of the daily surface card */}
-          <div className="px-1 pb-2 flex items-center justify-between gap-2">
-            <span className="text-[14px] font-medium text-[var(--text-primary)] tabular-nums">
+          <div className="px-[18.5px] pb-2.5 flex items-center justify-between gap-2">
+            <span className="text-[0.96875rem] font-medium text-[var(--text-secondary)] tabular-nums">
               {group.label}
             </span>
-            <div className="flex items-center gap-3 text-[13px] font-normal tabular-nums">
-              <span className="text-[var(--text-secondary)]">
-                支{' '}
-                <span
-                  className={
-                    group.dayExpense > 0
-                      ? 'font-medium text-[var(--text-primary)]'
-                      : 'font-normal text-[var(--text-tertiary)]'
-                  }
-                >
-                  {group.dayExpense > 0
-                    ? `¥${formatSmartAmount(group.dayExpense)}`
-                    : '0'}
+            <div className="flex items-center gap-3 text-[0.9375rem] font-normal tabular-nums">
+              {group.dayExpense > 0 && (
+                <span className="text-[var(--text-secondary)]">
+                  支{' '}
+                  <span className="font-medium text-[var(--text-secondary)]">
+                    ¥{formatSmartAmount(group.dayExpense)}
+                  </span>
                 </span>
-              </span>
-              <span className="text-[var(--text-secondary)]">
-                收{' '}
-                <span
-                  className={
-                    group.dayIncome > 0
-                      ? 'font-medium text-[var(--text-primary)]'
-                      : 'font-normal text-[var(--text-tertiary)]'
-                  }
-                >
-                  {group.dayIncome > 0
-                    ? `¥${formatSmartAmount(group.dayIncome)}`
-                    : '0'}
+              )}
+              {group.dayIncome > 0 && (
+                <span className="text-[var(--text-secondary)]">
+                  收{' '}
+                  <span className="font-medium text-[var(--text-secondary)]">
+                    ¥{formatSmartAmount(group.dayIncome)}
+                  </span>
                 </span>
-              </span>
+              )}
             </div>
           </div>
 
@@ -679,7 +738,7 @@ export function DailyTransactionList({
               ))}
             </AnimatePresence>
           </div>
-        </div>
+        </SquircleSurface>
       ))}
     </section>
   );

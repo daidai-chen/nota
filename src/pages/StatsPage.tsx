@@ -193,7 +193,7 @@ function CustomRangeModal({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="block text-[13px] font-medium text-[var(--text-secondary)]">
                 开始日期
               </span>
               <input
@@ -209,7 +209,7 @@ function CustomRangeModal({
             </label>
 
             <label className="block min-w-0 w-full overflow-hidden">
-              <span className="block text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="block text-[13px] font-medium text-[var(--text-secondary)]">
                 结束日期
               </span>
               <input
@@ -1046,7 +1046,7 @@ export function StatsPage({
       </header>
 
       {showNoCycleEmptyState ? (
-        <section className="surface-card p-6 text-center text-[13px] text-[var(--text-secondary)]">
+        <section className="surface-card p-6 text-center text-[14px] text-[var(--text-secondary)]">
           创建周期并记账后，这里将展示收支总览与分类占比。
         </section>
       ) : (
@@ -1054,24 +1054,24 @@ export function StatsPage({
           {/* Overview Summary Card — Fixed 2x2 Four-Grid Across All Modes & Dimensions */}
           <section className="surface-card-lg p-5">
             <div className="flex items-center justify-between mb-3.5">
-              <h2 className="text-[15px] font-bold text-[var(--text-primary)]">收支总览</h2>
-              <span className="text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
+              <h2 className="text-[16px] font-bold text-[var(--text-primary)]">收支总览</h2>
+              <span className="text-[13.5px] font-medium text-[var(--text-secondary)] tabular-nums">
                 共 {scopedTxs.length} 笔
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
-                <div className="text-[12px] font-medium text-[var(--text-secondary)]">
+                <div className="text-[13.5px] font-medium text-[var(--text-secondary)]">
                   初始预算
                 </div>
                 {isBudgetCycleView && effectiveCycleBudget > 0 ? (
-                  <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
+                  <div className="font-num text-[19px] font-medium text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
                     ¥{formatAmount(effectiveCycleBudget)}
                   </div>
                 ) : (
                   <div
-                    className="font-num text-[18px] font-normal text-[var(--text-tertiary)] mt-1 tabular-nums"
+                    className="font-num text-[19px] font-normal text-[var(--text-tertiary)] mt-1 tabular-nums"
                     aria-label="当前维度不适用预算"
                   >
                     —
@@ -1080,28 +1080,28 @@ export function StatsPage({
               </div>
 
               <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
-                <div className="text-[12px] font-medium text-[var(--text-secondary)]">
+                <div className="text-[13.5px] font-medium text-[var(--text-secondary)]">
                   累计收入
                 </div>
-                <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
+                <div className="font-num text-[19px] font-medium text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
                   +¥{formatAmount(totalIncome)}
                 </div>
               </div>
 
               <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
-                <div className="text-[12px] font-medium text-[var(--text-secondary)]">
+                <div className="text-[13.5px] font-medium text-[var(--text-secondary)]">
                   累计支出
                 </div>
-                <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
+                <div className="font-num text-[19px] font-medium text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
                   ¥{formatAmount(totalExpense)}
                 </div>
               </div>
 
               <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
-                <div className="text-[12px] font-medium text-[var(--text-secondary)]">
+                <div className="text-[13.5px] font-medium text-[var(--text-secondary)]">
                   当前结余
                 </div>
-                <div className="font-num text-[18px] font-normal text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
+                <div className="font-num text-[19px] font-medium text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
                   {finalBalance < 0 ? '-¥' : '¥'}
                   {formatAmount(Math.abs(finalBalance))}
                 </div>

@@ -532,11 +532,11 @@ export function BudgetFormDrawer({
           {/* Layer 2: Budget Target — Single-Row Horizontal Scrollable Icon Pills */}
           <section aria-label="预算对象" className="space-y-2">
             <div className="px-0.5 flex items-center justify-between">
-              <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="text-[13px] font-medium text-[var(--text-secondary)]">
                 预算对象
               </span>
               {!categorySelected && (
-                <span className="text-[11px] font-medium text-[var(--text-tertiary)]">
+                <span className="text-[12px] font-medium text-[var(--text-tertiary)]">
                   所有对象均已设置预算
                 </span>
               )}
@@ -558,7 +558,7 @@ export function BudgetFormDrawer({
               >
                 <span>总预算</span>
                 {totalOccupied && (
-                  <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-[var(--text-tertiary)] leading-none">
+                  <span className="text-[12px] px-1.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-[var(--text-tertiary)] leading-none">
                     已设
                   </span>
                 )}
@@ -588,7 +588,7 @@ export function BudgetFormDrawer({
                     />
                     <span>{cat.name}</span>
                     {isOccupied && (
-                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-[var(--text-tertiary)] leading-none">
+                      <span className="text-[12px] px-1.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-[var(--text-tertiary)] leading-none">
                         已设
                       </span>
                     )}
@@ -601,11 +601,11 @@ export function BudgetFormDrawer({
           {/* Layer 3: Budget Period — 4-Segment Control + On-Demand Inline Controls */}
           <section aria-label="预算周期" className="space-y-2.5">
             <div className="px-0.5 flex items-center justify-between">
-              <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="text-[13px] font-medium text-[var(--text-secondary)]">
                 预算周期
               </span>
               {period === 'cycle' && customDaysCount > 0 && (
-                <span className="text-[11.5px] font-semibold text-[var(--text-secondary)] tabular-nums">
+                <span className="text-[12.5px] font-semibold text-[var(--text-secondary)] tabular-nums">
                   共 {customDaysCount} 天
                 </span>
               )}
@@ -653,7 +653,7 @@ export function BudgetFormDrawer({
               <div className="space-y-2">
                 <div className="grid grid-cols-2 gap-2.5">
                   <label className="block min-w-0 w-full overflow-hidden">
-                    <span className="block text-[11.5px] font-medium text-[var(--text-secondary)] px-0.5">
+                    <span className="block text-[12.5px] font-medium text-[var(--text-secondary)] px-0.5">
                       开始日期
                     </span>
                     <input
@@ -676,7 +676,7 @@ export function BudgetFormDrawer({
                   </label>
 
                   <label className="block min-w-0 w-full overflow-hidden">
-                    <span className="block text-[11.5px] font-medium text-[var(--text-secondary)] px-0.5">
+                    <span className="block text-[12.5px] font-medium text-[var(--text-secondary)] px-0.5">
                       结束日期
                     </span>
                     <input
@@ -707,7 +707,7 @@ export function BudgetFormDrawer({
                   onClick={() => setStartDayExpanded((prev) => !prev)}
                   className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left transition-colors"
                 >
-                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                  <span className="text-[14px] font-medium text-[var(--text-secondary)]">
                     起始日
                   </span>
                   <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--text-primary)] tabular-nums">
@@ -814,7 +814,7 @@ export function BudgetFormDrawer({
               <div className="text-[13.5px] font-semibold text-[var(--text-primary)] leading-tight">
                 上期结余自动结转
               </div>
-              <div className="text-[11px] text-[var(--text-secondary)] leading-tight mt-0.5">
+              <div className="text-[12px] text-[var(--text-secondary)] leading-tight mt-0.5">
                 省下或超支顺延至下期
               </div>
             </div>

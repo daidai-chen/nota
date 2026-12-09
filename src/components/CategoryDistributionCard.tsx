@@ -155,7 +155,7 @@ export function CategoryDistributionCard({
     <section className="surface-card-lg p-5">
       {/* Header: Dynamic Title + Monochrome Segmented Toggle */}
       <div className="flex items-center justify-between gap-3 mb-4">
-        <h2 className="text-[15px] font-bold text-[var(--text-primary)] tracking-tight">
+        <h2 className="text-[16px] font-bold text-[var(--text-primary)] tracking-tight">
           {isIncome ? '收入分布' : '支出分布'}
         </h2>
 
@@ -303,7 +303,7 @@ export function CategoryDistributionCard({
                 key="empty-income"
                 className="nota-donut-center-in flex flex-col items-center justify-center"
               >
-                <span className="text-[12px] font-medium text-[var(--text-secondary)] leading-snug">
+                <span className="text-[13px] font-medium text-[var(--text-secondary)] leading-snug">
                   暂无收入记录
                 </span>
               </div>
@@ -312,10 +312,10 @@ export function CategoryDistributionCard({
                 key="empty-expense"
                 className="nota-donut-center-in flex flex-col items-center justify-center"
               >
-                <span className="text-[12px] font-medium text-[var(--text-secondary)] leading-tight">
+                <span className="text-[13px] font-medium text-[var(--text-secondary)] leading-tight">
                   总支出
                 </span>
-                <span className="font-num text-[22px] font-normal tabular-nums text-[var(--text-primary)] leading-tight tracking-[-0.02em] mt-0.5">
+                <span className="font-num text-[22px] font-medium tabular-nums text-[var(--text-primary)] leading-tight tracking-[-0.02em] mt-0.5">
                   ¥0
                 </span>
               </div>
@@ -330,11 +330,11 @@ export function CategoryDistributionCard({
                 className="text-[24px] shrink-0 mb-1"
               />
               <span
-                className={`font-num ${getCenterAmountSizeClass(selectedAmountText)} font-normal tabular-nums leading-tight tracking-[-0.02em] ${amountColorClass}`}
+                className={`font-num ${getCenterAmountSizeClass(selectedAmountText)} ${isIncome ? 'font-normal' : 'font-medium'} tabular-nums leading-tight tracking-[-0.02em] ${amountColorClass}`}
               >
                 {selectedAmountText}
               </span>
-              <span className="text-[12px] font-medium text-[var(--text-secondary)] leading-tight mt-1 max-w-[92px] truncate">
+              <span className="text-[13px] font-medium text-[var(--text-secondary)] leading-tight mt-1 max-w-[92px] truncate">
                 {selectedItem.category?.name ?? '未分类'}
               </span>
             </div>
@@ -343,11 +343,11 @@ export function CategoryDistributionCard({
               key={`default-${activeType}`}
               className="nota-donut-center-in flex flex-col items-center justify-center max-w-full"
             >
-              <span className="text-[12px] font-medium text-[var(--text-secondary)] leading-tight">
+              <span className="text-[13px] font-medium text-[var(--text-secondary)] leading-tight">
                 {isIncome ? '总收入' : '总支出'}
               </span>
               <span
-                className={`font-num ${getCenterAmountSizeClass(totalAmountText)} font-normal tabular-nums leading-tight tracking-[-0.02em] mt-1 ${amountColorClass}`}
+                className={`font-num ${getCenterAmountSizeClass(totalAmountText)} ${isIncome ? 'font-normal' : 'font-medium'} tabular-nums leading-tight tracking-[-0.02em] mt-1 ${amountColorClass}`}
               >
                 {totalAmountText}
               </span>
@@ -359,7 +359,7 @@ export function CategoryDistributionCard({
       {/* Category Progress List or Empty State Hint */}
       {isEmpty ? (
         !isIncome && (
-          <p className="text-[12px] text-[var(--text-tertiary)] text-center mt-2">
+          <p className="text-[13px] text-[var(--text-tertiary)] text-center mt-2">
             {emptyPeriodPrefix}暂无支出记录
           </p>
         )
@@ -391,10 +391,10 @@ export function CategoryDistributionCard({
                   {/* Middle: Category Name + Percent + Monochrome Thin Progress Bar */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline gap-2 mb-1.5 min-w-0">
-                      <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
+                      <span className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
                         {catName}
                       </span>
-                      <span className="text-[12px] text-[var(--text-secondary)] tabular-nums shrink-0">
+                      <span className="text-[13.5px] text-[var(--text-secondary)] tabular-nums shrink-0">
                         {item.percentLabel}%
                       </span>
                     </div>
@@ -412,7 +412,7 @@ export function CategoryDistributionCard({
                   {/* Right: Bold Tabular Amount + Subtle Chevron */}
                   <div className="flex items-center gap-1 shrink-0 tabular-nums">
                     <span
-                      className={`font-num text-[14px] font-medium tabular-nums ${amountColorClass}`}
+                      className={`font-num text-[15px] ${isIncome ? 'font-medium' : 'font-semibold'} tabular-nums ${amountColorClass}`}
                     >
                       ¥{formatSmartAmount(item.amount)}
                     </span>

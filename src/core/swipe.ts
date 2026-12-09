@@ -26,6 +26,35 @@ export function computeDampedSwipeOffset(
 }
 
 /**
+ * Compute progressive iOS-style rubber-band swipe offset (negative = swiped left).
+ *
+ * Applies a subtle weighted tracking ratio (`inBoundsRatio`) inside [-actionWidth, 0]
+ * and Apple's hyperbolic asymptotic rubber-band curve beyond bounds so over-drag
+ * builds smooth, progressive tension without feeling loose or snapping abruptly.
+ */
+export function computeProgressiveSwipeOffset(
+  baseOffset: number,
+  dx: number,
+  actionWidth: number = SWIPE_ACTION_WIDTH,
+  inBoundsRatio: number = 0.88,
+  rubberSlope: number = 0.18,
+  maxOverdrag: number = 36,
+): number {
+  const raw = baseOffset + dx * inBoundsRatio;
+  if (raw > 0) {
+    return (raw * maxOverdrag * rubberSlope) / (maxOverdrag + rubberSlope * raw);
+  }
+  if (raw < -actionWidth) {
+    const excess = -(raw + actionWidth);
+    const dampedExcess =
+      (excess * maxOverdrag * rubberSlope) /
+      (maxOverdrag + rubberSlope * excess);
+    return -actionWidth - dampedExcess;
+  }
+  return raw;
+}
+
+/**
  * Decide whether a swipe row should snap open or closed on pointer release,
  * combining displacement ratio (42%) with flick velocity (28% + fast left swipe).
  *
