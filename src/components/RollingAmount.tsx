@@ -159,6 +159,14 @@ function getDonutScaleFactor(visualUnits: number): number {
   return 1;
 }
 
+function getGaugeScaleFactor(visualUnits: number): number {
+  if (visualUnits > 10.2) return 0.54;
+  if (visualUnits > 8.6) return 0.64;
+  if (visualUnits > 7.2) return 0.74;
+  if (visualUnits > 5.8) return 0.86;
+  return 1;
+}
+
 const ENTER_SPRING = {
   type: 'spring' as const,
   stiffness: 460,
@@ -200,10 +208,17 @@ export interface RollingAmountProps {
   symbol?: string;
   /** Collapse empty formula row on tight viewports to reclaim vertical space */
   compactEmptyFormula?: boolean;
-  /** Visual presentation preset: 'modal' (QuickAdd), 'hero' (HomePage), 'stats' (StatsPage overview), or 'donut' (Donut center) */
-  variant?: 'modal' | 'hero' | 'stats' | 'donut';
-  /** Optional text tone for 'donut' / 'stats' variants */
-  tone?: 'primary' | 'secondary';
+  /** Visual presentation preset */
+  variant?:
+    | 'modal'
+    | 'hero'
+    | 'stats'
+    | 'donut'
+    | 'budgetHero'
+    | 'gauge'
+    | 'budgetForm';
+  /** Optional text tone for 'donut' / 'stats' / 'budgetHero' / 'gauge' variants */
+  tone?: 'primary' | 'secondary' | 'danger';
   /** Unique LayoutGroup identifier to prevent cross-instance FLIP interference */
   layoutGroupId?: string;
   /** Screen reader label prefix */
@@ -228,6 +243,9 @@ export function RollingAmount({
   const isHero = variant === 'hero';
   const isStats = variant === 'stats';
   const isDonut = variant === 'donut';
+  const isBudgetHero = variant === 'budgetHero';
+  const isGauge = variant === 'gauge';
+  const isBudgetForm = variant === 'budgetForm';
 
   // Replay horizontal shake cleanly without remounting character spans
   useEffect(() => {
@@ -252,40 +270,62 @@ export function RollingAmount({
   );
   const scale = useMemo(() => {
     if (isHero) return getHeroScaleFactor(getHeroVisualCharUnits(tokens));
-    if (isStats) return getStatsScaleFactor(getHeroVisualCharUnits(tokens));
+    if (isStats || isBudgetHero)
+      return getStatsScaleFactor(getHeroVisualCharUnits(tokens));
     if (isDonut) return getDonutScaleFactor(getHeroVisualCharUnits(tokens));
+    if (isGauge) return getGaugeScaleFactor(getHeroVisualCharUnits(tokens));
     return getScaleFactor(getVisualCharUnits(tokens));
-  }, [isHero, isStats, isDonut, tokens]);
+  }, [isHero, isStats, isBudgetHero, isDonut, isGauge, tokens]);
 
   const hasExpression = Boolean(expression && expression.trim().length > 0);
   const collapseFormulaRow = compactEmptyFormula && !hasExpression;
-  const enterBlur = isDonut ? 'blur(3.5px)' : 'blur(6px)';
-  const exitBlur = isDonut ? 'blur(3px)' : 'blur(5px)';
+  const enterBlur = isDonut || isGauge ? 'blur(3.5px)' : 'blur(6px)';
+  const exitBlur = isDonut || isGauge ? 'blur(3px)' : 'blur(5px)';
+
+  const dangerSymbolClass = 'text-[var(--budget-over)] opacity-80';
 
   const symbolVariantClass = isHero
     ? 'text-[54px] text-[var(--text-symbol)] mr-1 pb-[0.11em]'
     : isStats
       ? 'text-[42px] text-[var(--text-symbol)] mr-1 pb-[0.11em]'
-      : isDonut
-        ? 'text-[18px] text-[var(--text-symbol)] mr-0.5 pb-[0.09em]'
-        : 'nota-rolling-symbol-text text-[var(--text-secondary)] mr-1.5 pb-[0.22em]';
+      : isBudgetHero
+        ? `text-[42px] ${tone === 'danger' ? dangerSymbolClass : 'text-[var(--text-symbol)]'} mr-1 pb-[0.11em]`
+        : isDonut
+          ? 'text-[18px] text-[var(--text-symbol)] mr-0.5 pb-[0.09em]'
+          : isGauge
+            ? `text-[20px] ${tone === 'danger' ? dangerSymbolClass : 'text-[var(--text-symbol)]'} mr-0.5 pb-[0.1em]`
+            : isBudgetForm
+              ? `nota-budget-symbol-text ${isZero ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-symbol)]'} mr-1 pb-[0.18em]`
+              : 'nota-rolling-symbol-text text-[var(--text-secondary)] mr-1.5 pb-[0.22em]';
 
   const toneTextClass =
-    tone === 'secondary'
-      ? 'text-[var(--text-secondary)]'
-      : 'text-[var(--text-primary)]';
+    tone === 'danger'
+      ? 'text-[var(--budget-over)]'
+      : tone === 'secondary'
+        ? 'text-[var(--text-secondary)]'
+        : 'text-[var(--text-primary)]';
 
   const digitVariantClass = isHero
     ? 'text-[62px] font-medium tracking-[-0.03em] text-[var(--text-primary)]'
     : isStats
       ? `text-[52px] font-medium tracking-[-0.03em] ${toneTextClass}`
-      : isDonut
-        ? `text-[26px] font-semibold tracking-[-0.025em] ${toneTextClass}`
-        : `nota-rolling-amount-text tracking-[-0.02em] ${
-            isZero
-              ? 'font-normal text-[var(--text-tertiary)]'
-              : 'font-medium text-[var(--text-primary)]'
-          }`;
+      : isBudgetHero
+        ? `text-[52px] font-medium tracking-[-0.03em] ${toneTextClass}`
+        : isDonut
+          ? `text-[26px] font-semibold tracking-[-0.025em] ${toneTextClass}`
+          : isGauge
+            ? `text-[30px] font-semibold tracking-[-0.025em] ${toneTextClass}`
+            : isBudgetForm
+              ? `nota-budget-amount-text font-normal tracking-[-0.025em] ${
+                  isZero
+                    ? 'text-[var(--text-tertiary)]'
+                    : 'text-[var(--text-primary)]'
+                }`
+              : `nota-rolling-amount-text tracking-[-0.02em] ${
+                  isZero
+                    ? 'font-normal text-[var(--text-tertiary)]'
+                    : 'font-medium text-[var(--text-primary)]'
+                }`;
 
   return (
     <div

@@ -27,6 +27,10 @@ export interface PeriodWheelPillProps {
   nextAriaLabel: string;
   /** Minimum width class for the center drum viewport */
   minWidthClassName?: string;
+  /** Maximum width class for the center drum viewport */
+  maxWidthClassName?: string;
+  /** Typography class for the wheel label */
+  labelClassName?: string;
 }
 
 const PILL_HEIGHT = 46;
@@ -104,6 +108,8 @@ export function PeriodWheelPill({
   prevAriaLabel,
   nextAriaLabel,
   minWidthClassName = 'min-w-[104px]',
+  maxWidthClassName = 'max-w-[180px]',
+  labelClassName = 'text-[15px] font-semibold',
 }: PeriodWheelPillProps) {
   const safeMin = Math.min(minIndex, maxIndex);
   const safeMax = Math.max(minIndex, maxIndex);
@@ -501,7 +507,7 @@ export function PeriodWheelPill({
           touchAction: 'pan-y',
           perspective: '600px',
         }}
-        className={`relative ${minWidthClassName} max-w-[180px] px-3 overflow-hidden select-none cursor-ew-resize active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 rounded-full`}
+        className={`relative ${minWidthClassName} ${maxWidthClassName} px-3 overflow-hidden select-none cursor-ew-resize active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 rounded-full`}
       >
         <div
           className="pointer-events-none absolute inset-0"
@@ -542,7 +548,7 @@ export function PeriodWheelPill({
                 }}
                 className="absolute inset-x-0 top-1/2 flex items-center justify-center whitespace-nowrap"
               >
-                <span className="text-[15px] font-semibold text-[var(--text-primary)] tracking-tight tabular-nums leading-none truncate">
+                <span className={`${labelClassName} text-[var(--text-primary)] tracking-tight tabular-nums leading-none truncate`}>
                   {formatLabel(idx)}
                 </span>
               </div>

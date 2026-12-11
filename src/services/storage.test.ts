@@ -354,4 +354,55 @@ describe('Emoji category defaults, icon compatibility, migration, and reordering
       reordered.filter((c) => c.type === 'income').map((c) => c.id),
     ).toEqual(['i1', 'i2']);
   });
+
+  it('ignores legacy excludeFromPace fields cleanly while remaining 100% compatible with old backups', () => {
+    const backup = {
+      schemaVersion: 1,
+      exportedAt: '2026-12-11T10:00:00.000Z',
+      activeCycleId: null,
+      cycles: [],
+      categories: DEFAULT_CATEGORIES,
+      transactions: [],
+      budgets: [
+        {
+          id: 'b_total_legacy',
+          categoryId: null,
+          period: 'monthly',
+          amount: 3000,
+          startDay: 1,
+          rollover: false,
+          excludeFromPace: true,
+          createdAt: 1_700_000_000_000,
+        },
+        {
+          id: 'b_rent_fixed',
+          categoryId: 'cat_exp_housing',
+          period: 'monthly',
+          amount: 1500,
+          startDay: 1,
+          rollover: false,
+          excludeFromPace: true,
+          createdAt: 1_700_000_000_001,
+        },
+        {
+          id: 'b_food_legacy',
+          categoryId: 'cat_exp_food',
+          period: 'monthly',
+          amount: 800,
+          startDay: 1,
+          rollover: true,
+          createdAt: 1_700_000_000_002,
+        },
+      ],
+    };
+
+    const result = validateBackupData(backup);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.budgets).toHaveLength(3);
+      expect(result.data.budgets?.[1].amount).toBe(1500);
+      expect('excludeFromPace' in (result.data.budgets?.[0] ?? {})).toBe(false);
+      expect('excludeFromPace' in (result.data.budgets?.[1] ?? {})).toBe(false);
+    }
+  });
 });

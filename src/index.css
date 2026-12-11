@@ -28,6 +28,8 @@
     --danger-bg: #dc2626;
     --danger-soft: rgba(220, 38, 38, 0.1);
     --danger-text: #b91c1c;
+    --budget-over: #dc2626;
+    --glass-track-bg: rgba(17, 19, 21, 0.1);
     --surface-border: transparent;
     --surface-shadow: 0 2px 12px rgba(17, 19, 21, 0.04);
     --squircle-shadow: drop-shadow(0 2px 10px rgba(17, 19, 21, 0.045));
@@ -60,6 +62,8 @@
     --danger-bg: #d6333b;
     --danger-soft: rgba(214, 51, 59, 0.18);
     --danger-text: #ff6b70;
+    --budget-over: #e0434b;
+    --glass-track-bg: rgba(255, 255, 255, 0.16);
     --surface-border: rgba(255, 255, 255, 0.06);
     --surface-shadow: none;
     --squircle-shadow: none;
@@ -172,6 +176,7 @@
     BlinkMacSystemFont,
     'SF Pro Display',
     'SF Pro Text',
+    'Inter',
     'PingFang SC',
     sans-serif;
   font-variant-numeric: tabular-nums;
@@ -560,6 +565,18 @@
   height: 58px;
 }
 
+.nota-budget-amount-text {
+  font-size: 48px;
+}
+
+.nota-budget-symbol-text {
+  font-size: 26px;
+}
+
+.nota-budget-key {
+  height: 50px;
+}
+
 .nota-footer-btn {
   height: 52px;
 }
@@ -579,6 +596,18 @@
 
   .nota-keypad-key {
     height: 48px;
+  }
+
+  .nota-budget-amount-text {
+    font-size: 40px;
+  }
+
+  .nota-budget-symbol-text {
+    font-size: 22px;
+  }
+
+  .nota-budget-key {
+    height: 44px;
   }
 
   .nota-footer-btn {
@@ -601,6 +630,18 @@
 
   .nota-keypad-key {
     height: 44px;
+  }
+
+  .nota-budget-amount-text {
+    font-size: 36px;
+  }
+
+  .nota-budget-symbol-text {
+    font-size: 20px;
+  }
+
+  .nota-budget-key {
+    height: 40px;
   }
 
   .nota-footer-btn {
@@ -695,6 +736,8 @@
     --text-secondary: #525257;
     --text-tertiary: #525257;
     --text-symbol: #525257;
+    --budget-over: #b91c1c;
+    --glass-track-bg: rgba(17, 19, 21, 0.22);
     --chart-guide-line: rgba(17, 19, 21, 0.38);
     --border-hairline: rgba(17, 19, 21, 0.18);
     --surface-border: rgba(17, 19, 21, 0.14);
@@ -704,6 +747,8 @@
     --text-secondary: #c7c7cc;
     --text-tertiary: #aeaeb2;
     --text-symbol: #aeaeb2;
+    --budget-over: #ff6b70;
+    --glass-track-bg: rgba(255, 255, 255, 0.28);
     --chart-guide-line: rgba(255, 255, 255, 0.48);
     --border-hairline: rgba(255, 255, 255, 0.22);
     --surface-border: rgba(255, 255, 255, 0.18);

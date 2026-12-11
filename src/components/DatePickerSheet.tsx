@@ -19,6 +19,10 @@ export interface DatePickerSheetProps {
   value: string;
   /** Today's YYYY-MM-DD date */
   today: string;
+  /** Optional custom header title (defaults to '选择日期') */
+  title?: string;
+  /** 'sheet' positions absolutely inside a full-height parent modal; 'viewport' renders fixed over the viewport */
+  placement?: 'sheet' | 'viewport';
   onCancel: () => void;
   onConfirm: (nextDate: string) => void;
 }
@@ -46,6 +50,8 @@ export function DatePickerSheet({
   open,
   value,
   today,
+  title = '选择日期',
+  placement = 'sheet',
   onCancel,
   onConfirm,
 }: DatePickerSheetProps) {
@@ -181,11 +187,30 @@ export function DatePickerSheet({
     }
   };
 
+  useEffect(() => {
+    if (!open || placement !== 'viewport') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [open, placement, onCancel]);
+
   if (!rendered) return null;
+
+  const isViewport = placement === 'viewport';
 
   return (
     <div
-      className="absolute inset-0 z-40 flex flex-col justify-end"
+      className={
+        isViewport
+          ? 'fixed inset-0 z-[70] flex flex-col items-center justify-end'
+          : 'absolute inset-0 z-40 flex flex-col justify-end'
+      }
       onClick={(e) => {
         e.stopPropagation();
         onCancel();
@@ -203,16 +228,20 @@ export function DatePickerSheet({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="选择日期"
+        aria-label={title}
         onClick={(e) => e.stopPropagation()}
         style={{
           transform: entered
             ? 'translate3d(0, 0, 0)'
             : 'translate3d(0, 100%, 0)',
         }}
-        className="nota-sheet-motion relative w-full h-[min(416px,62%)] min-h-[min(344px,75%)] max-h-[82%] flex flex-col bg-[#FFFFFF] dark:bg-[#1C1C1E] rounded-t-[28px] border-t border-[var(--border-hairline)] shadow-[0_-14px_40px_rgba(17,19,21,0.16)] dark:shadow-[0_-18px_48px_rgba(0,0,0,0.75)] text-[var(--text-primary)] overflow-hidden will-change-transform"
+        className={`nota-sheet-motion relative w-full ${
+          isViewport
+            ? 'max-w-[480px] h-[min(430px,62dvh)] min-h-[min(344px,75dvh)] max-h-[82dvh]'
+            : 'h-[min(416px,62%)] min-h-[min(344px,75%)] max-h-[82%]'
+        } flex flex-col bg-[#FFFFFF] dark:bg-[#1C1C1E] rounded-t-[28px] border-t border-[var(--border-hairline)] shadow-[0_-14px_40px_rgba(17,19,21,0.16)] dark:shadow-[0_-18px_48px_rgba(0,0,0,0.75)] text-[var(--text-primary)] overflow-hidden will-change-transform`}
       >
-        {/* Minimalist Top Bar: Cancel (×) · Title (选择日期) · Confirm (✓) */}
+        {/* Minimalist Top Bar: Cancel (×) · Title · Confirm (✓) */}
         <div
           onPointerDown={handleHeaderPointerDown}
           onPointerUp={(e) => handleHeaderPointerUp(e, false)}
@@ -229,8 +258,8 @@ export function DatePickerSheet({
             <X className="w-[18px] h-[18px]" strokeWidth={2.2} />
           </button>
 
-          <h3 className="text-[16px] font-semibold text-[var(--text-primary)] tracking-tight">
-            选择日期
+          <h3 className="text-[16px] font-medium text-[var(--text-primary)] tracking-tight">
+            {title}
           </h3>
 
           <button
