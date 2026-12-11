@@ -2,17 +2,24 @@ import type { Category, Transaction, TransactionType } from '../types/ledger';
 import { roundMoney } from './budget';
 import type { ResolvedTheme } from './theme';
 
-export const DONUT_SIZE = 210;
-export const DONUT_CENTER = DONUT_SIZE / 2; // 105
-export const DONUT_OUTER_RADIUS = 98;
-export const DONUT_INNER_RADIUS = 53; // 53 / 98 = 54.08%
-export const DONUT_MID_RADIUS = (DONUT_OUTER_RADIUS + DONUT_INNER_RADIUS) / 2; // 75.5
-export const DONUT_PARALLEL_GAP_PX = 3;
+export const DONUT_SIZE = 240;
+export const DONUT_CENTER = DONUT_SIZE / 2; // 120
+export const DONUT_OUTER_RADIUS = 105;
+export const DONUT_INNER_RADIUS = 66; // 66 / 105 = 62.86%, ring thickness = 39 (40.3px rendered)
+export const DONUT_MID_RADIUS = (DONUT_OUTER_RADIUS + DONUT_INNER_RADIUS) / 2; // 85.5
+export const DONUT_PARALLEL_GAP_PX = 4;
+export const DONUT_CORNER_RADIUS = 7;
 export const DONUT_ICON_MIN_RATIO = 0.1;
 
 const RANK_OPACITIES = [0.82, 0.62, 0.45, 0.3, 0.2] as const;
 const MAX_PAD_SWEEP_RATIO = 0.42;
+const MIN_EFFECTIVE_CORNER_RADIUS = 0.35;
 
+/**
+ * HIG-compliant high-contrast monochrome step palettes:
+ * - Light L1 on #FFFFFF: all 6 steps >= 3.01:1
+ * - Dark D1 on #1C1C1E:  all 6 steps >= 3.17:1
+ */
 export const DONUT_LIGHT_PALETTE = [
   '#111315',
   '#2E3238',
@@ -46,6 +53,7 @@ export interface DonutGeometryOptions {
   outerRadius?: number;
   innerRadius?: number;
   gapPx?: number;
+  cornerRadius?: number;
 }
 
 export interface CategoryDistributionItem {
@@ -68,6 +76,8 @@ export interface CategoryDistributionItem {
   outerEndAngle: number;
   innerStartAngle: number;
   innerEndAngle: number;
+  /** Effective rounded-corner radius actually applied after narrow-slice clamping */
+  cornerRadius: number;
   path: string;
   iconX: number;
   iconY: number;
@@ -197,7 +207,9 @@ export function computeParallelGapAngles(
 }
 
 /**
- * Build an SVG path for an annular sector with strictly straight parallel equal-width gaps.
+ * Build an SVG path for an annular sector with strictly straight parallel equal-width gaps
+ * and smooth C1-tangent rounded corners on all 4 vertices.
+ * For ultra-narrow slices, cornerRadius automatically converges down to 0 to prevent self-intersection.
  * Angles are in radians (-PI/2 = 12 o'clock, increasing clockwise).
  */
 export function buildParallelGapDonutSlicePath(
@@ -208,12 +220,14 @@ export function buildParallelGapDonutSlicePath(
   startAngle: number,
   endAngle: number,
   gapPx = DONUT_PARALLEL_GAP_PX,
+  cornerRadius = DONUT_CORNER_RADIUS,
 ): {
   path: string;
   outerStartAngle: number;
   outerEndAngle: number;
   innerStartAngle: number;
   innerEndAngle: number;
+  cornerRadius: number;
 } {
   const sweep = endAngle - startAngle;
   if (sweep >= Math.PI * 2 - 1e-4) {
@@ -223,6 +237,7 @@ export function buildParallelGapDonutSlicePath(
       outerEndAngle: endAngle,
       innerStartAngle: startAngle,
       innerEndAngle: endAngle,
+      cornerRadius: 0,
     };
   }
 
@@ -235,6 +250,92 @@ export function buildParallelGapDonutSlicePath(
       gapPx,
     );
 
+  // Determine the largest C1-tangent corner radius that avoids arc/wall inversion on narrow slices
+  const halfGap = gapPx / 2;
+  const halfSweep = Math.min(Math.PI / 2, Math.max(0, sweep / 2));
+  const sinCap = Math.sin(halfSweep * 0.96);
+  const cMaxWall = Math.max(0, (outerRadius - innerRadius) / 2 - 0.05);
+  const cMaxOuter = Math.max(0, (sinCap * outerRadius - halfGap) / (1 + sinCap));
+  const cMaxInner =
+    sinCap < 0.999
+      ? Math.max(0, (sinCap * innerRadius - halfGap) / (1 - sinCap))
+      : cMaxWall;
+  const effCorner = Math.max(
+    0,
+    Math.min(cornerRadius, cMaxWall, cMaxOuter, cMaxInner),
+  );
+
+  const R = fmt(outerRadius);
+  const r = fmt(innerRadius);
+
+  if (effCorner >= MIN_EFFECTIVE_CORNER_RADIUS) {
+    const dPhiOuter = Math.asin((halfGap + effCorner) / (outerRadius - effCorner));
+    const dPhiInner = Math.asin((halfGap + effCorner) / (innerRadius + effCorner));
+    const dOuter = (outerRadius - effCorner) * Math.cos(dPhiOuter);
+    const dInner = (innerRadius + effCorner) * Math.cos(dPhiInner);
+
+    const phiOuterStart = startAngle + dPhiOuter;
+    const phiOuterEnd = endAngle - dPhiOuter;
+    const phiInnerStart = startAngle + dPhiInner;
+    const phiInnerEnd = endAngle - dPhiInner;
+
+    if (phiOuterEnd > phiOuterStart && phiInnerEnd > phiInnerStart && dOuter >= dInner) {
+      const outerArcStart = polarToCartesianRad(cx, cy, outerRadius, phiOuterStart);
+      const outerArcEnd = polarToCartesianRad(cx, cy, outerRadius, phiOuterEnd);
+      const innerArcEnd = polarToCartesianRad(cx, cy, innerRadius, phiInnerEnd);
+      const innerArcStart = polarToCartesianRad(cx, cy, innerRadius, phiInnerStart);
+
+      // Exact wall tangency points on start edge (+halfGap CW from startAngle) & end edge (+halfGap CCW from endAngle)
+      const cos0 = Math.cos(startAngle);
+      const sin0 = Math.sin(startAngle);
+      const cos1 = Math.cos(endAngle);
+      const sin1 = Math.sin(endAngle);
+
+      const outerStartWall = {
+        x: cx + dOuter * cos0 - halfGap * sin0,
+        y: cy + dOuter * sin0 + halfGap * cos0,
+      };
+      const innerStartWall = {
+        x: cx + dInner * cos0 - halfGap * sin0,
+        y: cy + dInner * sin0 + halfGap * cos0,
+      };
+      const outerEndWall = {
+        x: cx + dOuter * cos1 + halfGap * sin1,
+        y: cy + dOuter * sin1 - halfGap * cos1,
+      };
+      const innerEndWall = {
+        x: cx + dInner * cos1 + halfGap * sin1,
+        y: cy + dInner * sin1 - halfGap * cos1,
+      };
+
+      const outerLargeArc = phiOuterEnd - phiOuterStart > Math.PI ? 1 : 0;
+      const innerLargeArc = phiInnerEnd - phiInnerStart > Math.PI ? 1 : 0;
+      const cr = fmt(effCorner);
+
+      const path = [
+        `M ${fmt(outerArcStart.x)} ${fmt(outerArcStart.y)}`,
+        `A ${R} ${R} 0 ${outerLargeArc} 1 ${fmt(outerArcEnd.x)} ${fmt(outerArcEnd.y)}`,
+        `A ${cr} ${cr} 0 0 1 ${fmt(outerEndWall.x)} ${fmt(outerEndWall.y)}`,
+        `L ${fmt(innerEndWall.x)} ${fmt(innerEndWall.y)}`,
+        `A ${cr} ${cr} 0 0 1 ${fmt(innerArcEnd.x)} ${fmt(innerArcEnd.y)}`,
+        `A ${r} ${r} 0 ${innerLargeArc} 0 ${fmt(innerArcStart.x)} ${fmt(innerArcStart.y)}`,
+        `A ${cr} ${cr} 0 0 1 ${fmt(innerStartWall.x)} ${fmt(innerStartWall.y)}`,
+        `L ${fmt(outerStartWall.x)} ${fmt(outerStartWall.y)}`,
+        `A ${cr} ${cr} 0 0 1 ${fmt(outerArcStart.x)} ${fmt(outerArcStart.y)}`,
+        'Z',
+      ].join(' ');
+
+      return {
+        path,
+        outerStartAngle,
+        outerEndAngle,
+        innerStartAngle,
+        innerEndAngle,
+        cornerRadius: effCorner,
+      };
+    }
+  }
+
   const outerStart = polarToCartesianRad(cx, cy, outerRadius, outerStartAngle);
   const outerEnd = polarToCartesianRad(cx, cy, outerRadius, outerEndAngle);
   const innerEnd = polarToCartesianRad(cx, cy, innerRadius, innerEndAngle);
@@ -242,8 +343,6 @@ export function buildParallelGapDonutSlicePath(
 
   const outerLargeArc = outerEndAngle - outerStartAngle > Math.PI ? 1 : 0;
   const innerLargeArc = innerEndAngle - innerStartAngle > Math.PI ? 1 : 0;
-  const R = fmt(outerRadius);
-  const r = fmt(innerRadius);
 
   const path = [
     `M ${fmt(outerStart.x)} ${fmt(outerStart.y)}`,
@@ -259,6 +358,7 @@ export function buildParallelGapDonutSlicePath(
     outerEndAngle,
     innerStartAngle,
     innerEndAngle,
+    cornerRadius: 0,
   };
 }
 
@@ -278,6 +378,7 @@ export function buildCategoryDistribution(
   const innerRadius = options.innerRadius ?? DONUT_INNER_RADIUS;
   const midRadius = (outerRadius + innerRadius) / 2;
   const gapPx = options.gapPx ?? DONUT_PARALLEL_GAP_PX;
+  const cornerRadius = options.cornerRadius ?? DONUT_CORNER_RADIUS;
 
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const grouped = new Map<string, { amount: number; count: number }>();
@@ -341,6 +442,7 @@ export function buildCategoryDistribution(
         outerEndAngle: fullEnd,
         innerStartAngle: startBase,
         innerEndAngle: fullEnd,
+        cornerRadius: 0,
         path: buildFullDonutRingPath(cx, cy, outerRadius, innerRadius),
         iconX: iconPos.x,
         iconY: iconPos.y,
@@ -361,6 +463,7 @@ export function buildCategoryDistribution(
       startAngle,
       endAngle,
       gapPx,
+      cornerRadius,
     );
 
     const midAngle = (startAngle + endAngle) / 2;
@@ -382,6 +485,7 @@ export function buildCategoryDistribution(
       outerEndAngle: sliceGeom.outerEndAngle,
       innerStartAngle: sliceGeom.innerStartAngle,
       innerEndAngle: sliceGeom.innerEndAngle,
+      cornerRadius: sliceGeom.cornerRadius,
       path: sliceGeom.path,
       iconX: iconPos.x,
       iconY: iconPos.y,

@@ -6,14 +6,24 @@ import {
   formatTransactionDate,
   sortTransactionsDesc,
 } from '../core/search';
-import { CategoryIcon } from '../utils/icons';
+import { buildSquircleMaskDataUri } from '../core/squircle';
+import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
 import { BottomSheet } from './BottomSheet';
+
+const BADGE_SIZE = 44;
+const BADGE_RADIUS = 17;
+const BADGE_SQUIRCLE_MASK = buildSquircleMaskDataUri(
+  BADGE_SIZE,
+  BADGE_SIZE,
+  BADGE_RADIUS,
+);
 
 export interface TransactionDrawerProps {
   open: boolean;
   title: string;
   subtitle: string;
   iconName?: string;
+  categoryId?: string;
   displayMode: 'category' | 'day' | 'month';
   referenceYear?: number;
   transactions: Transaction[];
@@ -27,6 +37,7 @@ interface DrawerSnapshot {
   title: string;
   subtitle: string;
   iconName?: string;
+  categoryId?: string;
   displayMode: 'category' | 'day' | 'month';
   referenceYear?: number;
   transactions: Transaction[];
@@ -37,6 +48,7 @@ export function TransactionDrawer({
   title,
   subtitle,
   iconName,
+  categoryId,
   displayMode,
   referenceYear,
   transactions,
@@ -75,6 +87,7 @@ export function TransactionDrawer({
     title,
     subtitle,
     iconName,
+    categoryId,
     displayMode,
     transactions: sortedTransactions,
   });
@@ -84,6 +97,7 @@ export function TransactionDrawer({
       title,
       subtitle,
       iconName,
+      categoryId,
       displayMode,
       transactions: sortedTransactions,
     };
@@ -95,6 +109,7 @@ export function TransactionDrawer({
           title,
           subtitle,
           iconName,
+          categoryId,
           displayMode,
           transactions: sortedTransactions,
         }
@@ -105,13 +120,29 @@ export function TransactionDrawer({
     <div className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
         {activeData.iconName && (
-          <CategoryIcon
-            name={activeData.iconName}
-            className="text-[24px] shrink-0"
-          />
+          <div
+            className="category-badge-squircle w-[44px] h-[44px] rounded-[17px] flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: getCategoryBadgeBg(
+                activeData.categoryId,
+                activeData.iconName,
+              ),
+              WebkitMaskImage: BADGE_SQUIRCLE_MASK,
+              maskImage: BADGE_SQUIRCLE_MASK,
+              WebkitMaskSize: '100% 100%',
+              maskSize: '100% 100%',
+              WebkitMaskRepeat: 'no-repeat',
+              maskRepeat: 'no-repeat',
+            }}
+          >
+            <CategoryIcon
+              name={activeData.iconName}
+              className="text-[22px] shrink-0"
+            />
+          </div>
         )}
         <div className="min-w-0">
-          <h3 className="text-[17px] font-bold text-[var(--text-primary)] tracking-tight truncate leading-snug">
+          <h3 className="text-[17px] font-semibold text-[var(--text-primary)] tracking-tight truncate leading-snug">
             {activeData.title}
           </h3>
           <p className="text-[13px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums truncate">
@@ -126,7 +157,7 @@ export function TransactionDrawer({
         onClick={onClose}
         className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform shrink-0"
       >
-        <X className="w-4 h-4" />
+        <X className="w-4 h-4" strokeWidth={1.85} />
       </button>
     </div>
   );
@@ -141,10 +172,12 @@ export function TransactionDrawer({
     >
       {activeData.transactions.length === 0 ? (
         <div className="rounded-[24px] bg-[var(--bg-subtle)] px-4 py-8 text-center">
-          <p className="text-[14px] text-[var(--text-secondary)]">{emptyText}</p>
+          <p className="text-[14px] font-normal text-[var(--text-secondary)]">
+            {emptyText}
+          </p>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-0.5">
           {activeData.transactions.map((tx) => {
             const cat = categoryMap.get(tx.categoryId);
             const isIncome = tx.type === 'income';
@@ -164,20 +197,30 @@ export function TransactionDrawer({
                 key={tx.id}
                 type="button"
                 onClick={() => onEditTransaction(tx)}
-                className="w-full text-left rounded-full bg-[var(--bg-subtle)] px-4 py-3 flex items-center gap-3 active:scale-[0.99] transition-all"
+                className="relative w-full text-left py-2 px-1 flex items-center gap-3.5 active:opacity-65 transition-opacity duration-150"
               >
-                <CategoryIcon
-                  name={cat?.icon}
-                  className="w-7 text-[21px] shrink-0"
-                />
+                <div
+                  className="category-badge-squircle w-[44px] h-[44px] rounded-[17px] flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: getCategoryBadgeBg(cat?.id, cat?.icon),
+                    WebkitMaskImage: BADGE_SQUIRCLE_MASK,
+                    maskImage: BADGE_SQUIRCLE_MASK,
+                    WebkitMaskSize: '100% 100%',
+                    maskSize: '100% 100%',
+                    WebkitMaskRepeat: 'no-repeat',
+                    maskRepeat: 'no-repeat',
+                  }}
+                >
+                  <CategoryIcon name={cat?.icon} className="text-[22px]" />
+                </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="text-[15px] font-semibold text-[var(--text-primary)] leading-tight truncate">
+                  <div className="text-[16px] font-semibold text-[var(--text-primary)] leading-snug truncate">
                     {cat?.name ?? '未分类'}
                   </div>
                   {metaText && (
                     <div
-                      className={`text-[13.5px] text-[var(--text-secondary)] leading-tight truncate mt-0.5 ${
+                      className={`text-[13.5px] font-normal text-[var(--text-secondary)] leading-snug truncate mt-0.5 ${
                         isSingleDay ? '' : 'tabular-nums'
                       }`}
                     >
@@ -187,7 +230,7 @@ export function TransactionDrawer({
                 </div>
 
                 <span
-                  className={`font-num text-[16px] tabular-nums shrink-0 ${
+                  className={`font-num text-[16.5px] tracking-[-0.01em] tabular-nums shrink-0 ${
                     isIncome
                       ? 'font-medium text-[var(--text-secondary)]'
                       : 'font-semibold text-[var(--text-primary)]'

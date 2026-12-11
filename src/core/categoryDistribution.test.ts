@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES, type Transaction } from '../types/ledger';
 import {
   DONUT_CENTER,
+  DONUT_CORNER_RADIUS,
   DONUT_DARK_PALETTE,
   DONUT_INNER_RADIUS,
   DONUT_LIGHT_PALETTE,
@@ -44,18 +45,87 @@ describe('categoryDistribution', () => {
     expect(getDonutSliceOpacity(12)).toBe(0.08);
   });
 
-  it('returns monochrome light and dark step palettes for donut slices', () => {
-    expect(getDonutSliceColor(0, 'light')).toBe(DONUT_LIGHT_PALETTE[0]);
-    expect(getDonutSliceColor(3, 'light')).toBe(DONUT_LIGHT_PALETTE[3]);
-    expect(getDonutSliceColor(9, 'light')).toBe(
-      DONUT_LIGHT_PALETTE[DONUT_LIGHT_PALETTE.length - 1],
-    );
+  it('returns HIG-compliant high-contrast monochrome step palettes for light and dark themes', () => {
+    const contrastRatio = (fgHex: string, bgHex: string): number => {
+      const toLum = (hex: string) => {
+        const clean = hex.replace('#', '');
+        const rgb = [0, 2, 4].map((offset) => {
+          const c = parseInt(clean.slice(offset, offset + 2), 16) / 255;
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      };
+      const l1 = toLum(fgHex);
+      const l2 = toLum(bgHex);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
 
-    expect(getDonutSliceColor(0, 'dark')).toBe(DONUT_DARK_PALETTE[0]);
-    expect(getDonutSliceColor(3, 'dark')).toBe(DONUT_DARK_PALETTE[3]);
-    expect(getDonutSliceColor(9, 'dark')).toBe(
-      DONUT_DARK_PALETTE[DONUT_DARK_PALETTE.length - 1],
-    );
+    expect(DONUT_LIGHT_PALETTE).toEqual([
+      '#111315',
+      '#2E3238',
+      '#4B525E',
+      '#68707D',
+      '#848C98',
+      '#8E95A2',
+    ]);
+    expect(DONUT_DARK_PALETTE).toEqual([
+      '#FFFFFF',
+      '#D8D8DE',
+      '#B4B4BC',
+      '#909098',
+      '#74747C',
+      '#6A6A72',
+    ]);
+
+    // Every monochrome slice color must meet >= 3:1 WCAG non-text contrast on its surface card
+    for (const color of DONUT_LIGHT_PALETTE) {
+      expect(contrastRatio(color, '#FFFFFF')).toBeGreaterThanOrEqual(3);
+    }
+    for (const color of DONUT_DARK_PALETTE) {
+      expect(contrastRatio(color, '#1C1C1E')).toBeGreaterThanOrEqual(3);
+    }
+
+    expect(getDonutSliceColor(0, 'light')).toBe('#111315');
+    expect(getDonutSliceColor(3, 'light')).toBe('#68707D');
+    expect(getDonutSliceColor(9, 'light')).toBe('#8E95A2');
+
+    expect(getDonutSliceColor(0, 'dark')).toBe('#FFFFFF');
+    expect(getDonutSliceColor(3, 'dark')).toBe('#909098');
+    expect(getDonutSliceColor(9, 'dark')).toBe('#6A6A72');
+  });
+
+  it('uses balanced ring geometry (inner/outer ratio ~60%-66%) with rounded-corner arcs that safely clamp on narrow slices', () => {
+    const ratio = DONUT_INNER_RADIUS / DONUT_OUTER_RADIUS;
+    expect(ratio).toBeGreaterThanOrEqual(0.6);
+    expect(ratio).toBeLessThanOrEqual(0.66);
+
+    const txs = [
+      makeTx('e1', 'cat_exp_food', 600, 'expense'), // 60% -> full rounded corners
+      makeTx('e2', 'cat_exp_shopping', 370, 'expense'), // 37% -> full rounded corners
+      makeTx('e3', 'cat_exp_transport', 28, 'expense'), // 2.8% -> clamped smaller rounded corners
+      makeTx('e4', 'cat_exp_other', 2, 'expense'), // 0.2% -> converges cleanly to 0 without NaN
+    ];
+
+    const res = buildCategoryDistribution(txs, DEFAULT_CATEGORIES, 'expense');
+    const [wide, medium, narrow, sliver] = res.items;
+
+    // Wide & medium slices get full cornerRadius and 6 SVG arc commands (outer + inner + 4 rounded corners)
+    expect(wide.cornerRadius).toBeCloseTo(DONUT_CORNER_RADIUS, 3);
+    expect(wide.path.match(/\bA\b/g)?.length).toBe(6);
+    expect(medium.cornerRadius).toBeCloseTo(DONUT_CORNER_RADIUS, 3);
+    expect(medium.path.match(/\bA\b/g)?.length).toBe(6);
+
+    // Narrow 2.8% slice scales corner radius down cleanly without self-intersection
+    expect(narrow.cornerRadius).toBeGreaterThan(0);
+    expect(narrow.cornerRadius).toBeLessThan(DONUT_CORNER_RADIUS);
+    expect(narrow.path.match(/\bA\b/g)?.length).toBe(6);
+
+    // Ultra-narrow 0.2% sliver falls back cleanly to cornerRadius 0 with 2 arcs and zero NaN
+    expect(sliver.cornerRadius).toBe(0);
+    expect(sliver.path.match(/\bA\b/g)?.length).toBe(2);
+    for (const item of res.items) {
+      expect(item.path).not.toContain('NaN');
+    }
   });
 
   it('shows icons only on slices with >= 10% share', () => {

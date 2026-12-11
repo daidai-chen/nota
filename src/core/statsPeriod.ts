@@ -1,8 +1,10 @@
-import type { Transaction } from '../types/ledger';
+import type { Transaction, TransactionType } from '../types/ledger';
 import {
   addDays,
   addMonths,
   diffDays,
+  formatSmartAmount,
+  getDaysInMonth,
   getYearMonth,
   isValidDateString,
   parseDateString,
@@ -18,7 +20,20 @@ export type StatsDimension =
   | 'custom';
 
 export const STATS_VIEW_STATE_STORAGE_KEY = 'nota_stats_view_state';
+export const WEEKLY_CHART_MIN_DAYS = 15;
 export const MONTHLY_CHART_DAY_THRESHOLD = 62;
+
+export type ExpenseChartGranularity = 'day' | 'week' | 'month';
+
+export interface NaturalWeekBucket {
+  key: string; // "YYYY-MM-DD..YYYY-MM-DD"
+  startDate: string;
+  endDate: string;
+  label: string; // e.g. "12月7日 - 12月13日" or "3月1日"
+  tickLabel: string; // e.g. "1-6", "7-13", "1", "11.28-29", "11.30-12.6"
+  amount: number;
+  index: number;
+}
 
 export interface StatsViewState {
   dimension: StatsDimension;
@@ -66,6 +81,158 @@ export const DIMENSION_EMPTY_PREFIX: Record<StatsDimension, string> = {
   year: '本年',
   custom: '该区间',
 };
+
+export const DIMENSION_PREVIOUS_LABEL: Partial<Record<StatsDimension, string>> =
+  {
+    day: '昨日',
+    week: '上周',
+    month: '上月',
+    year: '去年',
+  };
+
+export interface PreviousPeriodRange {
+  startDate: string;
+  endDate: string;
+  label: string;
+}
+
+export interface PeriodComparisonResult {
+  direction: 'up' | 'down' | 'flat';
+  kind: 'amount' | 'flat';
+  currentExpense: number;
+  previousExpense: number;
+  deltaAmount: number;
+  text: string;
+}
+
+/**
+ * Compute the immediately preceding fixed calendar period range for comparison.
+ * Returns null for 'custom' and 'cycle' dimensions (no fixed previous period).
+ */
+export function getPreviousPeriodRange(params: {
+  dimension: StatsDimension;
+  selectedDate: string;
+  selectedWeekStart: string;
+  selectedYearMonth: string;
+  selectedYear: number;
+}): PreviousPeriodRange | null {
+  switch (params.dimension) {
+    case 'day': {
+      const prevDay = addDays(params.selectedDate, -1);
+      return { startDate: prevDay, endDate: prevDay, label: '昨日' };
+    }
+    case 'week': {
+      const prevStart = addDays(params.selectedWeekStart, -7);
+      const prevEnd = addDays(params.selectedWeekStart, -1);
+      return { startDate: prevStart, endDate: prevEnd, label: '上周' };
+    }
+    case 'month': {
+      const prevYM = addMonths(params.selectedYearMonth, -1);
+      const endDay = String(getDaysInMonth(prevYM)).padStart(2, '0');
+      return {
+        startDate: `${prevYM}-01`,
+        endDate: `${prevYM}-${endDay}`,
+        label: '上月',
+      };
+    }
+    case 'year': {
+      const prevYear = params.selectedYear - 1;
+      return {
+        startDate: `${prevYear}-01-01`,
+        endDate: `${prevYear}-12-31`,
+        label: '去年',
+      };
+    }
+    case 'cycle':
+    case 'custom':
+      return null;
+  }
+}
+
+/**
+ * Compute a restrained monochrome period-over-period expense comparison hint using exact amount deltas.
+ * - Custom / cycle dimensions, null previous, or both periods zero -> null (hidden, no layout space)
+ * - Current > Previous -> "较{上期标签} +¥{差额}" (e.g. "较上周 +¥153", "较上月 +¥85.5")
+ * - Current < Previous -> "较{上期标签} -¥{差额}" (e.g. "较上周 -¥42")
+ * - Current == Previous > 0 -> "与{上期标签}持平"
+ */
+export function computeExpenseComparison(
+  dimension: StatsDimension,
+  currentExpense: number,
+  previousExpense: number | null,
+): PeriodComparisonResult | null {
+  const periodLabel = DIMENSION_PREVIOUS_LABEL[dimension];
+  if (!periodLabel || previousExpense === null) {
+    return null;
+  }
+
+  const curr = roundMoney(Math.max(0, currentExpense));
+  const prev = roundMoney(Math.max(0, previousExpense));
+
+  if (curr === 0 && prev === 0) {
+    return null;
+  }
+
+  const deltaAmount = roundMoney(curr - prev);
+
+  if (deltaAmount === 0) {
+    return {
+      direction: 'flat',
+      kind: 'flat',
+      currentExpense: curr,
+      previousExpense: prev,
+      deltaAmount: 0,
+      text: `与${periodLabel}持平`,
+    };
+  }
+
+  if (deltaAmount > 0) {
+    return {
+      direction: 'up',
+      kind: 'amount',
+      currentExpense: curr,
+      previousExpense: prev,
+      deltaAmount,
+      text: `较${periodLabel} +¥${formatSmartAmount(deltaAmount)}`,
+    };
+  }
+
+  return {
+    direction: 'down',
+    kind: 'amount',
+    currentExpense: curr,
+    previousExpense: prev,
+    deltaAmount,
+    text: `较${periodLabel} -¥${formatSmartAmount(Math.abs(deltaAmount))}`,
+  };
+}
+
+/**
+ * Compute daily average expense across distinct days that actually have spending > 0.
+ */
+export function computeDailyAverageExpense(
+  transactions: Transaction[],
+): number {
+  const expenseByDate = new Map<string, number>();
+  let totalRaw = 0;
+
+  for (const tx of transactions) {
+    if (tx.type !== 'expense' || tx.amount <= 0) continue;
+    expenseByDate.set(
+      tx.date,
+      roundMoney((expenseByDate.get(tx.date) ?? 0) + tx.amount),
+    );
+    totalRaw += tx.amount;
+  }
+
+  let activeDays = 0;
+  for (const dayTotal of expenseByDate.values()) {
+    if (dayTotal > 0) activeDays += 1;
+  }
+
+  if (activeDays === 0) return 0;
+  return roundMoney(roundMoney(totalRaw) / activeDays);
+}
 
 export function getAvailableDimensions(hasCycles = false): StatsDimension[] {
   if (hasCycles) {
@@ -221,17 +388,142 @@ export function listYearMonthsInRange(
 }
 
 /**
- * Decide whether the expense bar chart should aggregate monthly instead of daily.
+ * Resolve the effective chart aggregation granularity:
+ * - explicit 'day' | 'week' | 'month' overrides auto
+ * - 'auto': 1..14 days -> 'day', 15..62 days -> 'week', >62 days -> 'month'
+ */
+export function resolveExpenseChartGranularity(
+  startDate: string,
+  endDate: string,
+  granularity: 'auto' | ExpenseChartGranularity = 'auto',
+): ExpenseChartGranularity {
+  if (granularity !== 'auto') return granularity;
+  if (!startDate || !endDate || endDate < startDate) return 'day';
+  const totalDays = diffDays(startDate, endDate) + 1;
+  if (totalDays > MONTHLY_CHART_DAY_THRESHOLD) return 'month';
+  if (totalDays >= WEEKLY_CHART_MIN_DAYS) return 'week';
+  return 'day';
+}
+
+/**
+ * Decide whether the expense bar chart should aggregate monthly instead of daily/weekly.
  */
 export function shouldUseMonthlyChart(
   startDate: string,
   endDate: string,
-  granularity: 'auto' | 'day' | 'month' = 'auto',
+  granularity: 'auto' | ExpenseChartGranularity = 'auto',
 ): boolean {
-  if (granularity === 'month') return true;
-  if (granularity === 'day') return false;
-  if (!startDate || !endDate || endDate < startDate) return false;
-  return diffDays(startDate, endDate) + 1 > MONTHLY_CHART_DAY_THRESHOLD;
+  return resolveExpenseChartGranularity(startDate, endDate, granularity) === 'month';
+}
+
+/**
+ * Partition [startDate, endDate] strictly by natural weeks (Monday..Sunday),
+ * clamping the first and last week to the exact range bounds, and sum matching expenses per week.
+ * Guarantees sum(buckets.amount) === total scoped expense.
+ */
+export function buildNaturalWeekBuckets(
+  startDate: string,
+  endDate: string,
+  transactions: Transaction[],
+  filterCategoryId?: string | null,
+  transactionType: TransactionType = 'expense',
+): NaturalWeekBucket[] {
+  if (!startDate || !endDate || endDate < startDate) return [];
+
+  const amountByDate = new Map<string, number>();
+  for (const tx of transactions) {
+    if (tx.type !== transactionType || tx.amount <= 0) continue;
+    if (tx.date < startDate || tx.date > endDate) continue;
+    if (filterCategoryId && tx.categoryId !== filterCategoryId) continue;
+    amountByDate.set(
+      tx.date,
+      roundMoney((amountByDate.get(tx.date) ?? 0) + tx.amount),
+    );
+  }
+
+  const sameYearMonth = startDate.slice(0, 7) === endDate.slice(0, 7);
+  const buckets: NaturalWeekBucket[] = [];
+  let cursor = startDate;
+  let index = 0;
+
+  while (cursor <= endDate && index < 64) {
+    const monday = getWeekStartMonday(cursor);
+    const sunday = getWeekEndSunday(monday);
+    const bucketStart = cursor;
+    const bucketEnd = sunday < endDate ? sunday : endDate;
+
+    let weekRaw = 0;
+    let dayCursor = bucketStart;
+    while (dayCursor <= bucketEnd) {
+      weekRaw += amountByDate.get(dayCursor) ?? 0;
+      dayCursor = addDays(dayCursor, 1);
+    }
+
+    const s = parseDateString(bucketStart);
+    const e = parseDateString(bucketEnd);
+    const isSingleDay = bucketStart === bucketEnd;
+
+    let tickLabel: string;
+    let label: string;
+
+    if (sameYearMonth) {
+      tickLabel = isSingleDay ? `${s.day}` : `${s.day}-${e.day}`;
+      label = isSingleDay
+        ? `${s.month}月${s.day}日`
+        : `${s.month}月${s.day}日 - ${e.month}月${e.day}日`;
+    } else if (isSingleDay) {
+      tickLabel = `${s.month}.${s.day}`;
+      label = `${s.month}月${s.day}日`;
+    } else if (s.year === e.year && s.month === e.month) {
+      tickLabel = `${s.month}.${s.day}-${e.day}`;
+      label = `${s.month}月${s.day}日 - ${e.month}月${e.day}日`;
+    } else if (s.year === e.year) {
+      tickLabel = `${s.month}.${s.day}-${e.month}.${e.day}`;
+      label = `${s.month}月${s.day}日 - ${e.month}月${e.day}日`;
+    } else {
+      tickLabel = `${s.month}.${s.day}-${e.month}.${e.day}`;
+      label = `${s.year}.${s.month}.${s.day} - ${e.year}.${e.month}.${e.day}`;
+    }
+
+    buckets.push({
+      key: `${bucketStart}..${bucketEnd}`,
+      startDate: bucketStart,
+      endDate: bucketEnd,
+      label,
+      tickLabel,
+      amount: roundMoney(weekRaw),
+      index,
+    });
+
+    cursor = addDays(bucketEnd, 1);
+    index += 1;
+  }
+
+  return buckets;
+}
+
+/**
+ * Compute linear projected full-period expense when [startDate, endDate] is currently in progress
+ * (startDate <= today < endDate) and already has expense > 0.
+ * Returns null for single-day, completed, future, or zero-spend ranges.
+ */
+export function computeProjectedPeriodExpense(
+  startDate: string,
+  endDate: string,
+  today: string | undefined,
+  totalExpense: number,
+): number | null {
+  if (!startDate || !endDate || !today || endDate <= startDate) return null;
+  if (today < startDate || today >= endDate) return null;
+  const safeExpense = roundMoney(Math.max(0, totalExpense));
+  if (safeExpense <= 0) return null;
+
+  const totalDays = diffDays(startDate, endDate) + 1;
+  const elapsedDays = diffDays(startDate, today) + 1;
+  if (elapsedDays <= 0 || elapsedDays >= totalDays) return null;
+
+  const rawProjected = (safeExpense / elapsedDays) * totalDays;
+  return rawProjected >= 10 ? Math.round(rawProjected) : roundMoney(rawProjected);
 }
 
 export function createDefaultStatsViewState(

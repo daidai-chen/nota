@@ -26,6 +26,12 @@ export interface BottomSheetProps {
   overlay?: ReactNode;
   /** Optional height class, e.g. 'max-h-[78vh]' or 'h-[82vh] max-h-[82vh]' */
   heightClassName?: string;
+  /** Surface material: solid surface card or iOS 26 Liquid Glass translucent sheet */
+  surfaceVariant?: 'solid' | 'glass';
+  /** Whether to show the top drag grabber pill */
+  showGrabber?: boolean;
+  /** Optional padding class for the draggable header region */
+  headerPaddingClassName?: string;
 }
 
 export function BottomSheet({
@@ -36,6 +42,9 @@ export function BottomSheet({
   children,
   overlay,
   heightClassName = 'max-h-[78vh]',
+  surfaceVariant = 'solid',
+  showGrabber = true,
+  headerPaddingClassName = 'px-4 pt-2.5 pb-3',
 }: BottomSheetProps) {
   const [rendered, setRendered] = useState(open);
   const [entered, setEntered] = useState(false);
@@ -89,6 +98,15 @@ export function BottomSheet({
     }, SHEET_TRANSITION_MS + 20);
     return () => window.clearTimeout(timer);
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   const handleDragPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -182,7 +200,11 @@ export function BottomSheet({
       {/* Dimmed Backdrop with drag-synced opacity */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-[2px]"
+        className={`absolute inset-0 ${
+          surfaceVariant === 'glass'
+            ? 'bg-black/30 dark:bg-black/45'
+            : 'bg-black/45 dark:bg-black/65 backdrop-blur-[2px]'
+        }`}
         style={{
           opacity: backdropOpacity,
           transition: isDragging
@@ -191,14 +213,18 @@ export function BottomSheet({
         }}
       />
 
-      {/* Solid Surface Bottom Sheet */}
+      {/* Bottom Sheet Surface (Solid or iOS 26 Liquid Glass) */}
       <div
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-full max-w-[480px] ${heightClassName} flex flex-col bg-[var(--bg-surface)] rounded-t-[32px] border-t border-[var(--border-hairline)] shadow-[0_-12px_36px_rgba(17,19,21,0.12)] dark:shadow-[0_-20px_50px_rgba(0,0,0,0.65)] text-[var(--text-primary)] will-change-transform`}
+        className={`relative w-full max-w-[480px] ${heightClassName} flex flex-col ${
+          surfaceVariant === 'glass'
+            ? 'liquid-glass-sheet rounded-t-[36px]'
+            : 'bg-[var(--bg-surface)] rounded-t-[32px] border-t border-[var(--border-hairline)] shadow-[0_-12px_36px_rgba(17,19,21,0.12)] dark:shadow-[0_-20px_50px_rgba(0,0,0,0.65)]'
+        } text-[var(--text-primary)] will-change-transform`}
         style={{
           transform: sheetTransform,
           transition: isDragging
@@ -213,14 +239,16 @@ export function BottomSheet({
           onPointerUp={(e) => finishDrag(e, false)}
           onPointerCancel={(e) => finishDrag(e, true)}
           style={{ touchAction: 'none' }}
-          className="shrink-0 cursor-grab active:cursor-grabbing select-none px-4 pt-2.5 pb-3"
+          className={`shrink-0 cursor-grab active:cursor-grabbing select-none ${headerPaddingClassName}`}
         >
-          <div className="pb-2.5 flex justify-center">
-            <div
-              aria-hidden="true"
-              className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20"
-            />
-          </div>
+          {showGrabber && (
+            <div className="pb-2.5 flex justify-center">
+              <div
+                aria-hidden="true"
+                className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20"
+              />
+            </div>
+          )}
           {header}
         </div>
 

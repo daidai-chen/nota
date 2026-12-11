@@ -6,14 +6,8 @@ import {
   useState,
   type FormEvent,
 } from 'react';
-import {
-  CalendarRange,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  X,
-} from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { CalendarRange, Check, Search, X } from 'lucide-react';
 import type {
   BudgetCycle,
   BudgetRule,
@@ -25,7 +19,6 @@ import {
   addDays,
   addMonths,
   diffDays,
-  formatAmount,
   formatCycleRangeName,
   formatSmartAmount,
   formatYearMonthLabel,
@@ -33,7 +26,6 @@ import {
   getCycleTotalIncome,
   getCycleTransactions,
   getDaysInMonth,
-  getTotalRemainingBudget,
   getYearMonth,
   parseDateString,
   roundMoney,
@@ -41,11 +33,14 @@ import {
 import {
   DIMENSION_EMPTY_PREFIX,
   DIMENSION_MENU_LABELS,
+  computeDailyAverageExpense,
+  computeExpenseComparison,
   formatCustomRangeLabel,
   formatDaySwitcherLabel,
   formatWeekSwitcherLabel,
   formatYearSwitcherLabel,
   getAvailableDimensions,
+  getPreviousPeriodRange,
   getTransactionsInRange,
   getWeekEndSunday,
   getWeekStartMonday,
@@ -60,7 +55,15 @@ import { hasValidCustomCycleDates } from '../core/budgetRules';
 import { formatDayHeadingWithWeekday } from '../core/search';
 import type { ResolvedTheme } from '../core/theme';
 import { CategoryDistributionCard } from '../components/CategoryDistributionCard';
+import {
+  CapsuleTrendChart,
+  type CapsuleBucketDetail,
+} from '../components/CapsuleTrendChart';
 import { DailyExpenseChart } from '../components/DailyExpenseChart';
+import { ExpenseBucketSheet } from '../components/ExpenseBucketSheet';
+import { PeriodWheelPill } from '../components/PeriodWheelPill';
+import { RollingAmount } from '../components/RollingAmount';
+import { SquircleSurface } from '../components/SquircleSurface';
 import { TransactionDrawer } from '../components/TransactionDrawer';
 import { GlobalSearchDrawer } from '../components/GlobalSearchDrawer';
 
@@ -83,6 +86,7 @@ type DrillDownTarget =
   | { type: 'category'; categoryId: string; transactionType: TransactionType }
   | { type: 'day'; date: string }
   | { type: 'month'; yearMonth: string }
+  | { type: 'capsuleBucket'; detail: CapsuleBucketDetail }
   | null;
 
 interface CustomRangeModalProps {
@@ -152,7 +156,7 @@ function CustomRangeModal({
         className="w-full max-w-[440px] bg-[var(--bg-surface)] rounded-t-[32px] sm:rounded-[32px] border border-[var(--border-hairline)] shadow-[var(--elevated-shadow)] text-[var(--text-primary)] p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] sm:pb-6"
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-[17px] font-bold text-[var(--text-primary)]">自定义统计区间</h3>
+          <h3 className="text-[17px] font-medium text-[var(--text-primary)]">自定义统计区间</h3>
           <button
             type="button"
             aria-label="关闭"
@@ -184,14 +188,14 @@ function CustomRangeModal({
                   setEndDate(preset.end);
                   setError('');
                 }}
-                className="px-3 py-1 rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--text-primary)] active:bg-[var(--accent-bg)] active:text-[var(--accent-text)] transition-colors"
+                className="relative before:content-[''] before:absolute before:-inset-y-2 before:inset-x-0 px-3 py-1.5 rounded-full bg-[var(--bg-subtle)] text-[12px] font-normal text-[var(--text-primary)] active:bg-[var(--accent-bg)] active:text-[var(--accent-text)] transition-colors"
               >
                 {preset.label}
               </button>
             ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 min-[390px]:grid-cols-2 gap-2.5">
             <label className="block min-w-0 w-full overflow-hidden">
               <span className="block text-[13px] font-medium text-[var(--text-secondary)]">
                 开始日期
@@ -203,7 +207,7 @@ function CustomRangeModal({
                   setStartDate(e.target.value);
                   setError('');
                 }}
-                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-[var(--bg-subtle)] border border-transparent text-[14px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
+                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-2.5 rounded-2xl bg-[var(--bg-subtle)] border border-transparent text-[16px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
                 required
               />
             </label>
@@ -220,7 +224,7 @@ function CustomRangeModal({
                   setEndDate(e.target.value);
                   setError('');
                 }}
-                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-2xl bg-[var(--bg-subtle)] border border-transparent text-[14px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
+                className="mt-1 flex items-center w-full min-w-0 max-w-full box-border appearance-none h-11 px-2.5 rounded-2xl bg-[var(--bg-subtle)] border border-transparent text-[16px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
                 required
               />
             </label>
@@ -229,7 +233,7 @@ function CustomRangeModal({
           {daysCount > 0 && (
             <div className="rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
               <span className="text-[var(--text-secondary)]">已选范围</span>
-              <span className="font-semibold text-[var(--text-primary)] tabular-nums">
+              <span className="font-normal text-[var(--text-primary)] tabular-nums">
                 共 {daysCount} 天
                 {daysCount > 62 ? ' · 柱状图按月聚合' : ''}
               </span>
@@ -237,7 +241,7 @@ function CustomRangeModal({
           )}
 
           {error && (
-            <p className="text-[12px] font-medium text-[var(--danger-text)] text-center">
+            <p className="text-[12px] font-normal text-[var(--danger-text)] text-center">
               {error}
             </p>
           )}
@@ -245,7 +249,7 @@ function CustomRangeModal({
 
         <button
           type="submit"
-          className="mt-5 w-full h-12 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[15px] font-bold active:scale-[0.98] transition-transform"
+          className="mt-5 w-full h-12 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[15px] font-medium active:scale-[0.98] transition-transform"
         >
           确认查看
         </button>
@@ -326,8 +330,11 @@ export function StatsPage({
     [onChangeStatsViewState],
   );
 
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const [dimensionMenuOpen, setDimensionMenuOpen] = useState(false);
   const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [activeChartType, setActiveChartType] =
+    useState<TransactionType>('expense');
   const [drawerTarget, setDrawerTarget] = useState<DrillDownTarget>(null);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -464,13 +471,15 @@ export function StatsPage({
     [orderedCycles, selectedCycle],
   );
 
-  const canGoPrevCycle = currentCycleIndex > 0;
-  const canGoNextCycle =
-    currentCycleIndex >= 0 && currentCycleIndex < orderedCycles.length - 1;
-  const canGoNextDay = selectedDate < today;
-  const canGoNextWeek = selectedWeekStart < currentWeekStart;
-  const canGoNextMonth = selectedYearMonth < currentYearMonth;
-  const canGoNextYear = selectedYear < currentYear;
+  const selectedDayOffset = diffDays(today, selectedDate);
+  const selectedWeekOffset = Math.round(
+    diffDays(currentWeekStart, selectedWeekStart) / 7,
+  );
+  const selectedMonthOffset = useMemo(() => {
+    const [curY, curM] = currentYearMonth.split('-').map(Number);
+    const [selY, selM] = selectedYearMonth.split('-').map(Number);
+    return (selY - curY) * 12 + (selM - curM);
+  }, [currentYearMonth, selectedYearMonth]);
 
   const selectedWeekEnd = getWeekEndSunday(selectedWeekStart);
   const monthEndDay = String(getDaysInMonth(selectedYearMonth)).padStart(
@@ -551,19 +560,6 @@ export function StatsPage({
     [scopedTxs],
   );
 
-  const effectiveCycleBudget = useMemo(() => {
-    if (!selectedCycle) return 0;
-    if (selectedCycle.initialBudget > 0) return selectedCycle.initialBudget;
-    const matchingTotalRule = budgetRules.find(
-      (r) =>
-        r.categoryId === null &&
-        r.period === 'cycle' &&
-        r.customStartDate === selectedCycle.startDate &&
-        r.customEndDate === selectedCycle.endDate,
-    );
-    return matchingTotalRule ? matchingTotalRule.amount : 0;
-  }, [selectedCycle, budgetRules]);
-
   const totalIncome = isBudgetCycleView
     ? selectedCycle
       ? getCycleTotalIncome(selectedCycle, transactions)
@@ -574,13 +570,41 @@ export function StatsPage({
       ? getCycleTotalExpense(selectedCycle, transactions)
       : 0
     : rangeTotals.totalExpense;
-  const finalBalance = isBudgetCycleView
-    ? selectedCycle
-      ? effectiveCycleBudget > 0 && selectedCycle.initialBudget <= 0
-        ? roundMoney(effectiveCycleBudget + totalIncome - totalExpense)
-        : getTotalRemainingBudget(selectedCycle, transactions)
-      : 0
-    : rangeTotals.netBalance;
+  const netBalance = roundMoney(totalIncome - totalExpense);
+  const dailyAverageExpense = useMemo(
+    () => computeDailyAverageExpense(scopedTxs),
+    [scopedTxs],
+  );
+
+  const expenseComparison = useMemo(() => {
+    const prevRange = getPreviousPeriodRange({
+      dimension: effectiveDimension,
+      selectedDate,
+      selectedWeekStart,
+      selectedYearMonth,
+      selectedYear,
+    });
+    if (!prevRange) return null;
+    const prevTxs = getTransactionsInRange(
+      transactions,
+      prevRange.startDate,
+      prevRange.endDate,
+    );
+    const prevExpense = summarizeTransactions(prevTxs).totalExpense;
+    return computeExpenseComparison(
+      effectiveDimension,
+      totalExpense,
+      prevExpense,
+    );
+  }, [
+    effectiveDimension,
+    selectedDate,
+    selectedWeekStart,
+    selectedYearMonth,
+    selectedYear,
+    transactions,
+    totalExpense,
+  ]);
 
   const distributionScopeKey = `${effectiveDimension}:${chartStartDate}:${chartEndDate}`;
 
@@ -649,6 +673,11 @@ export function StatsPage({
     setDrawerTarget(null);
   }, []);
 
+  const handleChangeChartType = useCallback((nextType: TransactionType) => {
+    setActiveChartType(nextType);
+    setDrawerTarget(null);
+  }, []);
+
   const handleSelectCategory = useCallback(
     (categoryId: string, transactionType: TransactionType) => {
       setDrawerTarget({ type: 'category', categoryId, transactionType });
@@ -660,18 +689,26 @@ export function StatsPage({
     setDrawerTarget({ type: 'day', date });
   }, []);
 
+  const handleSelectCapsuleBucket = useCallback(
+    (detail: CapsuleBucketDetail) => {
+      setDrawerTarget({ type: 'capsuleBucket', detail });
+    },
+    [],
+  );
+
   const handleSelectMonthDetail = useCallback((yearMonth: string) => {
     setDrawerTarget({ type: 'month', yearMonth });
   }, []);
 
   // Derive live drill-down drawer content from current scoped transactions
   const drawerView = useMemo(() => {
-    if (!drawerTarget) {
+    if (!drawerTarget || drawerTarget.type === 'capsuleBucket') {
       return {
         open: false,
         title: '',
         subtitle: '',
         iconName: undefined as string | undefined,
+        categoryId: undefined as string | undefined,
         displayMode: 'category' as const,
         transactions: [] as Transaction[],
         emptyText: '暂无账单明细',
@@ -693,6 +730,7 @@ export function StatsPage({
         title: cat?.name ?? '未分类',
         subtitle: `${activeScopeLabel} · 共 ${list.length} 笔 · 合计 ¥${formatSmartAmount(total)}`,
         iconName: cat?.icon ?? '📦',
+        categoryId: drawerTarget.categoryId,
         displayMode: 'category' as const,
         transactions: list,
         emptyText: `该分类暂无${typeLabel}明细`,
@@ -710,6 +748,7 @@ export function StatsPage({
         title: formatYearMonthLabel(drawerTarget.yearMonth),
         subtitle: `支 ¥${formatSmartAmount(mExp)} · 收 ¥${formatSmartAmount(mInc)} · 共 ${monthList.length} 笔`,
         iconName: undefined,
+        categoryId: undefined,
         displayMode: 'month' as const,
         transactions: monthList,
         emptyText: '当月暂无收支记录',
@@ -725,410 +764,464 @@ export function StatsPage({
       title: formatDayHeadingWithWeekday(drawerTarget.date),
       subtitle: `支 ¥${formatSmartAmount(dayExpense)} · 收 ¥${formatSmartAmount(dayIncome)} · 共 ${dayList.length} 笔`,
       iconName: undefined,
+      categoryId: undefined,
       displayMode: 'day' as const,
       transactions: dayList,
       emptyText: '当天暂无收支记录',
     };
   }, [drawerTarget, categoryMap, scopedTxs, activeScopeLabel]);
 
+  // Derive live frosted bucket sheet content for CapsuleTrendChart taps
+  const capsuleSheetView = useMemo(() => {
+    if (!drawerTarget || drawerTarget.type !== 'capsuleBucket') {
+      return {
+        open: false,
+        title: '',
+        transactionType: 'expense' as TransactionType,
+        totalExpense: 0,
+        averageExpense: 0,
+        avgPrefix: '周均' as const,
+        transactions: [] as Transaction[],
+        emptyText: '该时段暂无支出记录',
+      };
+    }
+
+    const { detail } = drawerTarget;
+    const typeWord = detail.transactionType === 'income' ? '收入' : '支出';
+    const bucketItems = getTransactionsInRange(
+      scopedTxs,
+      detail.startDate,
+      detail.endDate,
+    ).filter((tx) => tx.type === detail.transactionType && tx.amount > 0);
+    const liveTotal = roundMoney(
+      bucketItems.reduce((sum, tx) => sum + tx.amount, 0),
+    );
+    const emptyText =
+      detail.mode === 'day' || detail.startDate === detail.endDate
+        ? `当天暂无${typeWord}记录`
+        : detail.mode === 'month'
+          ? `当月暂无${typeWord}记录`
+          : `该周暂无${typeWord}记录`;
+
+    return {
+      open: true,
+      title: detail.label,
+      transactionType: detail.transactionType,
+      totalExpense: liveTotal,
+      averageExpense: detail.averageExpense,
+      avgPrefix: detail.avgPrefix,
+      transactions: bucketItems,
+      emptyText,
+    };
+  }, [drawerTarget, scopedTxs]);
+
+  const formatCycleIndexLabel = useCallback(
+    (idx: number) => {
+      const cyc = orderedCycles[idx];
+      if (!cyc) return '';
+      return cyc.name || formatCycleRangeName(cyc.startDate, cyc.endDate);
+    },
+    [orderedCycles],
+  );
+
+  const handleSelectCycleIndex = useCallback(
+    (idx: number) => {
+      const cyc = orderedCycles[idx];
+      if (!cyc) return;
+      updateViewState((prev) => ({ ...prev, selectedCycleId: cyc.id }));
+      setDrawerTarget(null);
+    },
+    [orderedCycles, updateViewState],
+  );
+
+  const formatDayOffsetLabel = useCallback(
+    (offset: number) => formatDaySwitcherLabel(addDays(today, offset), today),
+    [today],
+  );
+
+  const handleSelectDayOffset = useCallback(
+    (offset: number) => {
+      updateViewState((prev) => ({
+        ...prev,
+        selectedDate: addDays(today, offset),
+      }));
+      setDrawerTarget(null);
+    },
+    [today, updateViewState],
+  );
+
+  const formatWeekOffsetLabel = useCallback(
+    (offset: number) => {
+      const start = addDays(currentWeekStart, offset * 7);
+      return formatWeekSwitcherLabel(start, getWeekEndSunday(start));
+    },
+    [currentWeekStart],
+  );
+
+  const handleSelectWeekOffset = useCallback(
+    (offset: number) => {
+      updateViewState((prev) => ({
+        ...prev,
+        selectedWeekStart: addDays(currentWeekStart, offset * 7),
+      }));
+      setDrawerTarget(null);
+    },
+    [currentWeekStart, updateViewState],
+  );
+
+  const formatMonthOffsetLabel = useCallback(
+    (offset: number) => formatYearMonthLabel(addMonths(currentYearMonth, offset)),
+    [currentYearMonth],
+  );
+
+  const handleSelectMonthOffset = useCallback(
+    (offset: number) => {
+      updateViewState((prev) => ({
+        ...prev,
+        selectedYearMonth: addMonths(currentYearMonth, offset),
+      }));
+      setDrawerTarget(null);
+    },
+    [currentYearMonth, updateViewState],
+  );
+
+  const handleSelectYearIndex = useCallback(
+    (year: number) => {
+      updateViewState((prev) => ({ ...prev, selectedYear: year }));
+      setDrawerTarget(null);
+    },
+    [updateViewState],
+  );
+
   const showNoCycleEmptyState = isBudgetCycleView && !selectedCycle;
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+104px)] space-y-4">
-      {/* Top Bar: Symmetric Pure-Icon Dimension Switcher + Centered Period Switcher + Search Button */}
-      <header className="relative z-30 flex items-center justify-between gap-2 px-1">
-        {/* Top-Left Pure-Icon Dimension Switcher */}
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+18px)] pb-[calc(env(safe-area-inset-bottom)+104px)] overflow-visible">
+      {/* Top Bar: Tactile 46px Glass Orbs + Apple Non-Linear Popover Menu + Single-Slot 3D Period Wheel */}
+      <header className="relative z-30 flex items-center justify-between gap-2.5 px-0.5 pt-3">
+        {/* Top-Left Tactile Dimension Orb + Apple Non-Linear Spring Menu */}
         <div className="relative shrink-0">
-          <button
+          <motion.button
             type="button"
             aria-label={`切换统计维度，当前${DIMENSION_MENU_LABELS[effectiveDimension]}`}
             aria-haspopup="menu"
             aria-expanded={dimensionMenuOpen}
+            data-active={dimensionMenuOpen ? 'true' : 'false'}
             onClick={() => setDimensionMenuOpen((prev) => !prev)}
-            className="relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-transform shrink-0"
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+            className="nota-glass-orb relative w-[46px] h-[46px] rounded-full text-[var(--text-primary)] flex items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
           >
             <CalendarRange
-              className="w-[18px] h-[18px] text-[var(--text-primary)]"
-              strokeWidth={2}
+              className="w-[20px] h-[20px] text-[var(--text-primary)]"
+              strokeWidth={1.9}
             />
-          </button>
+          </motion.button>
 
-          {dimensionMenuOpen && (
-            <>
-              <div
-                className="fixed inset-0 z-30"
-                onClick={() => setDimensionMenuOpen(false)}
-                aria-hidden="true"
-              />
-              <div
-                role="menu"
-                aria-label="统计维度菜单"
-                className="absolute left-0 top-12 z-40 min-w-[126px] rounded-[20px] surface-elevated p-1.5 space-y-0.5"
-              >
-                {availableDimensions.map((dim) => {
-                  const isActive = effectiveDimension === dim;
-                  return (
-                    <button
-                      key={dim}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={isActive}
-                      onClick={() => handleSelectDimension(dim)}
-                      className={`w-full px-3 py-2 rounded-[14px] text-[13px] flex items-center justify-between gap-2 transition-colors ${
-                        isActive
-                          ? 'bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]/60 hover:text-[var(--text-primary)] font-medium'
-                      }`}
-                    >
-                      <span>{DIMENSION_MENU_LABELS[dim]}</span>
-                      {isActive && (
-                        <Check
-                          className="w-3.5 h-3.5 text-[var(--text-primary)] shrink-0"
-                          strokeWidth={2.5}
-                          aria-hidden="true"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
+          <AnimatePresence>
+            {dimensionMenuOpen && (
+              <>
+                <motion.div
+                  key="dimension-menu-backdrop"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="fixed inset-0 z-30"
+                  onClick={() => setDimensionMenuOpen(false)}
+                  aria-hidden="true"
+                />
+                <motion.div
+                  key="dimension-menu-popover"
+                  role="menu"
+                  aria-label="统计维度菜单"
+                  initial={
+                    prefersReducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, scale: 0.68, y: -12, filter: 'blur(6px)' }
+                  }
+                  animate={
+                    prefersReducedMotion
+                      ? { opacity: 1 }
+                      : { opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }
+                  }
+                  exit={
+                    prefersReducedMotion
+                      ? { opacity: 0, transition: { duration: 0.12 } }
+                      : {
+                          opacity: 0,
+                          scale: 0.78,
+                          y: -8,
+                          filter: 'blur(4px)',
+                          transition: {
+                            duration: 0.17,
+                            ease: [0.32, 0, 0.67, 0],
+                          },
+                        }
+                  }
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0.12 }
+                      : {
+                          type: 'spring',
+                          stiffness: 460,
+                          damping: 30,
+                          mass: 0.76,
+                        }
+                  }
+                  style={{ transformOrigin: '22px 0px' }}
+                  className="liquid-glass-menu absolute left-0 top-[54px] z-40 min-w-[144px] rounded-[22px] p-1.5 space-y-0.5 will-change-transform"
+                >
+                  {availableDimensions.map((dim) => {
+                    const isActive = effectiveDimension === dim;
+                    return (
+                      <button
+                        key={dim}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isActive}
+                        onClick={() => handleSelectDimension(dim)}
+                        className={`w-full px-3.5 py-2.5 rounded-[15px] text-[14.5px] flex items-center justify-between gap-2.5 transition-all duration-150 active:scale-[0.97] ${
+                          isActive
+                            ? 'bg-black/[0.07] dark:bg-white/[0.13] text-[var(--text-primary)] font-semibold'
+                            : 'text-[var(--text-secondary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.07] hover:text-[var(--text-primary)] font-medium'
+                        }`}
+                      >
+                        <span>{DIMENSION_MENU_LABELS[dim]}</span>
+                        {isActive && (
+                          <Check
+                            className="w-4 h-4 text-[var(--text-primary)] shrink-0"
+                            strokeWidth={2.3}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
         </div>
 
-        {/* Centered Compact Period Switcher */}
+        {/* Centered Single-Slot 3D iPhone-Clock Period Wheel Pill */}
         <div className="min-w-0 flex-1 flex justify-center">
           {effectiveDimension === 'cycle' ? (
             orderedCycles.length > 0 && selectedCycle ? (
-              <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
-                <button
-                  type="button"
-                  aria-label="上一个周期"
-                  disabled={!canGoPrevCycle}
-                  onClick={() => {
-                    if (!canGoPrevCycle) return;
-                    const prevCycle = orderedCycles[currentCycleIndex - 1];
-                    if (prevCycle) {
-                      updateViewState((prev) => ({
-                        ...prev,
-                        selectedCycleId: prevCycle.id,
-                      }));
-                      setDrawerTarget(null);
-                    }
-                  }}
-                  className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-                    canGoPrevCycle
-                      ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
-                      : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
-                  }`}
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="px-2 text-[13px] font-bold text-[var(--text-primary)] tabular-nums text-center truncate max-w-[164px]">
-                  {selectedCycle.name ||
-                    formatCycleRangeName(
-                      selectedCycle.startDate,
-                      selectedCycle.endDate,
-                    )}
-                </span>
-                <button
-                  type="button"
-                  aria-label="下一个周期"
-                  disabled={!canGoNextCycle}
-                  onClick={() => {
-                    if (!canGoNextCycle) return;
-                    const nextCycle = orderedCycles[currentCycleIndex + 1];
-                    if (nextCycle) {
-                      updateViewState((prev) => ({
-                        ...prev,
-                        selectedCycleId: nextCycle.id,
-                      }));
-                      setDrawerTarget(null);
-                    }
-                  }}
-                  className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-                    canGoNextCycle
-                      ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
-                      : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
-                  }`}
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              <PeriodWheelPill
+                scopeKey="cycle"
+                valueIndex={Math.max(0, currentCycleIndex)}
+                minIndex={0}
+                maxIndex={orderedCycles.length - 1}
+                formatLabel={formatCycleIndexLabel}
+                onChangeIndex={handleSelectCycleIndex}
+                ariaLabel="周期切换滚轮，左右滑动或点击箭头切换周期"
+                prevAriaLabel="上一个周期"
+                nextAriaLabel="下一个周期"
+                minWidthClassName="min-w-[124px]"
+              />
             ) : (
-              <span className="text-[14px] font-bold text-[var(--text-secondary)] tracking-tight">
+              <span className="text-[15px] font-medium text-[var(--text-secondary)] tracking-tight">
                 暂无周期
               </span>
             )
           ) : effectiveDimension === 'day' ? (
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
-              <button
-                type="button"
-                aria-label="前一天"
-                onClick={() => {
-                  updateViewState((prev) => ({
-                    ...prev,
-                    selectedDate: addDays(prev.selectedDate, -1),
-                  }));
-                  setDrawerTarget(null);
-                }}
-                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:bg-[var(--bg-subtle)] transition-colors shrink-0"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-2.5 text-[13px] font-bold text-[var(--text-primary)] tabular-nums min-w-[74px] text-center truncate">
-                {formatDaySwitcherLabel(selectedDate, today)}
-              </span>
-              <button
-                type="button"
-                aria-label="后一天"
-                disabled={!canGoNextDay}
-                onClick={() => {
-                  if (!canGoNextDay) return;
-                  updateViewState((prev) => ({
-                    ...prev,
-                    selectedDate: addDays(prev.selectedDate, 1),
-                  }));
-                  setDrawerTarget(null);
-                }}
-                className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-                  canGoNextDay
-                    ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
-                    : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
-                }`}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+            <PeriodWheelPill
+              scopeKey="day"
+              valueIndex={selectedDayOffset}
+              minIndex={-3650}
+              maxIndex={0}
+              formatLabel={formatDayOffsetLabel}
+              onChangeIndex={handleSelectDayOffset}
+              ariaLabel="日期切换滚轮，左右滑动或点击箭头切换日期"
+              prevAriaLabel="前一天"
+              nextAriaLabel="后一天"
+              minWidthClassName="min-w-[100px]"
+            />
           ) : effectiveDimension === 'week' ? (
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
-              <button
-                type="button"
-                aria-label="上一周"
-                onClick={() => {
-                  updateViewState((prev) => ({
-                    ...prev,
-                    selectedWeekStart: addDays(prev.selectedWeekStart, -7),
-                  }));
-                  setDrawerTarget(null);
-                }}
-                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:bg-[var(--bg-subtle)] transition-colors shrink-0"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-2 text-[13px] font-bold text-[var(--text-primary)] tabular-nums min-w-[96px] text-center truncate">
-                {formatWeekSwitcherLabel(selectedWeekStart, selectedWeekEnd)}
-              </span>
-              <button
-                type="button"
-                aria-label="下一周"
-                disabled={!canGoNextWeek}
-                onClick={() => {
-                  if (!canGoNextWeek) return;
-                  updateViewState((prev) => ({
-                    ...prev,
-                    selectedWeekStart: addDays(prev.selectedWeekStart, 7),
-                  }));
-                  setDrawerTarget(null);
-                }}
-                className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-                  canGoNextWeek
-                    ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
-                    : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
-                }`}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+            <PeriodWheelPill
+              scopeKey="week"
+              valueIndex={selectedWeekOffset}
+              minIndex={-520}
+              maxIndex={0}
+              formatLabel={formatWeekOffsetLabel}
+              onChangeIndex={handleSelectWeekOffset}
+              ariaLabel="自然周切换滚轮，左右滑动或点击箭头切换周"
+              prevAriaLabel="上一周"
+              nextAriaLabel="下一周"
+              minWidthClassName="min-w-[124px]"
+            />
           ) : effectiveDimension === 'month' ? (
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
-              <button
-                type="button"
-                aria-label="上个月"
-                onClick={() => {
-                  updateViewState((prev) => ({
-                    ...prev,
-                    selectedYearMonth: addMonths(prev.selectedYearMonth, -1),
-                  }));
-                  setDrawerTarget(null);
-                }}
-                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:bg-[var(--bg-subtle)] transition-colors shrink-0"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-2 text-[13px] font-bold text-[var(--text-primary)] tabular-nums min-w-[78px] text-center truncate">
-                {formatYearMonthLabel(selectedYearMonth)}
-              </span>
-              <button
-                type="button"
-                aria-label="下个月"
-                disabled={!canGoNextMonth}
-                onClick={() => {
-                  if (!canGoNextMonth) return;
-                  updateViewState((prev) => ({
-                    ...prev,
-                    selectedYearMonth: addMonths(prev.selectedYearMonth, 1),
-                  }));
-                  setDrawerTarget(null);
-                }}
-                className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-                  canGoNextMonth
-                    ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
-                    : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
-                }`}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+            <PeriodWheelPill
+              scopeKey="month"
+              valueIndex={selectedMonthOffset}
+              minIndex={-120}
+              maxIndex={0}
+              formatLabel={formatMonthOffsetLabel}
+              onChangeIndex={handleSelectMonthOffset}
+              ariaLabel="月份切换滚轮，左右滑动或点击箭头切换月份"
+              prevAriaLabel="上个月"
+              nextAriaLabel="下个月"
+              minWidthClassName="min-w-[116px]"
+            />
           ) : effectiveDimension === 'year' ? (
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] rounded-full p-1 inline-flex items-center gap-0.5 max-w-full">
-              <button
-                type="button"
-                aria-label="上一年"
-                onClick={() => {
-                  updateViewState((prev) => ({
-                    ...prev,
-                    selectedYear: prev.selectedYear - 1,
-                  }));
-                  setDrawerTarget(null);
-                }}
-                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:bg-[var(--bg-subtle)] transition-colors shrink-0"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-3 text-[13px] font-bold text-[var(--text-primary)] tabular-nums min-w-[66px] text-center truncate">
-                {formatYearSwitcherLabel(selectedYear)}
-              </span>
-              <button
-                type="button"
-                aria-label="下一年"
-                disabled={!canGoNextYear}
-                onClick={() => {
-                  if (!canGoNextYear) return;
-                  updateViewState((prev) => ({
-                    ...prev,
-                    selectedYear: prev.selectedYear + 1,
-                  }));
-                  setDrawerTarget(null);
-                }}
-                className={`relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-                  canGoNextYear
-                    ? 'text-[var(--text-primary)] active:bg-[var(--bg-subtle)]'
-                    : 'text-[var(--text-tertiary)] opacity-45 cursor-not-allowed'
-                }`}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+            <PeriodWheelPill
+              scopeKey="year"
+              valueIndex={selectedYear}
+              minIndex={1970}
+              maxIndex={currentYear}
+              formatLabel={formatYearSwitcherLabel}
+              onChangeIndex={handleSelectYearIndex}
+              ariaLabel="年份切换滚轮，左右滑动或点击箭头切换年份"
+              prevAriaLabel="上一年"
+              nextAriaLabel="下一年"
+              minWidthClassName="min-w-[92px]"
+            />
           ) : (
-            <button
+            <motion.button
               type="button"
               onClick={() => setCustomModalOpen(true)}
               aria-label="修改自定义日期区间"
-              className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] active:scale-[0.98] rounded-full px-4 h-9 inline-flex items-center justify-center max-w-full transition-all"
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+              className="nota-glass-pill h-[46px] rounded-full px-5 inline-flex items-center justify-center max-w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
             >
-              <span className="text-[13px] font-bold text-[var(--text-primary)] tabular-nums truncate max-w-[200px]">
+              <span className="text-[15px] font-semibold text-[var(--text-primary)] tracking-tight tabular-nums truncate max-w-[200px]">
                 {formatCustomRangeLabel(customStartDate, customEndDate, today)}
               </span>
-            </button>
+            </motion.button>
           )}
         </div>
 
-        {/* Global Search Button */}
-        <button
+        {/* Top-Right Tactile Global Search Orb */}
+        <motion.button
           type="button"
           aria-label="搜索历史账单"
           onClick={() => setSearchOpen(true)}
-          className="relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-transform shrink-0"
+          whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+          className="nota-glass-orb relative w-[46px] h-[46px] rounded-full text-[var(--text-primary)] flex items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
         >
-          <Search className="w-[18px] h-[18px]" strokeWidth={2} />
-        </button>
+          <Search className="w-[20px] h-[20px]" strokeWidth={1.9} />
+        </motion.button>
       </header>
 
       {showNoCycleEmptyState ? (
-        <section className="surface-card p-6 text-center text-[14px] text-[var(--text-secondary)]">
+        <SquircleSurface
+          radius={36}
+          outerClassName="mt-5"
+          className="p-6 text-center text-[14px] font-normal text-[var(--text-secondary)]"
+        >
           创建周期并记账后，这里将展示收支总览与分类占比。
-        </section>
+        </SquircleSurface>
       ) : (
-        <>
-          {/* Overview Summary Card — Fixed 2x2 Four-Grid Across All Modes & Dimensions */}
-          <section className="surface-card-lg p-5">
-            <div className="flex items-center justify-between mb-3.5">
-              <h2 className="text-[16px] font-bold text-[var(--text-primary)]">收支总览</h2>
-              <span className="text-[13.5px] font-medium text-[var(--text-secondary)] tabular-nums">
-                共 {scopedTxs.length} 笔
-              </span>
+        <div className="space-y-4">
+          {/* Warm Solid Focus Overview aligned with HomePage Hero Weight & Breathing */}
+          <section
+            aria-label="收支总览"
+            className="pt-5 pb-3 flex flex-col items-center text-center overflow-visible"
+          >
+            <span className="text-[14.5px] font-medium text-[var(--text-secondary)] leading-none">
+              总支出
+            </span>
+
+            <div className="w-full mt-2 overflow-visible">
+              <RollingAmount
+                value={formatSmartAmount(totalExpense)}
+                variant="stats"
+                layoutGroupId="nota-stats-overview-amount"
+                ariaLabelPrefix={`${activeScopeLabel || '当前周期'}总支出`}
+              />
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
-                <div className="text-[13.5px] font-medium text-[var(--text-secondary)]">
-                  初始预算
-                </div>
-                {isBudgetCycleView && effectiveCycleBudget > 0 ? (
-                  <div className="font-num text-[19px] font-medium text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
-                    ¥{formatAmount(effectiveCycleBudget)}
-                  </div>
-                ) : (
-                  <div
-                    className="font-num text-[19px] font-normal text-[var(--text-tertiary)] mt-1 tabular-nums"
-                    aria-label="当前维度不适用预算"
-                  >
-                    —
-                  </div>
-                )}
+            {expenseComparison && (
+              <p className="mt-1.5 text-[12.5px] font-medium text-[var(--text-tertiary)] tabular-nums leading-none">
+                {expenseComparison.text}
+              </p>
+            )}
+
+            {/* Compact 3-Column Secondary Metrics Strip: Income · Balance · Active-Day Avg */}
+            <div className="mt-5 w-full grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
+              <div className="px-2 flex flex-col items-center min-w-0">
+                <span className="text-[12.5px] font-medium text-[var(--text-tertiary)] leading-none">
+                  收入
+                </span>
+                <span className="font-num mt-1.5 text-[16px] font-semibold text-[var(--text-primary)] tabular-nums leading-none truncate max-w-full">
+                  {totalIncome > 0
+                    ? `+¥${formatSmartAmount(totalIncome)}`
+                    : '¥0'}
+                </span>
               </div>
 
-              <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
-                <div className="text-[13.5px] font-medium text-[var(--text-secondary)]">
-                  累计收入
-                </div>
-                <div className="font-num text-[19px] font-medium text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
-                  +¥{formatAmount(totalIncome)}
-                </div>
+              <div className="px-2 flex flex-col items-center min-w-0">
+                <span className="text-[12.5px] font-medium text-[var(--text-tertiary)] leading-none">
+                  结余
+                </span>
+                <span className="font-num mt-1.5 text-[16px] font-semibold text-[var(--text-primary)] tabular-nums leading-none truncate max-w-full">
+                  {netBalance < 0 ? '-¥' : '¥'}
+                  {formatSmartAmount(Math.abs(netBalance))}
+                </span>
               </div>
 
-              <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
-                <div className="text-[13.5px] font-medium text-[var(--text-secondary)]">
-                  累计支出
-                </div>
-                <div className="font-num text-[19px] font-medium text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
-                  ¥{formatAmount(totalExpense)}
-                </div>
-              </div>
-
-              <div className="rounded-[14px] bg-[var(--bg-subtle)] px-3.5 py-3">
-                <div className="text-[13.5px] font-medium text-[var(--text-secondary)]">
-                  当前结余
-                </div>
-                <div className="font-num text-[19px] font-medium text-[var(--text-primary)] tracking-[-0.015em] mt-1 tabular-nums">
-                  {finalBalance < 0 ? '-¥' : '¥'}
-                  {formatAmount(Math.abs(finalBalance))}
-                </div>
+              <div className="px-2 flex flex-col items-center min-w-0">
+                <span className="text-[12.5px] font-medium text-[var(--text-tertiary)] leading-none">
+                  日均
+                </span>
+                <span className="font-num mt-1.5 text-[16px] font-semibold text-[var(--text-primary)] tabular-nums leading-none truncate max-w-full">
+                  ¥{formatSmartAmount(dailyAverageExpense)}
+                </span>
               </div>
             </div>
           </section>
 
-          {/* Category Distribution Card — monochrome donut chart + pill list + drill-down */}
+          {/* Category Distribution Card — Apple G2 squircle + monochrome slender rounded donut + open list */}
           <CategoryDistributionCard
             transactions={scopedTxs}
             categories={categories}
             resolvedTheme={resolvedTheme}
+            activeType={activeChartType}
+            onChangeType={handleChangeChartType}
             scopeKey={distributionScopeKey}
             emptyPeriodPrefix={DIMENSION_EMPTY_PREFIX[effectiveDimension]}
             onSelectCategory={handleSelectCategory}
           />
 
-          {/* Expense Bar Chart — daily or monthly aggregation with floating bubble drill-down */}
+          {/* Capsule Rhythm Chart — 4-tier adaptive zoom (day / natural-week / month) with direct tap-to-sheet */}
+          <CapsuleTrendChart
+            startDate={chartStartDate}
+            endDate={chartEndDate}
+            today={today}
+            transactions={scopedTxs}
+            transactionType={activeChartType}
+            granularity={
+              effectiveDimension === 'year'
+                ? 'month'
+                : effectiveDimension === 'month'
+                  ? 'week'
+                  : effectiveDimension === 'week' ||
+                      effectiveDimension === 'day'
+                    ? 'day'
+                    : 'auto'
+            }
+            activeBucketKey={
+              drawerTarget?.type === 'capsuleBucket'
+                ? drawerTarget.detail.key
+                : null
+            }
+            onSelectBucketDetail={handleSelectCapsuleBucket}
+          />
+
+          {/* Classic Daily Bar Chart — day-by-day thin bars (or monthly for year / >62d) */}
           <DailyExpenseChart
             startDate={chartStartDate}
             endDate={chartEndDate}
             transactions={scopedTxs}
+            transactionType={activeChartType}
             granularity={effectiveDimension === 'year' ? 'month' : 'auto'}
             onSelectDayDetail={handleSelectDayDetail}
             onSelectMonthDetail={handleSelectMonthDetail}
           />
-        </>
+        </div>
       )}
 
       {/* Custom Date Range Picker Modal */}
@@ -1147,11 +1240,27 @@ export function StatsPage({
         title={drawerView.title}
         subtitle={drawerView.subtitle}
         iconName={drawerView.iconName}
+        categoryId={drawerView.categoryId}
         displayMode={drawerView.displayMode}
         referenceYear={currentYear}
         transactions={drawerView.transactions}
         categories={categories}
         emptyText={drawerView.emptyText}
+        onClose={handleCloseDrawer}
+        onEditTransaction={onEditTransaction}
+      />
+
+      {/* iOS 26 Frosted Liquid Glass Sheet for CapsuleTrendChart Bar Taps */}
+      <ExpenseBucketSheet
+        open={capsuleSheetView.open}
+        title={capsuleSheetView.title}
+        transactionType={capsuleSheetView.transactionType}
+        totalExpense={capsuleSheetView.totalExpense}
+        averageExpense={capsuleSheetView.averageExpense}
+        avgPrefix={capsuleSheetView.avgPrefix}
+        transactions={capsuleSheetView.transactions}
+        categories={categories}
+        emptyText={capsuleSheetView.emptyText}
         onClose={handleCloseDrawer}
         onEditTransaction={onEditTransaction}
       />

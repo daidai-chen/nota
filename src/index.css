@@ -12,9 +12,10 @@
     --bg-elevated: #ffffff;
     --track-bg: #e5e5ea;
     --text-primary: #000000;
-    --text-secondary: #6e6e73;
-    --text-tertiary: #737378;
+    --text-secondary: #66666b;
+    --text-tertiary: #69696e;
     --text-symbol: #7c7c82;
+    --chart-guide-line: rgba(17, 19, 21, 0.16);
     --tint-sky: #e8f2fc;
     --tint-amber: #fcf1e3;
     --tint-mint: #e6f6ee;
@@ -44,8 +45,9 @@
     --track-bg: #2c2c2e;
     --text-primary: #ffffff;
     --text-secondary: #98989d;
-    --text-tertiary: #84848a;
+    --text-tertiary: #949499;
     --text-symbol: #8e8e93;
+    --chart-guide-line: rgba(255, 255, 255, 0.24);
     --tint-sky: rgba(56, 152, 255, 0.16);
     --tint-amber: rgba(255, 169, 64, 0.16);
     --tint-mint: rgba(52, 199, 89, 0.16);
@@ -169,7 +171,7 @@
     -apple-system,
     BlinkMacSystemFont,
     'SF Pro Display',
-    'Rubik',
+    'SF Pro Text',
     'PingFang SC',
     sans-serif;
   font-variant-numeric: tabular-nums;
@@ -422,6 +424,129 @@
   );
 }
 
+/* iOS 26 Liquid Glass Regular Bottom Sheet (Functional Layer) */
+.liquid-glass-sheet {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(246, 246, 250, 0.8) 100%
+  );
+  -webkit-backdrop-filter: blur(32px) saturate(1.75);
+  backdrop-filter: blur(32px) saturate(1.75);
+  border-top: 1px solid rgba(17, 19, 21, 0.08);
+  box-shadow:
+    0 -16px 44px rgba(17, 19, 21, 0.12),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.92);
+}
+
+.dark .liquid-glass-sheet {
+  background: linear-gradient(
+    180deg,
+    rgba(46, 46, 52, 0.72) 0%,
+    rgba(24, 24, 28, 0.78) 100%
+  );
+  -webkit-backdrop-filter: blur(32px) saturate(1.7) brightness(0.95);
+  backdrop-filter: blur(32px) saturate(1.7) brightness(0.95);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 -20px 56px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.22);
+}
+
+.liquid-glass-circle-btn {
+  background: rgba(17, 19, 21, 0.065);
+  border: 0.5px solid rgba(17, 19, 21, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.dark .liquid-glass-circle-btn {
+  background: rgba(255, 255, 255, 0.14);
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Tactile Apple iOS 26 Toolbar Orbs, Date Wheel Pill & Frosted Popover Menu */
+.nota-glass-orb,
+.nota-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(246, 246, 250, 0.88) 100%
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  border: 0.5px solid rgba(17, 19, 21, 0.08);
+  box-shadow:
+    0 4px 14px rgba(17, 19, 21, 0.065),
+    0 1px 3px rgba(17, 19, 21, 0.045),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(17, 19, 21, 0.03);
+}
+
+.dark .nota-glass-orb,
+.dark .nota-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(48, 48, 54, 0.86) 0%,
+    rgba(28, 28, 32, 0.92) 100%
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  backdrop-filter: blur(18px) saturate(1.7);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.5),
+    0 1px 3px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.42);
+}
+
+.nota-glass-orb[data-active='true'] {
+  background: linear-gradient(
+    180deg,
+    rgba(245, 245, 250, 0.98) 0%,
+    rgba(235, 235, 242, 0.94) 100%
+  );
+}
+
+.dark .nota-glass-orb[data-active='true'] {
+  background: linear-gradient(
+    180deg,
+    rgba(66, 66, 74, 0.94) 0%,
+    rgba(42, 42, 48, 0.96) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.liquid-glass-menu {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(248, 248, 252, 0.84) 100%
+  );
+  -webkit-backdrop-filter: blur(28px) saturate(1.85);
+  backdrop-filter: blur(28px) saturate(1.85);
+  border: 0.5px solid rgba(17, 19, 21, 0.08);
+  box-shadow:
+    0 18px 44px rgba(17, 19, 21, 0.14),
+    0 4px 12px rgba(17, 19, 21, 0.06),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.95);
+}
+
+.dark .liquid-glass-menu {
+  background: linear-gradient(
+    180deg,
+    rgba(48, 48, 54, 0.82) 0%,
+    rgba(28, 28, 32, 0.88) 100%
+  );
+  -webkit-backdrop-filter: blur(28px) saturate(1.8) brightness(0.96);
+  backdrop-filter: blur(28px) saturate(1.8) brightness(0.96);
+  border: 0.5px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    0 20px 52px rgba(0, 0, 0, 0.68),
+    0 4px 14px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.24);
+}
+
 /* Compact-viewport responsive sizing for QuickAddModal (iPhone SE / 13 mini Safari) */
 .nota-rolling-amount-text {
   font-size: 56px;
@@ -546,7 +671,11 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .liquid-glass-nav {
+  .liquid-glass-nav,
+  .liquid-glass-sheet,
+  .liquid-glass-menu,
+  .nota-glass-orb,
+  .nota-glass-pill {
     background: var(--bg-surface) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
@@ -555,6 +684,10 @@
   .liquid-glass-nav::before {
     background: var(--border-hairline) !important;
   }
+
+  .liquid-glass-circle-btn {
+    background: var(--bg-subtle) !important;
+  }
 }
 
 @media (prefers-contrast: more) {
@@ -562,6 +695,7 @@
     --text-secondary: #525257;
     --text-tertiary: #525257;
     --text-symbol: #525257;
+    --chart-guide-line: rgba(17, 19, 21, 0.38);
     --border-hairline: rgba(17, 19, 21, 0.18);
     --surface-border: rgba(17, 19, 21, 0.14);
   }
@@ -570,6 +704,7 @@
     --text-secondary: #c7c7cc;
     --text-tertiary: #aeaeb2;
     --text-symbol: #aeaeb2;
+    --chart-guide-line: rgba(255, 255, 255, 0.48);
     --border-hairline: rgba(255, 255, 255, 0.22);
     --surface-border: rgba(255, 255, 255, 0.18);
   }
@@ -592,6 +727,17 @@
 
   .liquid-glass-thumb {
     box-shadow: inset 0 0 0 1px var(--border-hairline) !important;
+  }
+
+  .liquid-glass-sheet {
+    border-top-color: var(--border-hairline) !important;
+  }
+
+  .liquid-glass-circle-btn,
+  .liquid-glass-menu,
+  .nota-glass-orb,
+  .nota-glass-pill {
+    border-color: var(--border-hairline) !important;
   }
 
   .nota-wheel-highlight {

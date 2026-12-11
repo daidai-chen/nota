@@ -143,6 +143,22 @@ function getHeroScaleFactor(visualUnits: number): number {
   return 1;
 }
 
+function getStatsScaleFactor(visualUnits: number): number {
+  if (visualUnits > 11.4) return 0.56;
+  if (visualUnits > 9.8) return 0.66;
+  if (visualUnits > 8.4) return 0.76;
+  if (visualUnits > 7.2) return 0.86;
+  return 1;
+}
+
+function getDonutScaleFactor(visualUnits: number): number {
+  if (visualUnits > 9.8) return 0.52;
+  if (visualUnits > 8.2) return 0.62;
+  if (visualUnits > 6.8) return 0.72;
+  if (visualUnits > 5.5) return 0.84;
+  return 1;
+}
+
 const ENTER_SPRING = {
   type: 'spring' as const,
   stiffness: 460,
@@ -184,8 +200,10 @@ export interface RollingAmountProps {
   symbol?: string;
   /** Collapse empty formula row on tight viewports to reclaim vertical space */
   compactEmptyFormula?: boolean;
-  /** Visual presentation preset: 'modal' (QuickAdd) or 'hero' (HomePage spending total) */
-  variant?: 'modal' | 'hero';
+  /** Visual presentation preset: 'modal' (QuickAdd), 'hero' (HomePage), 'stats' (StatsPage overview), or 'donut' (Donut center) */
+  variant?: 'modal' | 'hero' | 'stats' | 'donut';
+  /** Optional text tone for 'donut' / 'stats' variants */
+  tone?: 'primary' | 'secondary';
   /** Unique LayoutGroup identifier to prevent cross-instance FLIP interference */
   layoutGroupId?: string;
   /** Screen reader label prefix */
@@ -200,12 +218,16 @@ export function RollingAmount({
   symbol = '¥',
   compactEmptyFormula = false,
   variant = 'modal',
+  tone = 'primary',
   layoutGroupId = 'nota-rolling-amount',
   ariaLabelPrefix = '金额',
 }: RollingAmountProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
   const [shaking, setShaking] = useState(false);
+  const isModal = variant === 'modal';
   const isHero = variant === 'hero';
+  const isStats = variant === 'stats';
+  const isDonut = variant === 'donut';
 
   // Replay horizontal shake cleanly without remounting character spans
   useEffect(() => {
@@ -228,25 +250,51 @@ export function RollingAmount({
     () => tokenizeFormattedAmount(value),
     [value],
   );
-  const scale = useMemo(
-    () =>
-      isHero
-        ? getHeroScaleFactor(getHeroVisualCharUnits(tokens))
-        : getScaleFactor(getVisualCharUnits(tokens)),
-    [isHero, tokens],
-  );
+  const scale = useMemo(() => {
+    if (isHero) return getHeroScaleFactor(getHeroVisualCharUnits(tokens));
+    if (isStats) return getStatsScaleFactor(getHeroVisualCharUnits(tokens));
+    if (isDonut) return getDonutScaleFactor(getHeroVisualCharUnits(tokens));
+    return getScaleFactor(getVisualCharUnits(tokens));
+  }, [isHero, isStats, isDonut, tokens]);
 
   const hasExpression = Boolean(expression && expression.trim().length > 0);
   const collapseFormulaRow = compactEmptyFormula && !hasExpression;
+  const enterBlur = isDonut ? 'blur(3.5px)' : 'blur(6px)';
+  const exitBlur = isDonut ? 'blur(3px)' : 'blur(5px)';
+
+  const symbolVariantClass = isHero
+    ? 'text-[54px] text-[var(--text-symbol)] mr-1 pb-[0.11em]'
+    : isStats
+      ? 'text-[42px] text-[var(--text-symbol)] mr-1 pb-[0.11em]'
+      : isDonut
+        ? 'text-[18px] text-[var(--text-symbol)] mr-0.5 pb-[0.09em]'
+        : 'nota-rolling-symbol-text text-[var(--text-secondary)] mr-1.5 pb-[0.22em]';
+
+  const toneTextClass =
+    tone === 'secondary'
+      ? 'text-[var(--text-secondary)]'
+      : 'text-[var(--text-primary)]';
+
+  const digitVariantClass = isHero
+    ? 'text-[62px] font-medium tracking-[-0.03em] text-[var(--text-primary)]'
+    : isStats
+      ? `text-[52px] font-medium tracking-[-0.03em] ${toneTextClass}`
+      : isDonut
+        ? `text-[26px] font-semibold tracking-[-0.025em] ${toneTextClass}`
+        : `nota-rolling-amount-text tracking-[-0.02em] ${
+            isZero
+              ? 'font-normal text-[var(--text-tertiary)]'
+              : 'font-medium text-[var(--text-primary)]'
+          }`;
 
   return (
     <div
       className={`w-full flex flex-col items-center justify-center select-none overflow-visible ${
-        isHero ? 'px-0' : 'px-4'
+        isModal ? 'px-4' : 'px-0'
       }`}
     >
       {/* Live Formula Preview Row (modal calculator only) */}
-      {!isHero && (
+      {isModal && (
         <div
           aria-live="polite"
           className={`nota-reduced-transition max-w-full flex items-center justify-center transition-all duration-200 ease-out overflow-hidden ${
@@ -288,11 +336,7 @@ export function RollingAmount({
                 prefersReducedMotion ? INSTANT_TRANSITION : LAYOUT_SPRING
               }
               aria-hidden="true"
-              className={`font-num nota-reduced-transition font-normal leading-none self-end shrink-0 transition-colors duration-200 ease-out ${
-                isHero
-                  ? 'text-[54px] text-[var(--text-symbol)] mr-1 pb-[0.11em]'
-                  : 'nota-rolling-symbol-text text-[var(--text-secondary)] mr-1.5 pb-[0.22em]'
-              }`}
+              className={`font-num nota-reduced-transition font-normal leading-none self-end shrink-0 transition-colors duration-200 ease-out ${symbolVariantClass}`}
             >
               {symbol}
             </motion.span>
@@ -307,7 +351,7 @@ export function RollingAmount({
                   initial={
                     prefersReducedMotion
                       ? { opacity: 1 }
-                      : { opacity: 0, scale: 0.58, filter: 'blur(6px)' }
+                      : { opacity: 0, scale: 0.58, filter: enterBlur }
                   }
                   animate={
                     prefersReducedMotion
@@ -320,7 +364,7 @@ export function RollingAmount({
                       : {
                           opacity: 0,
                           scale: 0.58,
-                          filter: 'blur(5px)',
+                          filter: exitBlur,
                           transition: EXIT_TRANSITION,
                         }
                   }
@@ -335,15 +379,7 @@ export function RollingAmount({
                         }
                   }
                   style={{ transformOrigin: 'center center' }}
-                  className={`font-num nota-reduced-transition inline-flex h-[1.14em] leading-[1.14em] tabular-nums items-center justify-center transition-colors duration-200 ease-out ${
-                    isHero
-                      ? 'text-[62px] font-medium tracking-[-0.03em] text-[var(--text-primary)]'
-                      : `nota-rolling-amount-text tracking-[-0.02em] ${
-                          isZero
-                            ? 'font-normal text-[var(--text-tertiary)]'
-                            : 'font-medium text-[var(--text-primary)]'
-                        }`
-                  }`}
+                  className={`font-num nota-reduced-transition inline-flex h-[1.14em] leading-[1.14em] tabular-nums items-center justify-center transition-colors duration-200 ease-out ${digitVariantClass}`}
                 >
                   {token.char}
                 </motion.span>

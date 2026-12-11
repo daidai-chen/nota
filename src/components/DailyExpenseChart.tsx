@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { ChevronRight, X } from 'lucide-react';
-import type { Transaction } from '../types/ledger';
+import type { Transaction, TransactionType } from '../types/ledger';
 import {
   addDays,
   diffDays,
@@ -20,11 +20,15 @@ import {
   listYearMonthsInRange,
   shouldUseMonthlyChart,
 } from '../core/statsPeriod';
+import { SquircleSurface } from './SquircleSurface';
+
+const CARD_SQUIRCLE_RADIUS = 36;
 
 export interface DailyExpenseChartProps {
   startDate: string;
   endDate: string;
   transactions: Transaction[];
+  transactionType?: TransactionType;
   granularity?: 'auto' | 'day' | 'month';
   filterCategoryId?: string | null;
   filterCategoryName?: string | null;
@@ -75,6 +79,7 @@ export function DailyExpenseChart({
   startDate,
   endDate,
   transactions,
+  transactionType = 'expense',
   granularity = 'auto',
   filterCategoryId = null,
   filterCategoryName = null,
@@ -82,8 +87,10 @@ export function DailyExpenseChart({
   onSelectDayDetail,
   onSelectMonthDetail,
 }: DailyExpenseChartProps) {
+  const isIncome = transactionType === 'income';
+  const typeWord = isIncome ? '收入' : '支出';
   const isMonthly = shouldUseMonthlyChart(startDate, endDate, granularity);
-  const scopeKey = `${startDate}|${endDate}|${isMonthly ? 'm' : 'd'}|${filterCategoryId ?? ''}`;
+  const scopeKey = `${startDate}|${endDate}|${isMonthly ? 'm' : 'd'}|${transactionType}|${filterCategoryId ?? ''}`;
 
   const { buckets, averageExpense, scaleMax, hasExpense, defaultSelectedKey } =
     useMemo(() => {
@@ -115,7 +122,7 @@ export function DailyExpenseChart({
 
         const expenseByMonth = new Map<string, number>();
         for (const tx of transactions) {
-          if (tx.type !== 'expense') continue;
+          if (tx.type !== transactionType) continue;
           if (tx.date < startDate || tx.date > endDate) continue;
           if (filterCategoryId && tx.categoryId !== filterCategoryId) continue;
           const ym = tx.date.slice(0, 7);
@@ -178,7 +185,7 @@ export function DailyExpenseChart({
 
       const expenseByDate = new Map<string, number>();
       for (const tx of transactions) {
-        if (tx.type !== 'expense') continue;
+        if (tx.type !== transactionType) continue;
         if (tx.date < startDate || tx.date > endDate) continue;
         if (filterCategoryId && tx.categoryId !== filterCategoryId) continue;
         expenseByDate.set(
@@ -222,7 +229,14 @@ export function DailyExpenseChart({
         hasExpense: daysWithExpense > 0,
         defaultSelectedKey: latestExpenseDate,
       };
-    }, [startDate, endDate, transactions, filterCategoryId, isMonthly]);
+    }, [
+      startDate,
+      endDate,
+      transactions,
+      transactionType,
+      filterCategoryId,
+      isMonthly,
+    ]);
 
   const [selection, setSelection] = useState<{
     scopeKey: string;
@@ -442,15 +456,15 @@ export function DailyExpenseChart({
   };
 
   return (
-    <section className="surface-card border border-[var(--border-hairline)] p-5">
-      {/* Header: title + optional active category filter pill */}
+    <SquircleSurface radius={CARD_SQUIRCLE_RADIUS} className="px-[18px] py-5">
+      {/* Header: Regular/Medium title + optional active category filter pill */}
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2 min-w-0">
-          <h2 className="text-[16px] font-bold text-[var(--text-primary)] shrink-0">
-            支出明细
+          <h2 className="text-[16.5px] font-semibold text-[var(--text-primary)] tracking-tight shrink-0">
+            {isIncome ? '收入明细' : '支出明细'}
           </h2>
           {isMonthly && (
-            <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+            <span className="text-[12px] font-normal text-[var(--text-secondary)]">
               按月统计
             </span>
           )}
@@ -459,7 +473,7 @@ export function DailyExpenseChart({
               type="button"
               onClick={onClearFilter}
               aria-label={`清除${filterCategoryName}筛选`}
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[11px] font-bold shadow-sm active:opacity-80 transition-opacity max-w-[160px]"
+              className="relative before:content-[''] before:absolute before:-inset-y-3 before:-inset-x-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[11px] font-medium shadow-sm active:opacity-80 transition-opacity max-w-[160px]"
             >
               <span className="truncate">{filterCategoryName}</span>
               <X className="w-3 h-3 shrink-0" />
@@ -470,11 +484,13 @@ export function DailyExpenseChart({
 
       {!hasExpense || buckets.length === 0 ? (
         <div className="h-[164px] flex items-center justify-center">
-          <p className="text-[14px] text-[var(--text-secondary)]">暂无支出数据</p>
+          <p className="text-[14px] font-normal text-[var(--text-secondary)]">
+            {isIncome ? '暂无收入数据' : '暂无支出数据'}
+          </p>
         </div>
       ) : (
         <div>
-          {/* Chart Canvas: reserved top zone for tooltip + scaled bar plot area + dashed baseline */}
+          {/* Chart Canvas: reserved top zone for tooltip + scaled thin bar plot area + dashed baseline */}
           <div
             ref={chartAreaRef}
             className="relative w-full select-none"
@@ -484,7 +500,7 @@ export function DailyExpenseChart({
             {!isSingleBucket && (
               <>
                 <div
-                  className="absolute inset-x-0 border-t border-dashed border-black/15 dark:border-white/25 pointer-events-none z-10"
+                  className="absolute inset-x-0 border-t border-dashed border-[var(--chart-guide-line)] pointer-events-none z-10"
                   style={{ bottom: `${avgHeightPx}px` }}
                   aria-hidden="true"
                 />
@@ -492,10 +508,10 @@ export function DailyExpenseChart({
                   className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
                   style={{ bottom: `${avgHeightPx + 3}px` }}
                 >
-                  <span className="text-[12px] font-medium text-[var(--text-secondary)] leading-none">
+                  <span className="text-[11.5px] font-medium text-[var(--text-secondary)] leading-none">
                     {isMonthly ? '月均' : '平均'}
                   </span>
-                  <span className="text-[12px] font-semibold text-[var(--text-primary)] tabular-nums leading-none">
+                  <span className="font-num text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums leading-none">
                     ¥{formatSmartAmount(averageExpense)}
                   </span>
                 </div>
@@ -506,7 +522,7 @@ export function DailyExpenseChart({
             {selectedBucket && (
               <>
                 <div
-                  className={`absolute w-px bg-black/40 dark:bg-white/65 pointer-events-none z-10 ${
+                  className={`absolute w-px bg-black/40 dark:bg-white/65 pointer-events-none z-10 motion-reduce:transition-none ${
                     isScrubbing ? 'transition-none' : 'transition-all duration-150'
                   }`}
                   style={{
@@ -532,7 +548,7 @@ export function DailyExpenseChart({
                     canOpenDetail
                       ? 'pr-1.5 pointer-events-auto cursor-pointer active:scale-95'
                       : 'pr-2.5 pointer-events-none'
-                  } py-1.5 shadow-md whitespace-nowrap inline-flex items-center gap-1 ${
+                  } py-1.5 shadow-md whitespace-nowrap inline-flex items-center gap-1 motion-reduce:transition-none ${
                     isScrubbing
                       ? 'transition-none'
                       : 'transition-[left,transform] duration-150'
@@ -547,17 +563,17 @@ export function DailyExpenseChart({
                   }
                 >
                   <div className="text-center">
-                    <div className="text-[11px] font-semibold opacity-70 leading-tight tabular-nums">
+                    <div className="text-[11px] font-normal opacity-75 leading-tight tabular-nums">
                       {selectedBucket.label}
                     </div>
-                    <div className="text-[13px] font-medium tabular-nums leading-tight mt-0.5">
+                    <div className="font-num text-[13px] font-semibold tabular-nums leading-tight mt-0.5">
                       ¥{formatSmartAmount(selectedBucket.amount)}
                     </div>
                   </div>
                   {canOpenDetail && (
                     <ChevronRight
                       className="w-3.5 h-3.5 opacity-55 shrink-0"
-                      strokeWidth={2.4}
+                      strokeWidth={2}
                       aria-hidden="true"
                     />
                   )}
@@ -567,7 +583,7 @@ export function DailyExpenseChart({
 
             {/* Dashed Baseline */}
             <div
-              className="absolute inset-x-0 bottom-0 border-b border-dashed border-black/15 dark:border-white/20 pointer-events-none"
+              className="absolute inset-x-0 bottom-0 border-b border-dashed border-[var(--chart-guide-line)] pointer-events-none"
               aria-hidden="true"
             />
 
@@ -582,7 +598,9 @@ export function DailyExpenseChart({
               }`}
               style={{ height: `${PLOT_HEIGHT}px`, touchAction: 'pan-y' }}
               role="listbox"
-              aria-label={isMonthly ? '每月支出柱状图' : '每日支出柱状图'}
+              aria-label={
+                isMonthly ? `每月${typeWord}柱状图` : `每日${typeWord}柱状图`
+              }
             >
               {buckets.map((bucket) => {
                 const isSelected = selectedBucket?.key === bucket.key;
@@ -594,7 +612,7 @@ export function DailyExpenseChart({
                     type="button"
                     role="option"
                     aria-selected={isSelected}
-                    aria-label={`${bucket.label} 支出 ¥${formatSmartAmount(bucket.amount)}`}
+                    aria-label={`${bucket.label} ${typeWord} ¥${formatSmartAmount(bucket.amount)}`}
                     onClick={() =>
                       setSelection({ scopeKey, key: bucket.key })
                     }
@@ -602,14 +620,14 @@ export function DailyExpenseChart({
                   >
                     {barHeightPx > 0 ? (
                       <span
-                        className={`block ${barShapeClass} ${
+                        className={`block ${barShapeClass} motion-reduce:transition-none ${
                           isScrubbing
                             ? 'transition-none'
                             : 'transition-all duration-200'
                         } ${
                           isSelected
                             ? 'bg-[#111315] dark:bg-white'
-                            : 'bg-[#8E95A2] group-hover:bg-[#59606B] dark:bg-[#71717A] dark:group-hover:bg-[#A1A1AA]'
+                            : 'bg-[#8E95A2] group-hover:bg-[#59606B] group-active:bg-[#59606B] dark:bg-[#71717A] dark:group-hover:bg-[#A1A1AA] dark:group-active:bg-[#A1A1AA]'
                         }`}
                         style={{ height: `${barHeightPx}px` }}
                       />
@@ -622,7 +640,7 @@ export function DailyExpenseChart({
             </div>
           </div>
 
-          {/* X-Axis Ticks */}
+          {/* X-Axis Ticks (>= 11px, regular weight tabular-nums) */}
           <div className="relative h-5 mt-2">
             {tickIndices.map((idx, pos) => {
               const bucket = buckets[idx];
@@ -654,7 +672,7 @@ export function DailyExpenseChart({
               return (
                 <span
                   key={bucket.key}
-                  className="absolute top-0 text-[12px] font-medium text-[var(--text-secondary)] tabular-nums whitespace-nowrap"
+                  className="absolute top-0 text-[11.5px] font-normal text-[var(--text-secondary)] tabular-nums whitespace-nowrap"
                   style={positionStyle}
                 >
                   {bucket.tickLabel}
@@ -664,6 +682,6 @@ export function DailyExpenseChart({
           </div>
         </div>
       )}
-    </section>
+    </SquircleSurface>
   );
 }
