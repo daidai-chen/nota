@@ -5,32 +5,99 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { ChevronLeft, Pencil, Plus, Trash2, X } from 'lucide-react';
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type AnimationPlaybackControls,
+} from 'motion/react';
+import {
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  GripVertical,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { Category, Transaction, TransactionType } from '../types/ledger';
+import {
+  computeProgressiveSwipeOffset,
+  shouldSnapSwipeOpen,
+} from '../core/swipe';
+import { buildSquircleMaskDataUri } from '../core/squircle';
 import {
   CURATED_EMOJIS,
   CategoryIcon,
   DEFAULT_FALLBACK_EMOJI,
   extractLatestEmoji,
+  getCategoryBadgeBg,
   resolveCategoryEmoji,
 } from '../utils/icons';
+import { SquircleSurface } from './SquircleSurface';
+
+/**
+ * Concentric iOS 26 continuous-curvature geometry unified with HomePage (DailyTransactionList):
+ * Outer card radius (36px) - symmetric card inset (18px) = inner Emoji badge radius (18px).
+ */
+const CATEGORY_CARD_RADIUS = 36;
+const BADGE_SIZE = 46;
+const BADGE_RADIUS = 18;
+const BADGE_SQUIRCLE_MASK = buildSquircleMaskDataUri(
+  BADGE_SIZE,
+  BADGE_SIZE,
+  BADGE_RADIUS,
+);
+const PREVIEW_BADGE_MASK = buildSquircleMaskDataUri(56, 56, 20);
 
 const SHEET_SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SHEET_TRANSITION_MS = 380;
-const FALLBACK_SHEET_HEIGHT = 560;
+const FALLBACK_SHEET_HEIGHT = 600;
 const DISMISS_HEIGHT_RATIO = 0.5;
 const FLICK_MIN_DISTANCE_PX = 36;
 const FLICK_VELOCITY_PX_PER_MS = 0.55;
 const UPWARD_DAMPING = 0.18;
 
+// Reorder constants
 const LONG_PRESS_MS = 350;
 const LONG_PRESS_MOVE_LIMIT_PX = 8;
-const ROW_GAP_PX = 8;
 const EDGE_AUTO_SCROLL_ZONE_PX = 56;
 const EDGE_AUTO_SCROLL_MAX_SPEED = 9;
 const SETTLE_TRANSITION_MS = 180;
+
+// Swipe-to-delete constants (exact HomePage DailyTransactionList calibration)
+const SWIPE_DELETE_OFFSET = 64;
+const SWIPE_REVEAL_START = 26;
+const SWIPE_TRACK_RATIO = 0.88;
+const SWIPE_RUBBER_SLOPE = 0.18;
+const SWIPE_MAX_OVERDRAG = 36;
+const AXIS_LOCK_THRESHOLD = 6;
+const HORIZONTAL_DOMINANCE_RATIO = 1.15;
+const IOS_EDGE_BACK_GUARD_PX = 24;
+const VELOCITY_STALE_MS = 120;
+const MAX_SPRING_VELOCITY_PX_S = 1600;
+const DISMISS_CLICK_GUARD_MS = 350;
+
+const SWIPE_SPRING = {
+  type: 'spring' as const,
+  stiffness: 380,
+  damping: 38,
+};
+
+const REDUCED_MOTION_SNAP = {
+  duration: 0.01,
+};
+
+const ROW_EXIT_TRANSITION = {
+  duration: 0.22,
+  ease: [0.22, 1, 0.36, 1] as const,
+};
 
 export interface CategoryManageDrawerProps {
   open: boolean;
@@ -111,6 +178,506 @@ function buildReorderedIds(
   return next;
 }
 
+interface SwipeableCategoryRowProps {
+  cat: Category;
+  index: number;
+  showDivider: boolean;
+  isReorderMode: boolean;
+  isDragged: boolean;
+  isSettlingDragged: boolean;
+  isReorderingActive: boolean;
+  reorderTransform: string;
+  reorderTransition: string;
+  canSwipe: boolean;
+  isSwipeOpen: boolean;
+  prefersReducedMotion: boolean;
+  setRowRef: (el: HTMLDivElement | null) => void;
+  onStartReorderPointerDown: (
+    e: ReactPointerEvent<HTMLDivElement>,
+    cat: Category,
+    index: number,
+    immediate: boolean,
+  ) => void;
+  onSwipeStart: () => void;
+  onSwipeOpen: () => void;
+  onSwipeClose: () => void;
+  onEdit: (cat: Category) => void;
+  onDelete: (cat: Category) => void;
+  shouldConsumeDismissClick: () => boolean;
+}
+
+function SwipeableCategoryRow({
+  cat,
+  index,
+  showDivider,
+  isReorderMode,
+  isDragged,
+  isSettlingDragged,
+  isReorderingActive,
+  reorderTransform,
+  reorderTransition,
+  canSwipe,
+  isSwipeOpen,
+  prefersReducedMotion,
+  setRowRef,
+  onStartReorderPointerDown,
+  onSwipeStart,
+  onSwipeOpen,
+  onSwipeClose,
+  onEdit,
+  onDelete,
+  shouldConsumeDismissClick,
+}: SwipeableCategoryRowProps) {
+  const [isSwipeDragging, setIsSwipeDragging] = useState(false);
+
+  const x = useMotionValue(0);
+  const animRef = useRef<AnimationPlaybackControls | null>(null);
+  const animTargetRef = useRef<number | null>(0);
+  const isSwipeDraggingRef = useRef(false);
+  const suppressClickRef = useRef(false);
+
+  const swipeGestureRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastTime: number;
+    velocityX: number;
+    hasVelocity: boolean;
+    baseOffset: number;
+    axis: 'undecided' | 'horizontal' | 'vertical';
+    currentOffset: number;
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastTime: 0,
+    velocityX: 0,
+    hasVelocity: false,
+    baseOffset: 0,
+    axis: 'undecided',
+    currentOffset: 0,
+  });
+
+  // Exact HomePage iPhone Clock-style in-place delayed bloom & dissolve tied to x
+  const buttonOpacity = useTransform(x, (v) => {
+    const d = Math.max(0, -v);
+    if (d <= SWIPE_REVEAL_START) return 0;
+    return Math.min(
+      1,
+      (d - SWIPE_REVEAL_START) /
+        (SWIPE_DELETE_OFFSET - 2 - SWIPE_REVEAL_START),
+    );
+  });
+  const buttonScale = useTransform(x, (v) => {
+    const d = Math.max(0, -v);
+    if (d <= SWIPE_REVEAL_START) return 0.26;
+    if (d <= SWIPE_DELETE_OFFSET) {
+      const t =
+        (d - SWIPE_REVEAL_START) / (SWIPE_DELETE_OFFSET - SWIPE_REVEAL_START);
+      return 0.26 + 0.74 * t;
+    }
+    const extra = d - SWIPE_DELETE_OFFSET;
+    return 1 + Math.min(0.08, extra / 220);
+  });
+  const buttonShiftX = useTransform(x, (v) => {
+    const extra = Math.max(0, -v - SWIPE_DELETE_OFFSET);
+    return -extra * 0.22;
+  });
+
+  // Sync x motion value when swipe open state changes externally
+  useEffect(() => {
+    if (isSwipeDraggingRef.current) return;
+    const targetX = isSwipeOpen && canSwipe ? -SWIPE_DELETE_OFFSET : 0;
+    if (animTargetRef.current === targetX) return;
+
+    animTargetRef.current = targetX;
+    animRef.current?.stop();
+    animRef.current = animate(
+      x,
+      targetX,
+      prefersReducedMotion ? REDUCED_MOTION_SNAP : SWIPE_SPRING,
+    );
+  }, [isSwipeOpen, canSwipe, prefersReducedMotion, x]);
+
+  useEffect(() => {
+    return () => {
+      animRef.current?.stop();
+    };
+  }, []);
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (isReorderMode) {
+      // In sort mode, pressing the dedicated drag handle starts immediate reorder;
+      // pressing elsewhere on the row allows smooth scrolling or 350ms long-press reorder.
+      const target = e.target as HTMLElement | null;
+      const isHandle = Boolean(target?.closest('[data-reorder-handle="true"]'));
+      onStartReorderPointerDown(e, cat, index, isHandle);
+      return;
+    }
+
+    // Start long-press reorder candidate (cancels automatically if pointer moves >= 8px)
+    if (!isSwipeOpen) {
+      onStartReorderPointerDown(e, cat, index, false);
+    }
+
+    if (!canSwipe) return;
+
+    animRef.current?.stop();
+    animRef.current = null;
+
+    const currentX = x.get();
+    const now = performance.now();
+    swipeGestureRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastTime: now,
+      velocityX: 0,
+      hasVelocity: false,
+      baseOffset: currentX,
+      axis: 'undecided',
+      currentOffset: currentX,
+    };
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!canSwipe || isReorderMode || isReorderingActive) return;
+    const g = swipeGestureRef.current;
+    if (g.pointerId !== e.pointerId || g.axis === 'vertical') return;
+
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+
+    if (g.axis === 'undecided') {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < AXIS_LOCK_THRESHOLD) {
+        return;
+      }
+
+      if (Math.abs(dx) <= Math.abs(dy) * HORIZONTAL_DOMINANCE_RATIO) {
+        g.axis = 'vertical';
+        return;
+      }
+
+      if (g.startX < IOS_EDGE_BACK_GUARD_PX && dx > 0) {
+        g.axis = 'vertical';
+        return;
+      }
+
+      if (g.baseOffset >= -1 && dx > 0) {
+        g.axis = 'vertical';
+        return;
+      }
+
+      g.axis = 'horizontal';
+      g.lastX = e.clientX;
+      g.lastTime = performance.now();
+      animTargetRef.current = null;
+      isSwipeDraggingRef.current = true;
+      onSwipeStart();
+
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failure on synthetic or cancelled pointers
+      }
+      setIsSwipeDragging(true);
+    }
+
+    if (g.axis === 'horizontal') {
+      const now = performance.now();
+      const dt = now - g.lastTime;
+      if (dt > 0) {
+        const instantVx = (e.clientX - g.lastX) / dt;
+        g.velocityX = g.hasVelocity
+          ? g.velocityX * 0.35 + instantVx * 0.65
+          : instantVx;
+        g.hasVelocity = true;
+        g.lastX = e.clientX;
+        g.lastTime = now;
+      }
+
+      const nextOffset = computeProgressiveSwipeOffset(
+        g.baseOffset,
+        dx,
+        SWIPE_DELETE_OFFSET,
+        SWIPE_TRACK_RATIO,
+        SWIPE_RUBBER_SLOPE,
+        SWIPE_MAX_OVERDRAG,
+      );
+      g.currentOffset = nextOffset;
+      x.set(nextOffset);
+    }
+  };
+
+  const finishSwipeGesture = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    cancelled: boolean,
+  ) => {
+    if (!canSwipe || isReorderMode) return;
+    const g = swipeGestureRef.current;
+    if (g.pointerId !== e.pointerId) return;
+
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore release errors
+      }
+    }
+
+    const wasHorizontal = g.axis === 'horizontal';
+    const finalOffset = g.currentOffset;
+    const startedOpen = g.baseOffset < -SWIPE_DELETE_OFFSET * 0.5;
+    const isStaleVelocity = performance.now() - g.lastTime > VELOCITY_STALE_MS;
+    const releaseVelocityX = isStaleVelocity ? 0 : g.velocityX;
+
+    g.pointerId = null;
+    g.axis = 'undecided';
+
+    if (wasHorizontal) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 120);
+
+      isSwipeDraggingRef.current = false;
+      setIsSwipeDragging(false);
+
+      const shouldOpen = cancelled
+        ? startedOpen
+        : shouldSnapSwipeOpen(
+            finalOffset,
+            releaseVelocityX,
+            startedOpen,
+            SWIPE_DELETE_OFFSET,
+          );
+
+      const targetX = shouldOpen ? -SWIPE_DELETE_OFFSET : 0;
+      const clampedVelocity = Math.max(
+        -MAX_SPRING_VELOCITY_PX_S,
+        Math.min(MAX_SPRING_VELOCITY_PX_S, releaseVelocityX * 1000),
+      );
+
+      animTargetRef.current = targetX;
+      animRef.current?.stop();
+      animRef.current = animate(
+        x,
+        targetX,
+        prefersReducedMotion
+          ? REDUCED_MOTION_SNAP
+          : { ...SWIPE_SPRING, velocity: clampedVelocity },
+      );
+
+      if (shouldOpen) {
+        onSwipeOpen();
+      } else {
+        onSwipeClose();
+      }
+      return;
+    }
+
+    const expectedX = isSwipeOpen ? -SWIPE_DELETE_OFFSET : 0;
+    if (Math.abs(x.get() - expectedX) > 0.5) {
+      animTargetRef.current = expectedX;
+      animRef.current?.stop();
+      animRef.current = animate(
+        x,
+        expectedX,
+        prefersReducedMotion ? REDUCED_MOTION_SNAP : SWIPE_SPRING,
+      );
+    }
+  };
+
+  const handleRowClick = () => {
+    if (isReorderMode || isReorderingActive || suppressClickRef.current) return;
+    if (isSwipeOpen) {
+      onSwipeClose();
+      return;
+    }
+    if (shouldConsumeDismissClick()) return;
+    onEdit(cat);
+  };
+
+  const handleRowKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && isSwipeOpen) {
+      e.preventDefault();
+      onSwipeClose();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleRowClick();
+    }
+  };
+
+  const handleDeleteClick = () => {
+    try {
+      navigator.vibrate?.(10);
+    } catch {
+      // Ignore environments without Vibration API
+    }
+    onDelete(cat);
+    onSwipeClose();
+  };
+
+  return (
+    <motion.div
+      data-cat-swipe-row-id={cat.id}
+      initial={false}
+      exit={
+        prefersReducedMotion
+          ? { opacity: 0, transition: REDUCED_MOTION_SNAP }
+          : {
+              opacity: 0,
+              height: 0,
+              overflow: 'hidden',
+              transition: ROW_EXIT_TRANSITION,
+            }
+      }
+      className="relative"
+      style={{ zIndex: isDragged ? 30 : 1 }}
+    >
+      <div
+        ref={setRowRef}
+        style={{
+          WebkitTouchCallout: 'none',
+          transform: reorderTransform,
+          transition: reorderTransition,
+        }}
+        className={`relative overflow-x-clip isolate select-none will-change-transform ${
+          isDragged && !isSettlingDragged
+            ? 'rounded-[22px] surface-elevated'
+            : isReorderingActive && !isDragged
+              ? 'opacity-50'
+              : 'opacity-100'
+        }`}
+      >
+        {/* Delicate inset hairline aligned strictly to text left edge (18px + 46px + 14px = 78px) */}
+        {showDivider && !isDragged && (
+          <div
+            aria-hidden="true"
+            className="settings-inset-divider ml-[78px] mr-[18px] h-[0.5px] bg-black/[0.06] dark:bg-white/[0.07]"
+          />
+        )}
+
+        {/* HomePage-exact iPhone Clock-style Pure Red Circular Delete Button */}
+        {canSwipe && (
+          <div
+            aria-hidden={!isSwipeOpen}
+            className="pointer-events-none absolute inset-y-0 right-0 pr-[14px] flex items-center justify-end"
+          >
+            <motion.div
+              style={{
+                opacity: buttonOpacity,
+                scale: prefersReducedMotion ? 1 : buttonScale,
+                x: prefersReducedMotion ? 0 : buttonShiftX,
+                transformOrigin: 'center center',
+              }}
+              className="will-change-transform"
+            >
+              <button
+                type="button"
+                tabIndex={isSwipeOpen ? 0 : -1}
+                aria-label={`删除${cat.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDeleteClick();
+                }}
+                style={{
+                  pointerEvents:
+                    isSwipeOpen && !isSwipeDragging ? 'auto' : 'none',
+                }}
+                className="w-12 h-12 rounded-full flex items-center justify-center shrink-0 active:scale-90 active:brightness-90 transition-transform duration-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF3B30] dark:focus-visible:ring-[#FF453A]"
+              >
+                <span className="w-10 h-10 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] text-white flex items-center justify-center">
+                  <Trash2
+                    className="w-[18px] h-[18px] shrink-0"
+                    strokeWidth={2.1}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Frameless Category Row unified with HomePage DailyTransactionList */}
+        <motion.div
+          role={isReorderMode ? undefined : 'button'}
+          tabIndex={isReorderMode ? -1 : 0}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={(e) => finishSwipeGesture(e, false)}
+          onPointerCancel={(e) => finishSwipeGesture(e, true)}
+          onClick={handleRowClick}
+          onKeyDown={handleRowKeyDown}
+          onContextMenu={(e) => e.preventDefault()}
+          style={{
+            x,
+            touchAction: isReorderingActive ? 'none' : 'pan-y',
+          }}
+          className={`relative z-10 w-full text-left py-[9px] px-[18px] flex items-center justify-between gap-3.5 select-none will-change-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/20 dark:focus-visible:ring-white/30 focus-visible:rounded-[18px] ${
+            isReorderMode
+              ? ''
+              : `cursor-pointer ${
+                  !isSwipeDragging && !isSwipeOpen
+                    ? 'active:opacity-65 transition-opacity duration-150'
+                    : ''
+                }`
+          }`}
+        >
+          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+            <div
+              className="category-badge-squircle w-[46px] h-[46px] rounded-[18px] flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: getCategoryBadgeBg(cat.id, cat.icon),
+                WebkitMaskImage: BADGE_SQUIRCLE_MASK,
+                maskImage: BADGE_SQUIRCLE_MASK,
+                WebkitMaskSize: '100% 100%',
+                maskSize: '100% 100%',
+                WebkitMaskRepeat: 'no-repeat',
+                maskRepeat: 'no-repeat',
+              }}
+            >
+              <CategoryIcon name={cat.icon} className="text-[23px]" />
+            </div>
+
+            <span className="text-[1.0625rem] font-normal text-[var(--text-primary)] leading-snug truncate">
+              {cat.name}
+            </span>
+          </div>
+
+          {isReorderMode ? (
+            <span
+              data-reorder-handle="true"
+              style={{ touchAction: 'none' }}
+              className="w-11 h-11 -mr-2.5 flex items-center justify-center cursor-grab active:cursor-grabbing text-[var(--text-tertiary)] shrink-0"
+              aria-label={`拖动排序${cat.name}`}
+            >
+              <GripVertical
+                className="w-[18px] h-[18px]"
+                strokeWidth={1.9}
+                aria-hidden="true"
+              />
+            </span>
+          ) : (
+            <ChevronRight
+              className="w-4 h-4 text-[var(--text-tertiary)] opacity-60 shrink-0"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+          )}
+        </motion.div>
+      </div>
+    </motion.div>
+  );
+}
+
 export function CategoryManageDrawer({
   open,
   initialType = 'expense',
@@ -122,12 +689,16 @@ export function CategoryManageDrawer({
   onDeleteCategory,
   onReorderCategories,
 }: CategoryManageDrawerProps) {
+  const prefersReducedMotion = useReducedMotion() ?? false;
+
   // Sheet open/close animation
   const [rendered, setRendered] = useState(open);
   const [entered, setEntered] = useState(false);
 
-  // Active tab & form states
+  // Active tab, sort mode & editor states
   const [activeType, setActiveType] = useState<TransactionType>(initialType);
+  const [isReorderMode, setIsReorderMode] = useState(false);
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const [editor, setEditor] = useState<EditorMode>(null);
   const [formName, setFormName] = useState('');
   const [formIcon, setFormIcon] = useState<string>('🍴');
@@ -135,9 +706,11 @@ export function CategoryManageDrawer({
   const fallbackIconRef = useRef<string>('🍴');
   const isEmojiComposingRef = useRef(false);
   const [formError, setFormError] = useState('');
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [confirmEditorDelete, setConfirmEditorDelete] = useState(false);
   const [drawerToast, setDrawerToast] = useState<string | null>(null);
   const drawerToastTimerRef = useRef<number | null>(null);
+
+  const dismissedAtRef = useRef<number>(0);
 
   // Header pull-down dismiss drag state
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -161,7 +734,7 @@ export function CategoryManageDrawer({
     active: false,
   });
 
-  // List scroll & item refs for long-press drag reorder
+  // List scroll & item refs for drag reorder
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [reorderUi, setReorderUi] = useState<ReorderUiState | null>(null);
@@ -197,7 +770,7 @@ export function CategoryManageDrawer({
     dragStartContentY: 0,
     minDeltaY: 0,
     maxDeltaY: 0,
-    stepHeight: 56,
+    stepHeight: 64,
     metrics: [],
     orderedIds: [],
     type: 'expense',
@@ -279,14 +852,24 @@ export function CategoryManageDrawer({
     }, 2400);
   }, []);
 
+  const closeOpenSwipe = useCallback(() => {
+    setOpenSwipeId(null);
+  }, []);
+
+  const shouldConsumeDismissClick = useCallback(() => {
+    return Date.now() - dismissedAtRef.current < DISMISS_CLICK_GUARD_MS;
+  }, []);
+
   // Mount/unmount animation lifecycle & sync initialType when opening
   useEffect(() => {
     if (open) {
       setRendered(true);
       setActiveType(initialType);
+      setIsReorderMode(false);
+      setOpenSwipeId(null);
       setEditor(null);
       setFormError('');
-      setPendingDeleteId(null);
+      setConfirmEditorDelete(false);
       clearDrawerToast();
       setSheetDragY(0);
       setIsSheetDragging(false);
@@ -307,15 +890,47 @@ export function CategoryManageDrawer({
 
     setEntered(false);
     setIsSheetDragging(false);
-    setPendingDeleteId(null);
+    setIsReorderMode(false);
+    setOpenSwipeId(null);
+    setConfirmEditorDelete(false);
     clearDrawerToast();
     resetReorderImmediate();
-    const timer = window.setTimeout(() => {
-      setRendered(false);
-      setSheetDragY(0);
-    }, SHEET_TRANSITION_MS + 20);
+    const timer = window.setTimeout(
+      () => {
+        setRendered(false);
+        setSheetDragY(0);
+      },
+      prefersReducedMotion ? 20 : SHEET_TRANSITION_MS + 20,
+    );
     return () => window.clearTimeout(timer);
-  }, [open, initialType, resetReorderImmediate, clearDrawerToast]);
+  }, [
+    open,
+    initialType,
+    prefersReducedMotion,
+    resetReorderImmediate,
+    clearDrawerToast,
+  ]);
+
+  // Escape key dismissal
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (editor) {
+        setEditor(null);
+        setFormError('');
+        setConfirmEditorDelete(false);
+      } else if (openSwipeId) {
+        setOpenSwipeId(null);
+      } else if (isReorderMode) {
+        setIsReorderMode(false);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, editor, openSwipeId, isReorderMode, onClose]);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -327,7 +942,43 @@ export function CategoryManageDrawer({
     };
   }, [clearReorderTimers]);
 
-  // Update dragged capsule deltaY & live targetIndex from current clientY + scrollTop
+  // Close open swipe row if its category disappears
+  useEffect(() => {
+    if (openSwipeId && !filteredCategories.some((c) => c.id === openSwipeId)) {
+      closeOpenSwipe();
+    }
+  }, [filteredCategories, openSwipeId, closeOpenSwipe]);
+
+  // Auto-collapse open swipe row on list scroll or tapping outside the open row
+  useEffect(() => {
+    if (!openSwipeId) return;
+
+    const scrollEl = scrollContainerRef.current;
+    const handleScroll = () => {
+      closeOpenSwipe();
+    };
+
+    const handleDocPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      const rowEl = target?.closest('[data-cat-swipe-row-id]');
+      if (rowEl?.getAttribute('data-cat-swipe-row-id') === openSwipeId) {
+        return;
+      }
+      if (scrollEl && target && scrollEl.contains(target)) {
+        dismissedAtRef.current = Date.now();
+      }
+      closeOpenSwipe();
+    };
+
+    scrollEl?.addEventListener('scroll', handleScroll, { passive: true });
+    document.addEventListener('pointerdown', handleDocPointerDown, true);
+    return () => {
+      scrollEl?.removeEventListener('scroll', handleScroll);
+      document.removeEventListener('pointerdown', handleDocPointerDown, true);
+    };
+  }, [openSwipeId, closeOpenSwipe]);
+
+  // Update dragged row deltaY & live targetIndex from current clientY + scrollTop
   const updateDragPosition = useCallback((clientY: number) => {
     const r = reorderRef.current;
     if (r.phase !== 'dragging' || !r.catId || r.metrics.length === 0) return;
@@ -447,21 +1098,24 @@ export function CategoryManageDrawer({
         stepHeight,
       });
 
-      r.settleTimer = window.setTimeout(() => {
-        r.settleTimer = null;
-        r.phase = 'idle';
-        r.catId = null;
-        r.startIndex = -1;
-        r.targetIndex = -1;
-        r.metrics = [];
-        r.orderedIds = [];
-        if (commitIds) {
-          onReorderRef.current(commitType, commitIds);
-        }
-        setReorderUi(null);
-      }, SETTLE_TRANSITION_MS);
+      r.settleTimer = window.setTimeout(
+        () => {
+          r.settleTimer = null;
+          r.phase = 'idle';
+          r.catId = null;
+          r.startIndex = -1;
+          r.targetIndex = -1;
+          r.metrics = [];
+          r.orderedIds = [];
+          if (commitIds) {
+            onReorderRef.current(commitType, commitIds);
+          }
+          setReorderUi(null);
+        },
+        prefersReducedMotion ? 10 : SETTLE_TRANSITION_MS,
+      );
     },
-    [resetReorderImmediate, stopAutoScroll],
+    [prefersReducedMotion, resetReorderImmediate, stopAutoScroll],
   );
 
   // Global pointer & non-passive touchmove listeners for reliable iOS Safari drag reorder
@@ -480,7 +1134,6 @@ export function CategoryManageDrawer({
           dy >= LONG_PRESS_MOVE_LIMIT_PX ||
           Math.hypot(dx, dy) >= LONG_PRESS_MOVE_LIMIT_PX
         ) {
-          // User started scrolling before 350ms -> cancel long press immediately
           resetReorderImmediate();
           return;
         }
@@ -509,7 +1162,6 @@ export function CategoryManageDrawer({
       }
     };
 
-    // Crucial for iOS Safari: non-passive touchmove blocks native scroll ONLY once long-press drag is active
     const handleTouchMove = (e: TouchEvent) => {
       const r = reorderRef.current;
       if (r.phase === 'dragging') {
@@ -549,23 +1201,99 @@ export function CategoryManageDrawer({
     };
   }, [rendered, resetReorderImmediate, updateDragPosition, finishReorderDrag]);
 
-  const handleRowPointerDown = useCallback(
+  const beginDragSession = useCallback(
+    (cat: Category, pointerId: number) => {
+      const r = reorderRef.current;
+      if (r.pointerId !== pointerId) return;
+
+      const scrollEl = scrollContainerRef.current;
+      const currentList = filteredRef.current;
+      if (!scrollEl || currentList.length <= 1) {
+        resetReorderImmediate();
+        return;
+      }
+
+      const containerRect = scrollEl.getBoundingClientRect();
+      const metrics: RowMetric[] = [];
+      for (const item of currentList) {
+        const el = itemRefs.current.get(item.id);
+        if (!el) {
+          resetReorderImmediate();
+          return;
+        }
+        const rect = el.getBoundingClientRect();
+        const top = rect.top - containerRect.top + scrollEl.scrollTop;
+        metrics.push({
+          id: item.id,
+          top,
+          height: rect.height,
+          centerY: top + rect.height / 2,
+        });
+      }
+
+      const actualStartIndex = metrics.findIndex((m) => m.id === cat.id);
+      if (actualStartIndex < 0) {
+        resetReorderImmediate();
+        return;
+      }
+
+      const stepHeight =
+        metrics.length > 1
+          ? Math.max(
+              metrics[actualStartIndex].height,
+              metrics[1].top - metrics[0].top,
+            )
+          : metrics[0].height;
+
+      r.phase = 'dragging';
+      r.startIndex = actualStartIndex;
+      r.targetIndex = actualStartIndex;
+      r.metrics = metrics;
+      r.orderedIds = currentList.map((c) => c.id);
+      r.stepHeight = stepHeight;
+      r.dragStartContentY =
+        r.lastClientY - containerRect.top + scrollEl.scrollTop;
+      r.minDeltaY = metrics[0].top - metrics[actualStartIndex].top - 14;
+      r.maxDeltaY =
+        metrics[metrics.length - 1].top - metrics[actualStartIndex].top + 14;
+
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.vibrate === 'function'
+      ) {
+        navigator.vibrate(12);
+      }
+
+      setOpenSwipeId(null);
+      setReorderUi({
+        phase: 'dragging',
+        draggedId: cat.id,
+        startIndex: actualStartIndex,
+        targetIndex: actualStartIndex,
+        deltaY: 0,
+        stepHeight,
+      });
+
+      startAutoScrollLoop();
+    },
+    [resetReorderImmediate, startAutoScrollLoop],
+  );
+
+  const handleRowReorderPointerDown = useCallback(
     (
       e: ReactPointerEvent<HTMLDivElement>,
       cat: Category,
       index: number,
+      immediate: boolean,
     ) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (filteredRef.current.length <= 1) return;
 
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-cat-action="true"], button, input')) {
+      if (target?.closest('button, input')) {
         return;
       }
 
-      setPendingDeleteId(null);
-
-      // If previous settle animation is finishing, flush immediately
       if (reorderRef.current.phase === 'settling') {
         return;
       }
@@ -573,96 +1301,32 @@ export function CategoryManageDrawer({
       resetReorderImmediate();
 
       const pointerId = e.pointerId;
-      const startClientX = e.clientX;
-      const startClientY = e.clientY;
-
       const r = reorderRef.current;
       r.phase = 'pending';
       r.pointerId = pointerId;
       r.catId = cat.id;
       r.startIndex = index;
       r.targetIndex = index;
-      r.startClientX = startClientX;
-      r.startClientY = startClientY;
-      r.lastClientY = startClientY;
+      r.startClientX = e.clientX;
+      r.startClientY = e.clientY;
+      r.lastClientY = e.clientY;
       r.type = activeType;
+
+      if (immediate) {
+        beginDragSession(cat, pointerId);
+        return;
+      }
 
       r.holdTimer = window.setTimeout(() => {
         if (r.phase !== 'pending' || r.pointerId !== pointerId) return;
         r.holdTimer = null;
-
-        const scrollEl = scrollContainerRef.current;
-        const currentList = filteredRef.current;
-        if (!scrollEl || currentList.length <= 1) {
-          resetReorderImmediate();
-          return;
-        }
-
-        const metrics: RowMetric[] = [];
-        for (const item of currentList) {
-          const el = itemRefs.current.get(item.id);
-          if (!el) {
-            resetReorderImmediate();
-            return;
-          }
-          metrics.push({
-            id: item.id,
-            top: el.offsetTop,
-            height: el.offsetHeight,
-            centerY: el.offsetTop + el.offsetHeight / 2,
-          });
-        }
-
-        const actualStartIndex = metrics.findIndex((m) => m.id === cat.id);
-        if (actualStartIndex < 0) {
-          resetReorderImmediate();
-          return;
-        }
-
-        const stepHeight =
-          metrics.length > 1
-            ? Math.max(
-                metrics[actualStartIndex].height + ROW_GAP_PX,
-                metrics[1].top - metrics[0].top,
-              )
-            : metrics[0].height + ROW_GAP_PX;
-
-        const containerRect = scrollEl.getBoundingClientRect();
-        r.phase = 'dragging';
-        r.startIndex = actualStartIndex;
-        r.targetIndex = actualStartIndex;
-        r.metrics = metrics;
-        r.orderedIds = currentList.map((c) => c.id);
-        r.stepHeight = stepHeight;
-        r.dragStartContentY =
-          r.lastClientY - containerRect.top + scrollEl.scrollTop;
-        r.minDeltaY = metrics[0].top - metrics[actualStartIndex].top - 14;
-        r.maxDeltaY =
-          metrics[metrics.length - 1].top - metrics[actualStartIndex].top + 14;
-
-        if (
-          typeof navigator !== 'undefined' &&
-          typeof navigator.vibrate === 'function'
-        ) {
-          navigator.vibrate(12);
-        }
-
-        setReorderUi({
-          phase: 'dragging',
-          draggedId: cat.id,
-          startIndex: actualStartIndex,
-          targetIndex: actualStartIndex,
-          deltaY: 0,
-          stepHeight,
-        });
-
-        startAutoScrollLoop();
+        beginDragSession(cat, pointerId);
       }, LONG_PRESS_MS);
     },
-    [activeType, resetReorderImmediate, startAutoScrollLoop],
+    [activeType, beginDragSession, resetReorderImmediate],
   );
 
-  // Header drag-to-dismiss handlers (only bound to top handle & header bar)
+  // Header drag-to-dismiss handlers
   const handleSheetDragDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (reorderRef.current.phase !== 'idle') return;
@@ -740,7 +1404,8 @@ export function CategoryManageDrawer({
 
   const openAddForm = () => {
     resetReorderImmediate();
-    setPendingDeleteId(null);
+    setOpenSwipeId(null);
+    setIsReorderMode(false);
     const defaultEmoji = activeType === 'expense' ? '🍴' : '💼';
     setFormName('');
     setFormIcon(defaultEmoji);
@@ -748,12 +1413,13 @@ export function CategoryManageDrawer({
     setEmojiInput('');
     isEmojiComposingRef.current = false;
     setFormError('');
+    setConfirmEditorDelete(false);
     setEditor({ kind: 'add', type: activeType });
   };
 
   const openEditForm = (cat: Category) => {
     resetReorderImmediate();
-    setPendingDeleteId(null);
+    setOpenSwipeId(null);
     const resolvedEmoji = resolveCategoryEmoji(cat.icon);
     setFormName(cat.name);
     setFormIcon(resolvedEmoji);
@@ -761,6 +1427,7 @@ export function CategoryManageDrawer({
     setEmojiInput('');
     isEmojiComposingRef.current = false;
     setFormError('');
+    setConfirmEditorDelete(false);
     setEditor({ kind: 'edit', category: cat });
   };
 
@@ -791,7 +1458,7 @@ export function CategoryManageDrawer({
     e.preventDefault();
     const trimmed = formName.trim();
     if (!trimmed) {
-      setFormError('请输入分类名称');
+      setFormError('请输入类别名称');
       return;
     }
 
@@ -803,27 +1470,41 @@ export function CategoryManageDrawer({
     }
     setEditor(null);
     setFormError('');
+    setConfirmEditorDelete(false);
   };
 
-  const handleDeleteButtonClick = (cat: Category) => {
+  const handleDeleteCategory = (cat: Category) => {
     resetReorderImmediate();
+    const sameTypeCount = categories.filter((c) => c.type === cat.type).length;
+    if (sameTypeCount <= 1) {
+      showDrawerToast('至少保留 1 个类别');
+      return false;
+    }
+
+    const usageCount = categoryUsageMap.get(cat.id) ?? 0;
+    onDeleteCategory(cat.id);
+    if (usageCount > 0) {
+      showDrawerToast(`已删除「${cat.name}」，历史账单保留为未分类`);
+    }
+    return true;
+  };
+
+  const handleSwitchType = (nextType: TransactionType) => {
+    if (nextType === activeType) return;
+    resetReorderImmediate();
+    setOpenSwipeId(null);
+    setActiveType(nextType);
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const handleToggleReorderMode = () => {
     if (filteredCategories.length <= 1) {
-      setPendingDeleteId(null);
-      showDrawerToast('至少保留 1 个分类');
+      showDrawerToast('类别少于 2 项，无需排序');
       return;
     }
-
-    if (pendingDeleteId === cat.id) {
-      const usageCount = categoryUsageMap.get(cat.id) ?? 0;
-      onDeleteCategory(cat.id);
-      setPendingDeleteId(null);
-      if (usageCount > 0) {
-        showDrawerToast(`已删除「${cat.name}」，历史账单保留为未分类`);
-      }
-      return;
-    }
-
-    setPendingDeleteId(cat.id);
+    resetReorderImmediate();
+    setOpenSwipeId(null);
+    setIsReorderMode((prev) => !prev);
   };
 
   if (!rendered) return null;
@@ -840,10 +1521,11 @@ export function CategoryManageDrawer({
     : 'translate3d(0, 100%, 0)';
 
   const isReorderingActive = reorderUi?.phase === 'dragging';
+  const activeTabIndex = activeType === 'expense' ? 0 : 1;
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center"
+      className="fixed inset-0 z-[70] flex items-end justify-center font-num"
       onClick={(e) => {
         e.stopPropagation();
         onClose();
@@ -852,58 +1534,56 @@ export function CategoryManageDrawer({
       {/* Dimmed Backdrop */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-[2px]"
+        className={`absolute inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-[2px] ${
+          isSheetDragging ? '' : 'nota-backdrop-motion'
+        }`}
         style={{
           opacity: backdropOpacity,
-          transition: isSheetDragging
-            ? 'none'
-            : `opacity ${SHEET_TRANSITION_MS}ms ${SHEET_SPRING}`,
+          transition: isSheetDragging ? 'none' : undefined,
         }}
       />
 
-      {/* Solid Surface Category Management Sheet */}
+      {/* Lightweight Auto-dismissing Toast Pill above sheet (outside transformed container so fixed positioning is viewport-exact) */}
+      <div
+        role="status"
+        aria-live="polite"
+        className={`pointer-events-none fixed left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top)+14px)] z-[80] transition-all duration-200 ease-out ${
+          drawerToast
+            ? 'opacity-100 translate-y-0 scale-100'
+            : 'opacity-0 -translate-y-2 scale-95'
+        }`}
+      >
+        {drawerToast && (
+          <div className="px-4 py-1.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[13px] font-medium shadow-[0_8px_24px_rgba(0,0,0,0.22)] whitespace-nowrap">
+            {drawerToast}
+          </div>
+        )}
+      </div>
+
+      {/* HomePage-Master Canvas Sheet (L1 #F2F2F7 / D1 #000000) */}
       <div
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
-        aria-label="分类管理"
-        onClick={(e) => {
-          e.stopPropagation();
-          if (pendingDeleteId !== null) {
-            setPendingDeleteId(null);
-          }
-        }}
-        className="relative w-full max-w-[480px] h-[82vh] max-h-[82vh] flex flex-col bg-[var(--bg-surface)] rounded-t-[32px] border-t border-[var(--border-hairline)] shadow-[0_-12px_36px_rgba(17,19,21,0.12)] dark:shadow-[0_-20px_50px_rgba(0,0,0,0.65)] text-[var(--text-primary)] will-change-transform"
+        aria-label="类别管理"
+        onClick={(e) => e.stopPropagation()}
+        className={`relative w-full max-w-[480px] h-[88vh] max-h-[88vh] flex flex-col bg-[var(--bg-canvas)] rounded-t-[34px] border-t border-[var(--border-hairline)] shadow-[0_-12px_36px_rgba(17,19,21,0.12)] dark:shadow-[0_-20px_50px_rgba(0,0,0,0.72)] text-[var(--text-primary)] will-change-transform overflow-hidden ${
+          isSheetDragging ? '' : 'nota-sheet-motion'
+        }`}
         style={{
           transform: sheetTransform,
-          transition: isSheetDragging
-            ? 'none'
-            : `transform ${SHEET_TRANSITION_MS}ms ${SHEET_SPRING}`,
+          transition: isSheetDragging ? 'none' : undefined,
         }}
       >
-        {/* Lightweight Auto-dismissing Toast Pill above sheet */}
-        <div
-          aria-live="polite"
-          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 -top-11 z-30 transition-all duration-200 ease-out ${
-            drawerToast
-              ? 'opacity-100 translate-y-0 scale-100'
-              : 'opacity-0 translate-y-2 scale-95'
-          }`}
-        >
-          {drawerToast && (
-            <div className="px-4 py-1.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[12px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.22)] whitespace-nowrap">
-              {drawerToast}
-            </div>
-          )}
-        </div>
-        {/* Top Draggable Dismiss Zone: Handle Bar + Drawer Header */}
+
+        {/* Top Draggable Dismiss Zone: Handle Bar + Minimalist iOS Top Bar */}
         <div
           onPointerDown={handleSheetDragDown}
           onPointerMove={handleSheetDragMove}
           onPointerUp={(e) => finishSheetDrag(e, false)}
           onPointerCancel={(e) => finishSheetDrag(e, true)}
           style={{ touchAction: 'none' }}
-          className="shrink-0 cursor-grab active:cursor-grabbing select-none px-4 pt-2.5 pb-2.5"
+          className="shrink-0 cursor-grab active:cursor-grabbing select-none px-4 pt-2.5 pb-2"
         >
           {/* Centered Rounded Drag Handle Bar */}
           <div className="pb-2.5 flex justify-center">
@@ -914,78 +1594,57 @@ export function CategoryManageDrawer({
           </div>
 
           {editor ? (
-            <div className="flex items-center justify-between gap-2">
+            <div className="relative flex items-center justify-center h-11 w-full">
               <button
                 type="button"
-                aria-label="返回分类列表"
+                aria-label="返回类别列表"
                 onClick={() => {
                   setEditor(null);
                   setFormError('');
+                  setConfirmEditorDelete(false);
                 }}
-                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform"
+                className="liquid-glass-circle-btn absolute left-0 top-1/2 -translate-y-1/2 before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft
+                  className="w-5 h-5 -translate-x-[0.5px]"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
               </button>
 
-              <h3 className="text-[16px] font-bold text-[var(--text-primary)] tracking-tight">
+              <h3 className="text-[17px] font-medium text-[var(--text-primary)] tracking-tight">
                 {editor.kind === 'add'
-                  ? `新增${editor.type === 'expense' ? '支出' : '收入'}分类`
-                  : '编辑分类'}
+                  ? `新建${editor.type === 'expense' ? '支出' : '收入'}类别`
+                  : '编辑类别'}
               </h3>
 
               <button
                 type="button"
-                aria-label="关闭分类管理"
+                aria-label="关闭类别管理"
                 onClick={onClose}
-                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform"
+                className="liquid-glass-circle-btn absolute right-0 top-1/2 -translate-y-1/2 before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
               >
-                <X className="w-4 h-4" />
+                <X className="w-[18px] h-[18px]" strokeWidth={2} aria-hidden="true" />
               </button>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-2">
-              <div className="w-9" aria-hidden="true" />
-
-              {/* Monochrome Segmented Toggle */}
-              <div
-                role="tablist"
-                aria-label="收支分类切换"
-                className="inline-flex items-center bg-[var(--bg-subtle)] rounded-full p-[3px]"
-              >
-                {(['expense', 'income'] as const).map((tab) => {
-                  const active = activeType === tab;
-                  return (
-                    <button
-                      key={tab}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => {
-                        if (tab === activeType) return;
-                        resetReorderImmediate();
-                        setPendingDeleteId(null);
-                        setActiveType(tab);
-                      }}
-                      className={`px-4 py-1.5 rounded-full text-[13px] leading-none transition-all duration-200 ${
-                        active
-                          ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-semibold shadow-sm'
-                          : 'text-[var(--text-secondary)] font-medium'
-                      }`}
-                    >
-                      {tab === 'expense' ? '支出' : '收入'}
-                    </button>
-                  );
-                })}
-              </div>
-
+            <div className="relative flex items-center justify-center h-11 w-full">
               <button
                 type="button"
-                aria-label="关闭分类管理"
+                aria-label="返回设置"
                 onClick={onClose}
-                className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform"
+                className="liquid-glass-circle-btn absolute left-0 top-1/2 -translate-y-1/2 before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
               >
-                <X className="w-4 h-4" />
+                <ChevronLeft
+                  className="w-5 h-5 -translate-x-[0.5px]"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
               </button>
+
+              <h3 className="text-[17px] font-medium text-[var(--text-primary)] tracking-tight">
+                类别
+              </h3>
             </div>
           )}
         </div>
@@ -996,289 +1655,387 @@ export function CategoryManageDrawer({
             onSubmit={handleSubmitForm}
             className="flex-1 min-h-0 flex flex-col"
           >
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-1 pb-4 space-y-4">
-              {/* Category Name Input */}
-              <div className="space-y-1.5">
-                <div className="text-[12px] font-medium text-[var(--text-secondary)] px-1">
-                  分类名称
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-2 pb-6 space-y-5">
+              {/* Category Name Card */}
+              <section>
+                <div className="px-4 pb-2 text-[13px] font-normal text-[var(--text-secondary)]">
+                  类别名称
                 </div>
-                <input
-                  type="text"
-                  value={formName}
-                  onChange={(e) => {
-                    setFormName(e.target.value);
-                    if (formError) setFormError('');
-                  }}
-                  placeholder={`输入${
-                    (editor.kind === 'add'
-                      ? editor.type
-                      : editor.category.type) === 'expense'
-                      ? '支出'
-                      : '收入'
-                  }分类名称`}
-                  maxLength={12}
-                  autoFocus
-                  className="w-full h-11 px-4 rounded-full bg-[var(--bg-subtle)] text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
-                />
-                {formError && (
-                  <p className="text-[12px] text-[var(--danger-text)] px-1">{formError}</p>
-                )}
-              </div>
-
-              {/* Dual Emoji Picker: Custom Preview + Native Keyboard Input + Curated Grid */}
-              <div className="space-y-3">
-                <div className="text-[12px] font-medium text-[var(--text-secondary)] px-1">
-                  选择图标
-                </div>
-
-                {/* Top Custom Preview Tile + System Emoji Keyboard Input */}
-                <div className="flex items-center gap-3">
-                  <div
-                    aria-label={`当前选中图标 ${resolveCategoryEmoji(formIcon)}`}
-                    className="w-14 h-14 rounded-[16px] squircle bg-[var(--bg-subtle)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0"
-                  >
-                    <CategoryIcon name={formIcon} className="text-[30px]" />
-                  </div>
+                <SquircleSurface radius={26} className="px-4 py-2.5">
                   <input
                     type="text"
-                    inputMode="text"
-                    value={emojiInput}
-                    onCompositionStart={() => {
-                      isEmojiComposingRef.current = true;
-                    }}
-                    onCompositionEnd={(e) => {
-                      isEmojiComposingRef.current = false;
-                      applyCustomEmojiInput(e.currentTarget.value);
-                    }}
+                    value={formName}
                     onChange={(e) => {
-                      const raw = e.target.value;
-                      if (isEmojiComposingRef.current) {
-                        setEmojiInput(raw);
+                      setFormName(e.target.value);
+                      if (formError) setFormError('');
+                    }}
+                    placeholder={`输入${
+                      (editor.kind === 'add'
+                        ? editor.type
+                        : editor.category.type) === 'expense'
+                        ? '支出'
+                        : '收入'
+                    }类别名称`}
+                    maxLength={12}
+                    autoFocus
+                    className="w-full h-10 bg-transparent text-[16px] font-normal text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+                  />
+                </SquircleSurface>
+                {formError && (
+                  <p className="text-[12.5px] text-[var(--danger-text)] px-4 pt-1.5">
+                    {formError}
+                  </p>
+                )}
+              </section>
+
+              {/* Icon Picker Card with Live HomePage-style Squircle Preview */}
+              <section>
+                <div className="px-4 pb-2 text-[13px] font-normal text-[var(--text-secondary)]">
+                  选择图标
+                </div>
+                <SquircleSurface radius={26} className="p-4 space-y-3.5">
+                  <div className="flex items-center gap-3.5">
+                    <div
+                      aria-label={`当前选中图标 ${resolveCategoryEmoji(formIcon)}`}
+                      className="category-badge-squircle w-14 h-14 rounded-[20px] flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: getCategoryBadgeBg(
+                          editor.kind === 'edit'
+                            ? editor.category.id
+                            : undefined,
+                          formIcon,
+                        ),
+                        WebkitMaskImage: PREVIEW_BADGE_MASK,
+                        maskImage: PREVIEW_BADGE_MASK,
+                        WebkitMaskSize: '100% 100%',
+                        maskSize: '100% 100%',
+                        WebkitMaskRepeat: 'no-repeat',
+                        maskRepeat: 'no-repeat',
+                      }}
+                    >
+                      <CategoryIcon name={formIcon} className="text-[28px]" />
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="text"
+                      value={emojiInput}
+                      onCompositionStart={() => {
+                        isEmojiComposingRef.current = true;
+                      }}
+                      onCompositionEnd={(e) => {
+                        isEmojiComposingRef.current = false;
+                        applyCustomEmojiInput(e.currentTarget.value);
+                      }}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (isEmojiComposingRef.current) {
+                          setEmojiInput(raw);
+                          return;
+                        }
+                        applyCustomEmojiInput(raw);
+                      }}
+                      placeholder="点此用键盘输入任意 Emoji"
+                      aria-label="自定义 Emoji 输入"
+                      autoComplete="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className="flex-1 min-w-0 h-11 px-4 rounded-full bg-[var(--bg-subtle)] text-[16px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
+                    />
+                  </div>
+
+                  {/* Curated High-Frequency Emoji Grid (6 columns x 12 rows = 72) */}
+                  <div className="grid grid-cols-6 gap-2">
+                    {CURATED_EMOJIS.map((emoji) => {
+                      const selected = resolveCategoryEmoji(formIcon) === emoji;
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          aria-label={`图标 ${emoji}`}
+                          aria-pressed={selected}
+                          onClick={() => {
+                            setFormIcon((prev) => {
+                              if (prev && prev !== emoji) {
+                                fallbackIconRef.current = prev;
+                              }
+                              return emoji;
+                            });
+                            setEmojiInput('');
+                          }}
+                          className={`h-11 rounded-[14px] squircle flex items-center justify-center transition-all duration-150 active:scale-95 ${
+                            selected
+                              ? 'bg-[var(--accent-bg)] shadow-sm'
+                              : 'bg-[var(--bg-subtle)]'
+                          }`}
+                        >
+                          <CategoryIcon name={emoji} className="text-[23px]" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </SquircleSurface>
+              </section>
+
+              {/* Non-gesture Accessible Delete Option in Edit Mode */}
+              {editor.kind === 'edit' && (
+                <SquircleSurface radius={26} clipContent>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!confirmEditorDelete) {
+                        if (
+                          categories.filter(
+                            (c) => c.type === editor.category.type,
+                          ).length <= 1
+                        ) {
+                          showDrawerToast('至少保留 1 个类别');
+                          return;
+                        }
+                        setConfirmEditorDelete(true);
                         return;
                       }
-                      applyCustomEmojiInput(raw);
+                      const deleted = handleDeleteCategory(editor.category);
+                      if (deleted) {
+                        setEditor(null);
+                        setConfirmEditorDelete(false);
+                      }
                     }}
-                    placeholder="点此用键盘输入任意 Emoji"
-                    aria-label="自定义 Emoji 输入"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    className="flex-1 min-w-0 h-11 px-4 rounded-full bg-[var(--bg-subtle)] border border-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/25"
-                  />
-                </div>
-
-                {/* Curated High-Frequency Emoji Grid (6 columns x 12 rows = 72) */}
-                <div className="grid grid-cols-6 gap-2">
-                  {CURATED_EMOJIS.map((emoji) => {
-                    const selected = resolveCategoryEmoji(formIcon) === emoji;
-                    return (
-                      <button
-                        key={emoji}
-                        type="button"
-                        aria-label={`图标 ${emoji}`}
-                        aria-pressed={selected}
-                        onClick={() => {
-                          setFormIcon((prev) => {
-                            if (prev && prev !== emoji) {
-                              fallbackIconRef.current = prev;
-                            }
-                            return emoji;
-                          });
-                          setEmojiInput('');
-                        }}
-                        className={`h-11 rounded-[14px] squircle flex items-center justify-center transition-all duration-150 active:scale-95 ${
-                          selected
-                            ? 'bg-[var(--accent-bg)] shadow-sm'
-                            : 'bg-[var(--bg-subtle)]'
-                        }`}
-                      >
-                        <CategoryIcon name={emoji} className="text-[24px]" />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                    className={`w-full min-h-[52px] px-4 py-2.5 flex items-center justify-center gap-2 text-[15.5px] font-normal transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF3B30] ${
+                      confirmEditorDelete
+                        ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white font-medium'
+                        : 'text-[#FF3B30] dark:text-[#FF453A] active:bg-black/[0.04] dark:active:bg-white/[0.06]'
+                    }`}
+                  >
+                    <Trash2 className="w-[17px] h-[17px]" strokeWidth={2} aria-hidden="true" />
+                    <span>
+                      {confirmEditorDelete ? '再次点击确认删除类别' : '删除类别'}
+                    </span>
+                  </button>
+                </SquircleSurface>
+              )}
             </div>
 
             {/* Fixed Form Action Footer */}
-            <div className="shrink-0 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+14px)] border-t border-[var(--border-hairline)] flex items-center gap-2.5">
+            <div className="shrink-0 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+14px)] border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   setEditor(null);
                   setFormError('');
+                  setConfirmEditorDelete(false);
                 }}
-                className="px-5 h-11 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[14px] font-semibold active:scale-95 transition-transform"
+                className="px-5 h-11 rounded-full bg-[var(--bg-surface)] text-[var(--text-primary)] text-[14.5px] font-medium border border-[var(--surface-border)] active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
               >
                 取消
               </button>
               <button
                 type="submit"
-                className="flex-1 h-11 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[14px] font-bold active:scale-[0.98] transition-transform"
+                className="flex-1 h-11 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[14.5px] font-medium active:scale-[0.98] transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
               >
-                {editor.kind === 'add' ? '保存分类' : '保存修改'}
+                {editor.kind === 'add' ? '保存类别' : '保存修改'}
               </button>
             </div>
           </form>
         ) : (
-          <>
-            {/* Light Drag-to-Reorder Hint */}
-            <div className="shrink-0 px-4 pb-2 flex items-center justify-between">
-              <span className="text-[12px] text-[var(--text-tertiary)]">
-                长按分类可上下拖动排序
+          <div className="relative flex-1 min-h-0 flex flex-col">
+            {/* Sub-header Row: Section Title + Sort Mode Toggle (↑↓) */}
+            <div className="shrink-0 px-5 pt-1 pb-2.5 flex items-center justify-between gap-2">
+              <span className="text-[13.5px] font-normal text-[var(--text-secondary)]">
+                {isReorderMode
+                  ? `${activeType === 'expense' ? '支出类别' : '收入类别'} · 拖动排序`
+                  : activeType === 'expense'
+                    ? '支出类别'
+                    : '收入类别'}
               </span>
-              <span className="text-[12px] text-[var(--text-tertiary)] tabular-nums">
-                共 {filteredCategories.length} 项
-              </span>
+
+              {isReorderMode ? (
+                <button
+                  type="button"
+                  onClick={handleToggleReorderMode}
+                  className="relative before:content-[''] before:absolute before:-inset-y-2 before:-inset-x-2 px-3 py-1 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[13px] font-medium active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+                >
+                  完成
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleToggleReorderMode}
+                  aria-label="调整类别顺序"
+                  aria-pressed={isReorderMode}
+                  className="relative before:content-[''] before:absolute before:-inset-2.5 w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-secondary)] active:opacity-60 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+                >
+                  <ArrowUpDown
+                    className="w-[17px] h-[17px]"
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
             </div>
 
-            {/* Scrollable Full-Pill Category List */}
+            {/* Scrollable HomePage-Style Squircle Category Card */}
             <div
               ref={scrollContainerRef}
               style={{
                 touchAction: isReorderingActive ? 'none' : 'pan-y',
               }}
-              className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-0.5 pb-4"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-0.5 pb-[calc(env(safe-area-inset-bottom)+96px)]"
             >
-              <div className="relative space-y-2">
-                {filteredCategories.map((cat, index) => {
-                  const isDragged = reorderUi?.draggedId === cat.id;
-                  const isSettlingDragged =
-                    isDragged && reorderUi?.phase === 'settling';
+              <SquircleSurface
+                radius={CATEGORY_CARD_RADIUS}
+                clipContent={!isReorderingActive}
+                className="py-[10px]"
+              >
+                <AnimatePresence initial={false}>
+                  {filteredCategories.map((cat, index) => {
+                    const isDragged = reorderUi?.draggedId === cat.id;
+                    const isSettlingDragged =
+                      isDragged && reorderUi?.phase === 'settling';
 
-                  let translateY = 0;
-                  if (reorderUi && !isDragged) {
-                    const { startIndex, targetIndex, stepHeight } = reorderUi;
-                    if (
-                      targetIndex > startIndex &&
-                      index > startIndex &&
-                      index <= targetIndex
-                    ) {
-                      translateY = -stepHeight;
-                    } else if (
-                      targetIndex < startIndex &&
-                      index >= targetIndex &&
-                      index < startIndex
-                    ) {
-                      translateY = stepHeight;
+                    let translateY = 0;
+                    if (reorderUi && !isDragged) {
+                      const { startIndex, targetIndex, stepHeight } = reorderUi;
+                      if (
+                        targetIndex > startIndex &&
+                        index > startIndex &&
+                        index <= targetIndex
+                      ) {
+                        translateY = -stepHeight;
+                      } else if (
+                        targetIndex < startIndex &&
+                        index >= targetIndex &&
+                        index < startIndex
+                      ) {
+                        translateY = stepHeight;
+                      }
                     }
-                  }
 
-                  const transformStyle = isDragged
-                    ? `translate3d(0, ${reorderUi.deltaY}px, 0) scale(${
-                        isSettlingDragged ? 1 : 1.03
-                      })`
-                    : translateY !== 0
-                      ? `translate3d(0, ${translateY}px, 0)`
-                      : 'translate3d(0, 0, 0)';
+                    const transformStyle = isDragged
+                      ? `translate3d(0, ${reorderUi.deltaY}px, 0) scale(${
+                          isSettlingDragged ? 1 : 1.02
+                        })`
+                      : translateY !== 0
+                        ? `translate3d(0, ${translateY}px, 0)`
+                        : 'translate3d(0, 0, 0)';
 
-                  const transitionStyle = isDragged
-                    ? isSettlingDragged
-                      ? `transform ${SETTLE_TRANSITION_MS}ms ${SHEET_SPRING}, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease`
-                      : 'background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease'
-                    : reorderUi
-                      ? `transform 200ms ${SHEET_SPRING}, opacity 160ms ease`
-                      : 'opacity 160ms ease, background-color 150ms ease';
+                    const transitionStyle = prefersReducedMotion
+                      ? 'none'
+                      : isDragged
+                        ? isSettlingDragged
+                          ? `transform ${SETTLE_TRANSITION_MS}ms ${SHEET_SPRING}, background-color 180ms ease, box-shadow 180ms ease`
+                          : 'background-color 160ms ease, box-shadow 160ms ease'
+                        : reorderUi
+                          ? `transform 200ms ${SHEET_SPRING}, opacity 160ms ease`
+                          : 'opacity 160ms ease';
 
+                    return (
+                      <SwipeableCategoryRow
+                        key={cat.id}
+                        cat={cat}
+                        index={index}
+                        showDivider={index > 0}
+                        isReorderMode={isReorderMode}
+                        isDragged={isDragged}
+                        isSettlingDragged={isSettlingDragged}
+                        isReorderingActive={isReorderingActive}
+                        reorderTransform={transformStyle}
+                        reorderTransition={transitionStyle}
+                        canSwipe={!isReorderMode && !isReorderingActive}
+                        isSwipeOpen={openSwipeId === cat.id}
+                        prefersReducedMotion={prefersReducedMotion}
+                        setRowRef={(el) => {
+                          if (el) {
+                            itemRefs.current.set(cat.id, el);
+                          } else {
+                            itemRefs.current.delete(cat.id);
+                          }
+                        }}
+                        onStartReorderPointerDown={handleRowReorderPointerDown}
+                        onSwipeStart={() => {
+                          resetReorderImmediate();
+                          if (openSwipeId && openSwipeId !== cat.id) {
+                            setOpenSwipeId(null);
+                          }
+                        }}
+                        onSwipeOpen={() => setOpenSwipeId(cat.id)}
+                        onSwipeClose={closeOpenSwipe}
+                        onEdit={openEditForm}
+                        onDelete={handleDeleteCategory}
+                        shouldConsumeDismissClick={shouldConsumeDismissClick}
+                      />
+                    );
+                  })}
+                </AnimatePresence>
+              </SquircleSurface>
+            </div>
+
+            {/* Delicate Bottom Scroll Edge Veil matching FloatingNav */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[calc(env(safe-area-inset-bottom)+84px)]"
+              style={{
+                background:
+                  'linear-gradient(to top, color-mix(in srgb, var(--bg-canvas) 82%, transparent) 0%, color-mix(in srgb, var(--bg-canvas) 35%, transparent) 55%, transparent 100%)',
+              }}
+            />
+
+            {/* Floating Liquid Glass Bottom Controls: [支出 | 收入] + [+ 新建] */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-[max(16px,calc(env(safe-area-inset-bottom)+10px))] z-30 px-4 flex items-center justify-between gap-3">
+              {/* Bottom-Left Floating Liquid Glass Segmented Pill */}
+              <div
+                role="tablist"
+                aria-label="收支类别切换"
+                className="liquid-glass-nav pointer-events-auto relative h-[48px] min-w-[152px] rounded-full p-[4px] grid grid-cols-2 select-none"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute z-10 top-[4px] bottom-[4px] left-[4px] w-[calc((100%-8px)/2)] will-change-transform"
+                  style={{
+                    transform: `translate3d(${activeTabIndex * 100}%, 0, 0)`,
+                    transition: prefersReducedMotion
+                      ? 'none'
+                      : `transform 320ms ${SHEET_SPRING}`,
+                  }}
+                >
+                  <div className="liquid-glass-thumb w-full h-full rounded-full" />
+                </div>
+
+                {(['expense', 'income'] as const).map((tab) => {
+                  const active = activeType === tab;
                   return (
-                    <div
-                      key={cat.id}
-                      ref={(el) => {
-                        if (el) {
-                          itemRefs.current.set(cat.id, el);
-                        } else {
-                          itemRefs.current.delete(cat.id);
-                        }
-                      }}
-                      onPointerDown={(e) => handleRowPointerDown(e, cat, index)}
-                      onContextMenu={(e) => e.preventDefault()}
-                      style={{
-                        WebkitTouchCallout: 'none',
-                        transform: transformStyle,
-                        transition: transitionStyle,
-                        zIndex: isDragged ? 30 : 1,
-                      }}
-                      className={`relative flex items-center justify-between gap-2 pl-4 pr-2.5 py-2.5 rounded-full select-none will-change-transform ${
-                        isDragged && !isSettlingDragged
-                          ? 'surface-elevated'
-                          : `bg-[var(--bg-subtle)] border border-transparent transition-colors ${
-                              isReorderingActive && !isDragged
-                                ? 'opacity-55 transition-opacity'
-                                : 'opacity-100 transition-opacity'
-                            }`
+                    <button
+                      key={tab}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => handleSwitchType(tab)}
+                      className={`relative z-20 h-full rounded-full text-[15px] leading-none flex items-center justify-center transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/25 dark:focus-visible:ring-white/35 ${
+                        active
+                          ? 'text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-secondary)] font-normal'
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1 pointer-events-none">
-                        <CategoryIcon
-                          name={cat.icon}
-                          className="w-7 text-[21px] shrink-0"
-                        />
-                        <span className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
-                          {cat.name}
-                        </span>
-                      </div>
-
-                      <div
-                        data-cat-action="true"
-                        className="flex items-center gap-2.5 shrink-0"
-                      >
-                        <button
-                          type="button"
-                          data-cat-action="true"
-                          aria-label={`编辑${cat.name}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openEditForm(cat);
-                          }}
-                          className="w-9 h-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-all"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          data-cat-action="true"
-                          aria-label={
-                            pendingDeleteId === cat.id
-                              ? `再次点击确认删除${cat.name}`
-                              : `删除${cat.name}`
-                          }
-                          aria-pressed={pendingDeleteId === cat.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteButtonClick(cat);
-                          }}
-                          className={`w-9 h-9 rounded-full border flex items-center justify-center active:scale-95 transition-all duration-200 ease-out ${
-                            pendingDeleteId === cat.id
-                              ? 'bg-[var(--danger-bg)] border-[var(--danger-bg)] text-white shadow-sm'
-                              : filteredCategories.length <= 1
-                                ? 'bg-[var(--danger-soft)] border-transparent text-[var(--danger-text)] opacity-45'
-                                : 'bg-[var(--danger-soft)] border-transparent text-[var(--danger-text)]'
-                          }`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
+                      {tab === 'expense' ? '支出' : '收入'}
+                    </button>
                   );
                 })}
               </div>
-            </div>
 
-            {/* Fixed Bottom Action Button (with safe-area inset) */}
-            <div className="shrink-0 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+14px)] border-t border-[var(--border-hairline)]">
+              {/* Bottom-Right Floating Liquid Glass "+ 新建" Pill */}
               <button
                 type="button"
                 onClick={openAddForm}
-                className="w-full h-11 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[14px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+                className="liquid-glass-nav relative pointer-events-auto h-[48px] px-5 rounded-full inline-flex items-center justify-center gap-1.5 text-[15px] font-medium text-[var(--text-primary)] active:scale-95 transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
               >
-                <Plus className="w-4 h-4" strokeWidth={2.5} />
-                <span>
-                  新增{activeType === 'expense' ? '支出' : '收入'}分类
-                </span>
+                <Plus
+                  className="w-[18px] h-[18px] shrink-0"
+                  strokeWidth={2.2}
+                  aria-hidden="true"
+                />
+                <span>新建</span>
               </button>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>
