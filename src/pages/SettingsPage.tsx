@@ -451,7 +451,7 @@ export function SettingsPage({
                 确认覆盖恢复以下备份？
               </h3>
               <p className="text-[13px] font-normal text-[var(--text-secondary)]">
-                当前本地账单、分类与预算将被此备份文件替换。
+                当前本地账单、分类、预算、储蓄与债务将被此备份文件替换。
               </p>
             </div>
 
@@ -480,6 +480,22 @@ export function SettingsPage({
                   {pendingBackup.budgets?.length ?? 0} 条
                 </span>
               </div>
+              {(pendingBackup.savingsGoals?.length ?? 0) > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <span>储蓄目标</span>
+                  <span className="text-[var(--text-primary)]">
+                    {pendingBackup.savingsGoals?.length ?? 0} 个
+                  </span>
+                </div>
+              )}
+              {(pendingBackup.debtItems?.length ?? 0) > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <span>债务记录</span>
+                  <span className="text-[var(--text-primary)]">
+                    {pendingBackup.debtItems?.length ?? 0} 笔
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border-hairline)]">
                 <span>导出时间</span>
                 <span className="text-[var(--text-primary)] text-right">

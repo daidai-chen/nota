@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import { CalendarRange, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import type {
   BudgetCycle,
   BudgetRule,
@@ -37,6 +37,7 @@ export interface BudgetDetailDrawerProps {
   onEditRule: (rule: BudgetRule) => void;
   onDeleteRule: (ruleId: string) => void;
   onCreateRuleFromCycle: (cycleRule: BudgetRule) => void;
+  onManageCycles?: () => void;
   onEditTransaction: (tx: Transaction) => void;
   onDuplicateTransaction: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => void;
@@ -44,10 +45,10 @@ export interface BudgetDetailDrawerProps {
 
 const ARC_CX = 130;
 const ARC_CY = 122;
-const ARC_RADIUS = 92;
+const ARC_RADIUS = 93;
 const ARC_START_DEG = 150;
 const ARC_SWEEP_DEG = 240;
-const ARC_STROKE = 11;
+const ARC_STROKE = 16;
 
 const HEADER_BADGE_SIZE = 28;
 const HEADER_BADGE_RADIUS = 10;
@@ -126,9 +127,9 @@ function BudgetArcGauge({
   const tx = -uy;
   const ty = ux;
 
-  const tipR = ARC_RADIUS + 9.5;
-  const baseR = ARC_RADIUS + 17.5;
-  const halfBase = 4.6;
+  const tipR = ARC_RADIUS + 12;
+  const baseR = ARC_RADIUS + 20.5;
+  const halfBase = 5.2;
 
   const pTipX = ARC_CX + ux * tipR;
   const pTipY = ARC_CY + uy * tipR;
@@ -235,6 +236,7 @@ export function BudgetDetailDrawer({
   onEditRule,
   onDeleteRule,
   onCreateRuleFromCycle,
+  onManageCycles,
   onEditTransaction,
   onDuplicateTransaction,
   onDeleteTransaction,
@@ -508,13 +510,13 @@ export function BudgetDetailDrawer({
   const periodPillOverlay =
     activeRule && snapshot ? (
       <div className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+14px)] z-30 flex justify-center px-4">
-        <div className="pointer-events-auto max-w-full">
+        <div className="pointer-events-auto max-w-full flex items-center gap-2">
           {isOneTimeCustomRange ? (
             <div
               aria-label={`自定义预算周期 ${snapshot.periodLabel}`}
               className="nota-glass-pill h-[46px] rounded-full px-5 inline-flex items-center justify-center max-w-full"
             >
-              <span className="text-[14.5px] font-medium text-[var(--text-primary)] tracking-tight tabular-nums truncate max-w-[240px]">
+              <span className="text-[14.5px] font-medium text-[var(--text-primary)] tracking-tight tabular-nums truncate max-w-[216px]">
                 {snapshot.periodLabel}
               </span>
             </div>
@@ -530,9 +532,30 @@ export function BudgetDetailDrawer({
               prevAriaLabel="上一周期"
               nextAriaLabel="下一周期"
               minWidthClassName="min-w-[148px]"
-              maxWidthClassName="max-w-[232px]"
+              maxWidthClassName="max-w-[220px]"
               labelClassName="text-[14px] font-medium"
             />
+          )}
+
+          {onManageCycles && (
+            <motion.button
+              type="button"
+              aria-label="管理生活费周期"
+              onClick={() => {
+                setMenuOpen(false);
+                setConfirmDelete(false);
+                onManageCycles();
+              }}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+              className="nota-glass-orb w-[46px] h-[46px] rounded-full flex items-center justify-center text-[var(--text-primary)] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+            >
+              <CalendarRange
+                className="w-[18px] h-[18px]"
+                strokeWidth={1.9}
+                aria-hidden="true"
+              />
+            </motion.button>
           )}
         </div>
       </div>

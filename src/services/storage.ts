@@ -5,8 +5,14 @@ import {
   type BudgetPeriod,
   type BudgetRule,
   type Category,
+  type DebtDirection,
+  type DebtItem,
+  type DebtMode,
+  type DebtRecord,
   type LedgerBackupData,
   type LedgerState,
+  type SavingsGoal,
+  type SavingsRecord,
   type Transaction,
   type TransactionType,
 } from '../types/ledger';
@@ -26,6 +32,8 @@ const KEYS = {
   categories: `${PREFIX}categories`,
   transactions: `${PREFIX}transactions`,
   budgets: `${PREFIX}budgets`,
+  savings: `${PREFIX}savings`,
+  debts: `${PREFIX}debts`,
   activeCycleId: `${PREFIX}active_cycle_id`,
   lastBackupAt: `${PREFIX}last_backup_at`,
   hiddenNotes: `${PREFIX}hidden_notes`,
@@ -102,6 +110,243 @@ function parseBudgetRule(raw: unknown): BudgetRule | null {
   };
 }
 
+function parseSavingsRecord(raw: unknown): SavingsRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !r.id.trim()) return null;
+  if (r.type !== 'deposit' && r.type !== 'withdraw') return null;
+  if (
+    typeof r.amount !== 'number' ||
+    !Number.isFinite(r.amount) ||
+    r.amount <= 0
+  ) {
+    return null;
+  }
+  if (typeof r.date !== 'string' || !isValidDateString(r.date)) return null;
+
+  const note =
+    typeof r.note === 'string' && r.note.trim().length > 0
+      ? r.note.trim()
+      : undefined;
+
+  return {
+    id: r.id,
+    type: r.type,
+    amount: roundMoney(r.amount),
+    date: r.date,
+    ...(note ? { note } : {}),
+    createdAt:
+      typeof r.createdAt === 'number' && Number.isFinite(r.createdAt)
+        ? r.createdAt
+        : Date.now(),
+  };
+}
+
+function parseSavingsGoal(raw: unknown): SavingsGoal | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const g = raw as Record<string, unknown>;
+  if (typeof g.id !== 'string' || !g.id.trim()) return null;
+  if (typeof g.name !== 'string' || !g.name.trim()) return null;
+  if (
+    typeof g.targetAmount !== 'number' ||
+    !Number.isFinite(g.targetAmount) ||
+    g.targetAmount <= 0
+  ) {
+    return null;
+  }
+  if (!Array.isArray(g.records)) return null;
+
+  const records: SavingsRecord[] = [];
+  for (const rec of g.records) {
+    const parsed = parseSavingsRecord(rec);
+    if (!parsed) return null;
+    records.push(parsed);
+  }
+
+  let deadline: string | undefined;
+  if (g.deadline !== undefined && g.deadline !== null && g.deadline !== '') {
+    if (typeof g.deadline !== 'string' || !isValidDateString(g.deadline)) {
+      return null;
+    }
+    deadline = g.deadline;
+  }
+
+  const rawEmoji = typeof g.emoji === 'string' ? g.emoji.trim() : '';
+  const emoji = rawEmoji
+    ? (extractLatestEmoji(rawEmoji) ?? '🎯')
+    : '🎯';
+
+  return {
+    id: g.id,
+    name: g.name.trim(),
+    emoji,
+    targetAmount: roundMoney(g.targetAmount),
+    ...(deadline ? { deadline } : {}),
+    records,
+    createdAt:
+      typeof g.createdAt === 'number' && Number.isFinite(g.createdAt)
+        ? g.createdAt
+        : Date.now(),
+  };
+}
+
+function parseDebtRecord(raw: unknown): DebtRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !r.id.trim()) return null;
+  if (
+    typeof r.amount !== 'number' ||
+    !Number.isFinite(r.amount) ||
+    r.amount <= 0
+  ) {
+    return null;
+  }
+  if (typeof r.date !== 'string' || !isValidDateString(r.date)) return null;
+
+  let installmentNumber: number | undefined;
+  if (r.installmentNumber !== undefined && r.installmentNumber !== null) {
+    if (
+      typeof r.installmentNumber !== 'number' ||
+      !Number.isFinite(r.installmentNumber) ||
+      r.installmentNumber < 1
+    ) {
+      return null;
+    }
+    installmentNumber = Math.floor(r.installmentNumber);
+  }
+
+  const note =
+    typeof r.note === 'string' && r.note.trim().length > 0
+      ? r.note.trim()
+      : undefined;
+  const linkedTransactionId =
+    typeof r.linkedTransactionId === 'string' &&
+    r.linkedTransactionId.trim().length > 0
+      ? r.linkedTransactionId.trim()
+      : undefined;
+
+  return {
+    id: r.id,
+    amount: roundMoney(r.amount),
+    date: r.date,
+    ...(installmentNumber !== undefined ? { installmentNumber } : {}),
+    ...(note ? { note } : {}),
+    ...(linkedTransactionId ? { linkedTransactionId } : {}),
+    createdAt:
+      typeof r.createdAt === 'number' && Number.isFinite(r.createdAt)
+        ? r.createdAt
+        : Date.now(),
+  };
+}
+
+function parseDebtItem(raw: unknown): DebtItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const d = raw as Record<string, unknown>;
+  if (typeof d.id !== 'string' || !d.id.trim()) return null;
+  if (d.direction !== 'payable' && d.direction !== 'receivable') return null;
+  if (d.mode !== 'installment' && d.mode !== 'flexible') return null;
+  if (typeof d.name !== 'string' || !d.name.trim()) return null;
+  if (
+    typeof d.totalAmount !== 'number' ||
+    !Number.isFinite(d.totalAmount) ||
+    d.totalAmount <= 0
+  ) {
+    return null;
+  }
+  if (!Array.isArray(d.records)) return null;
+
+  const records: DebtRecord[] = [];
+  for (const rec of d.records) {
+    const parsed = parseDebtRecord(rec);
+    if (!parsed) return null;
+    records.push(parsed);
+  }
+
+  const direction: DebtDirection = d.direction;
+  const mode: DebtMode = d.mode;
+
+  let totalInstallments: number | undefined;
+  if (d.totalInstallments !== undefined && d.totalInstallments !== null) {
+    if (
+      typeof d.totalInstallments !== 'number' ||
+      !Number.isFinite(d.totalInstallments) ||
+      d.totalInstallments < 1
+    ) {
+      return null;
+    }
+    totalInstallments = Math.floor(d.totalInstallments);
+  }
+  if (mode === 'installment' && totalInstallments === undefined) {
+    return null;
+  }
+
+  let initialPaidInstallments: number | undefined;
+  if (
+    d.initialPaidInstallments !== undefined &&
+    d.initialPaidInstallments !== null
+  ) {
+    if (
+      typeof d.initialPaidInstallments !== 'number' ||
+      !Number.isFinite(d.initialPaidInstallments) ||
+      d.initialPaidInstallments < 0
+    ) {
+      return null;
+    }
+    const floored = Math.floor(d.initialPaidInstallments);
+    initialPaidInstallments =
+      totalInstallments !== undefined
+        ? Math.min(floored, totalInstallments)
+        : floored;
+  }
+
+  let dueDay: number | undefined;
+  if (d.dueDay !== undefined && d.dueDay !== null) {
+    if (
+      typeof d.dueDay !== 'number' ||
+      !Number.isFinite(d.dueDay) ||
+      d.dueDay < 1 ||
+      d.dueDay > 31
+    ) {
+      return null;
+    }
+    dueDay = Math.floor(d.dueDay);
+  }
+
+  let dueDate: string | undefined;
+  if (d.dueDate !== undefined && d.dueDate !== null && d.dueDate !== '') {
+    if (typeof d.dueDate !== 'string' || !isValidDateString(d.dueDate)) {
+      return null;
+    }
+    dueDate = d.dueDate;
+  }
+
+  const fallbackEmoji = direction === 'payable' ? '💳' : '🤝';
+  const rawEmoji = typeof d.emoji === 'string' ? d.emoji.trim() : '';
+  const emoji = rawEmoji
+    ? (extractLatestEmoji(rawEmoji) ?? fallbackEmoji)
+    : fallbackEmoji;
+
+  return {
+    id: d.id,
+    direction,
+    mode,
+    name: d.name.trim(),
+    emoji,
+    totalAmount: roundMoney(d.totalAmount),
+    ...(totalInstallments !== undefined ? { totalInstallments } : {}),
+    ...(initialPaidInstallments !== undefined
+      ? { initialPaidInstallments }
+      : {}),
+    ...(dueDay !== undefined ? { dueDay } : {}),
+    ...(dueDate ? { dueDate } : {}),
+    records,
+    createdAt:
+      typeof d.createdAt === 'number' && Number.isFinite(d.createdAt)
+        ? d.createdAt
+        : Date.now(),
+  };
+}
+
 export interface StorageAdapter {
   loadState(): Promise<LedgerState>;
   saveCycles(cycles: BudgetCycle[]): Promise<void>;
@@ -109,6 +354,10 @@ export interface StorageAdapter {
   saveTransactions(transactions: Transaction[]): Promise<void>;
   loadBudgets(): Promise<BudgetRule[]>;
   saveBudgets(budgets: BudgetRule[]): Promise<void>;
+  loadSavingsGoals(): Promise<SavingsGoal[]>;
+  saveSavingsGoals(goals: SavingsGoal[]): Promise<void>;
+  loadDebtItems(): Promise<DebtItem[]>;
+  saveDebtItems(items: DebtItem[]): Promise<void>;
   saveActiveCycleId(activeCycleId: string | null): Promise<void>;
   saveLastBackupAt(isoDate: string): Promise<void>;
   loadHiddenNotes(): Promise<HiddenNotesMap>;
@@ -315,6 +564,34 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
     }
   }
 
+  const savingsGoals: SavingsGoal[] = [];
+  if (obj.savingsGoals !== undefined && obj.savingsGoals !== null) {
+    if (!Array.isArray(obj.savingsGoals)) {
+      return { ok: false, error: '备份文件的 savingsGoals 字段必须是数组' };
+    }
+    for (let i = 0; i < obj.savingsGoals.length; i++) {
+      const parsedGoal = parseSavingsGoal(obj.savingsGoals[i]);
+      if (!parsedGoal) {
+        return { ok: false, error: `第 ${i + 1} 条储蓄目标数据格式无效` };
+      }
+      savingsGoals.push(parsedGoal);
+    }
+  }
+
+  const debtItems: DebtItem[] = [];
+  if (obj.debtItems !== undefined && obj.debtItems !== null) {
+    if (!Array.isArray(obj.debtItems)) {
+      return { ok: false, error: '备份文件的 debtItems 字段必须是数组' };
+    }
+    for (let i = 0; i < obj.debtItems.length; i++) {
+      const parsedDebt = parseDebtItem(obj.debtItems[i]);
+      if (!parsedDebt) {
+        return { ok: false, error: `第 ${i + 1} 条债务数据格式无效` };
+      }
+      debtItems.push(parsedDebt);
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -331,6 +608,8 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
       categories: categories.length > 0 ? categories : [...DEFAULT_CATEGORIES],
       transactions,
       budgets,
+      savingsGoals,
+      debtItems,
     },
   };
 }
@@ -662,6 +941,8 @@ export class LocalStorageAdapter implements StorageAdapter {
 
     const transactions = safeReadJSON<Transaction[]>(KEYS.transactions, []);
     const budgets = await this.loadBudgets();
+    const savingsGoals = await this.loadSavingsGoals();
+    const debtItems = await this.loadDebtItems();
     const storedActiveId = safeReadJSON<string | null>(KEYS.activeCycleId, null);
     const activeCycleId =
       storedActiveId && cycles.some((c) => c.id === storedActiveId)
@@ -677,6 +958,8 @@ export class LocalStorageAdapter implements StorageAdapter {
       categories,
       transactions,
       budgets,
+      savingsGoals,
+      debtItems,
       lastBackupAt,
     };
   }
@@ -706,6 +989,36 @@ export class LocalStorageAdapter implements StorageAdapter {
 
   async saveBudgets(budgets: BudgetRule[]): Promise<void> {
     safeWriteJSON(KEYS.budgets, budgets);
+  }
+
+  async loadSavingsGoals(): Promise<SavingsGoal[]> {
+    const raw = safeReadJSON<unknown>(KEYS.savings, []);
+    if (!Array.isArray(raw)) return [];
+    const list: SavingsGoal[] = [];
+    for (const item of raw) {
+      const parsed = parseSavingsGoal(item);
+      if (parsed) list.push(parsed);
+    }
+    return list;
+  }
+
+  async saveSavingsGoals(goals: SavingsGoal[]): Promise<void> {
+    safeWriteJSON(KEYS.savings, goals);
+  }
+
+  async loadDebtItems(): Promise<DebtItem[]> {
+    const raw = safeReadJSON<unknown>(KEYS.debts, []);
+    if (!Array.isArray(raw)) return [];
+    const list: DebtItem[] = [];
+    for (const item of raw) {
+      const parsed = parseDebtItem(item);
+      if (parsed) list.push(parsed);
+    }
+    return list;
+  }
+
+  async saveDebtItems(items: DebtItem[]): Promise<void> {
+    safeWriteJSON(KEYS.debts, items);
   }
 
   async saveActiveCycleId(activeCycleId: string | null): Promise<void> {
@@ -756,6 +1069,8 @@ export class LocalStorageAdapter implements StorageAdapter {
       categories: state.categories,
       transactions: state.transactions,
       budgets: state.budgets,
+      savingsGoals: state.savingsGoals,
+      debtItems: state.debtItems,
     };
   }
 
@@ -774,12 +1089,16 @@ export class LocalStorageAdapter implements StorageAdapter {
     }
     const clean = validation.data;
     const cleanBudgets = clean.budgets ?? [];
+    const cleanSavingsGoals = clean.savingsGoals ?? [];
+    const cleanDebtItems = clean.debtItems ?? [];
     const backupTimestamp = clean.lastBackupAt ?? new Date().toISOString();
 
     await this.saveCycles(clean.cycles);
     await this.saveCategories(clean.categories);
     await this.saveTransactions(clean.transactions);
     await this.saveBudgets(cleanBudgets);
+    await this.saveSavingsGoals(cleanSavingsGoals);
+    await this.saveDebtItems(cleanDebtItems);
     await this.saveActiveCycleId(clean.activeCycleId);
     await this.saveLastBackupAt(backupTimestamp);
 
@@ -789,6 +1108,8 @@ export class LocalStorageAdapter implements StorageAdapter {
       categories: clean.categories,
       transactions: clean.transactions,
       budgets: cleanBudgets,
+      savingsGoals: cleanSavingsGoals,
+      debtItems: cleanDebtItems,
       lastBackupAt: backupTimestamp,
     };
   }
@@ -802,6 +1123,22 @@ export function loadBudgets(): Promise<BudgetRule[]> {
 
 export function saveBudgets(budgets: BudgetRule[]): Promise<void> {
   return ledgerStorage.saveBudgets(budgets);
+}
+
+export function loadSavingsGoals(): Promise<SavingsGoal[]> {
+  return ledgerStorage.loadSavingsGoals();
+}
+
+export function saveSavingsGoals(goals: SavingsGoal[]): Promise<void> {
+  return ledgerStorage.saveSavingsGoals(goals);
+}
+
+export function loadDebtItems(): Promise<DebtItem[]> {
+  return ledgerStorage.loadDebtItems();
+}
+
+export function saveDebtItems(items: DebtItem[]): Promise<void> {
+  return ledgerStorage.saveDebtItems(items);
 }
 
 export function generateId(prefix: string): string {

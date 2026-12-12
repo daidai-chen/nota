@@ -426,7 +426,7 @@ export function CategoryDistributionCard({
                   key={item.categoryId}
                   type="button"
                   onClick={() => onSelectCategory(item.categoryId, activeType)}
-                  className={`relative w-full text-left px-[18px] py-2.5 flex items-center gap-3.5 active:opacity-65 transition-all duration-150 ${
+                  className={`relative w-full text-left px-[18px] py-3 flex items-center gap-3.5 active:opacity-65 transition-all duration-150 ${
                     isHighlighted ? 'bg-[var(--bg-subtle)]/65' : ''
                   }`}
                 >
@@ -452,9 +452,9 @@ export function CategoryDistributionCard({
                     />
                   </div>
 
-                  {/* Middle: HomePage-matched Semibold Category Name + Percent + Monochrome Step Thin Progress Bar */}
+                  {/* Middle: HomePage-matched Semibold Category Name + Percent + 10px Recessed Monochrome Step Bar */}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-baseline gap-2 mb-1.5 min-w-0">
+                    <div className="flex items-baseline gap-2 min-w-0">
                       <span className="text-[16px] font-semibold text-[var(--text-primary)] truncate leading-snug">
                         {catName}
                       </span>
@@ -462,14 +462,25 @@ export function CategoryDistributionCard({
                         {item.percentLabel}%
                       </span>
                     </div>
-                    <div className="h-[4px] w-full rounded-full bg-[var(--track-bg)] overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none"
-                        style={{
-                          width: `${Math.max(3, Math.min(100, item.rawPercent))}%`,
-                          backgroundColor: sliceFill,
-                        }}
-                      />
+                    <div className="mt-2 nota-progress-track h-[10px] w-full rounded-full overflow-hidden">
+                      {(() => {
+                        const isDarkTopRank =
+                          resolvedTheme === 'dark' &&
+                          sliceFill.toUpperCase() === '#FFFFFF';
+                        return (
+                          <div
+                            className={`h-full min-w-[10px] rounded-full transition-all duration-300 motion-reduce:transition-none ${
+                              isDarkTopRank ? 'nota-progress-fill-compact' : ''
+                            }`}
+                            style={{
+                              width: `${Math.max(3, Math.min(100, item.rawPercent))}%`,
+                              ...(isDarkTopRank
+                                ? {}
+                                : { backgroundColor: sliceFill }),
+                            }}
+                          />
+                        );
+                      })()}
                     </div>
                   </div>
 

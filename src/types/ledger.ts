@@ -43,6 +43,54 @@ export interface BudgetRule {
   createdAt: number;
 }
 
+export interface SavingsRecord {
+  id: string;
+  type: 'deposit' | 'withdraw';
+  amount: number;
+  date: string; // "YYYY-MM-DD"
+  note?: string;
+  createdAt: number;
+}
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  emoji: string;
+  targetAmount: number;
+  deadline?: string; // optional "YYYY-MM-DD"
+  records: SavingsRecord[];
+  createdAt: number;
+}
+
+export type DebtDirection = 'payable' | 'receivable';
+
+export type DebtMode = 'installment' | 'flexible';
+
+export interface DebtRecord {
+  id: string;
+  amount: number;
+  date: string; // "YYYY-MM-DD"
+  installmentNumber?: number;
+  note?: string;
+  linkedTransactionId?: string;
+  createdAt: number;
+}
+
+export interface DebtItem {
+  id: string;
+  direction: DebtDirection;
+  mode: DebtMode;
+  name: string;
+  emoji: string;
+  totalAmount: number;
+  totalInstallments?: number;
+  initialPaidInstallments?: number;
+  dueDay?: number; // 1~31
+  dueDate?: string; // optional "YYYY-MM-DD"
+  records: DebtRecord[];
+  createdAt: number;
+}
+
 export interface LedgerBackupData {
   schemaVersion: 1;
   exportedAt: string;
@@ -53,6 +101,8 @@ export interface LedgerBackupData {
   categories: Category[];
   transactions: Transaction[];
   budgets?: BudgetRule[];
+  savingsGoals?: SavingsGoal[];
+  debtItems?: DebtItem[];
 }
 
 export interface LedgerState {
@@ -61,6 +111,8 @@ export interface LedgerState {
   categories: Category[];
   transactions: Transaction[];
   budgets: BudgetRule[];
+  savingsGoals: SavingsGoal[];
+  debtItems: DebtItem[];
   lastBackupAt?: string;
 }
 

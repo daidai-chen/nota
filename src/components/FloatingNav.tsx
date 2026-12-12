@@ -115,7 +115,7 @@ function StatsNavIcon({ className, active = false }: NavIconProps) {
   );
 }
 
-function BudgetNavIcon({ className, active = false }: NavIconProps) {
+function PlanningNavIcon({ className, active = false }: NavIconProps) {
   if (active) {
     return (
       <svg
@@ -124,30 +124,10 @@ function BudgetNavIcon({ className, active = false }: NavIconProps) {
         className={className}
         aria-hidden="true"
       >
-        <path
-          d="M4.6 5.95Q12 4.1 19.4 5.95"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
-        <path
-          d="M12 5.2V18.6"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
-        <path
-          d="M3.4 13.2 5.8 6.1 8.2 13.2M15.8 13.2 18.2 6.1 20.6 13.2"
-          stroke="currentColor"
-          strokeWidth={1.35}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          fill="currentColor"
-          fillRule="evenodd"
-          d="M2.55 13.15h6.5a3.25 3.1 0 0 1-6.5 0ZM14.95 13.15h6.5a3.25 3.1 0 0 1-6.5 0ZM7.3 19.95h9.4a1.6 1.6 0 0 0-1.6-1.6H8.9a1.6 1.6 0 0 0-1.6 1.6Z"
-        />
+        <rect x="3.6" y="3.6" width="7" height="7" rx="2.1" fill="currentColor" />
+        <rect x="13.4" y="3.6" width="7" height="7" rx="2.1" fill="currentColor" />
+        <rect x="3.6" y="13.4" width="7" height="7" rx="2.1" fill="currentColor" />
+        <rect x="13.4" y="13.4" width="7" height="7" rx="2.1" fill="currentColor" />
       </svg>
     );
   }
@@ -163,13 +143,10 @@ function BudgetNavIcon({ className, active = false }: NavIconProps) {
       className={className}
       aria-hidden="true"
     >
-      <path d="M4.8 5.95Q12 4.15 19.2 5.95" />
-      <path d="M12 5.15V19" />
-      <path d="M8.1 19h7.8" />
-      <path d="M3.35 13.3 5.8 6.15 8.25 13.3" strokeWidth={1.35} />
-      <path d="M15.75 13.3 18.2 6.15 20.65 13.3" strokeWidth={1.35} />
-      <path d="M3.25 13.45a2.55 2.4 0 0 0 5.1 0" />
-      <path d="M15.65 13.45a2.55 2.4 0 0 0 5.1 0" />
+      <rect x="3.6" y="3.6" width="7.1" height="7.1" rx="2.1" />
+      <rect x="13.3" y="3.6" width="7.1" height="7.1" rx="2.1" />
+      <rect x="3.6" y="13.3" width="7.1" height="7.1" rx="2.1" />
+      <rect x="13.3" y="13.3" width="7.1" height="7.1" rx="2.1" />
     </svg>
   );
 }
@@ -232,7 +209,7 @@ interface TabSlot {
 const TAB_SLOTS: readonly TabSlot[] = [
   { slotIndex: 0, id: 'home', label: '明细', icon: HomeNavIcon },
   { slotIndex: 1, id: 'stats', label: '统计', icon: StatsNavIcon },
-  { slotIndex: 2, id: 'budget', label: '预算', icon: BudgetNavIcon },
+  { slotIndex: 2, id: 'budget', label: '规划', icon: PlanningNavIcon },
   { slotIndex: 3, id: 'settings', label: '设置', icon: SettingsNavIcon },
 ];
 

@@ -4,10 +4,17 @@ import type {
   BudgetPeriod,
   BudgetRule,
   Category,
+  DebtDirection,
+  DebtItem,
+  DebtMode,
+  DebtRecord,
   LedgerBackupData,
+  SavingsGoal,
+  SavingsRecord,
   Transaction,
   TransactionType,
 } from './types/ledger';
+import { findDefaultDebtSyncCategory } from './core/debts';
 import { formatCycleRangeName, getTodayDateString } from './core/budget';
 import {
   hasValidCustomCycleDates,
@@ -95,6 +102,8 @@ export function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<BudgetRule[]>([]);
+  const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
+  const [debtItems, setDebtItems] = useState<DebtItem[]>([]);
   const [hiddenNotes, setHiddenNotes] = useState<HiddenNotesMap>({});
   const [lastBackupAt, setLastBackupAt] = useState<string | undefined>(
     undefined,
@@ -123,6 +132,8 @@ export function App() {
       setCategories(state.categories);
       setTransactions(state.transactions);
       setBudgets(state.budgets);
+      setSavingsGoals(state.savingsGoals);
+      setDebtItems(state.debtItems);
       setHiddenNotes(loadedHiddenNotes);
       setLastBackupAt(state.lastBackupAt);
       const hasCycles = hasAnyCycleHistory(state.cycles, state.budgets);
@@ -344,6 +355,272 @@ export function App() {
     });
   }, []);
 
+  // SavingsGoal CRUD
+  const handleSaveSavingsGoal = useCallback(
+    (payload: {
+      id?: string;
+      name: string;
+      emoji: string;
+      targetAmount: number;
+      deadline?: string;
+    }) => {
+      setSavingsGoals((prev) => {
+        let next: SavingsGoal[];
+        if (payload.id) {
+          next = prev.map((g) =>
+            g.id === payload.id
+              ? {
+                  ...g,
+                  name: payload.name,
+                  emoji: payload.emoji,
+                  targetAmount: payload.targetAmount,
+                  deadline: payload.deadline,
+                }
+              : g,
+          );
+        } else {
+          const created: SavingsGoal = {
+            id: generateId('sg'),
+            name: payload.name,
+            emoji: payload.emoji,
+            targetAmount: payload.targetAmount,
+            ...(payload.deadline ? { deadline: payload.deadline } : {}),
+            records: [],
+            createdAt: Date.now(),
+          };
+          next = [created, ...prev];
+        }
+        void ledgerStorage.saveSavingsGoals(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleDeleteSavingsGoal = useCallback((goalId: string) => {
+    setSavingsGoals((prev) => {
+      const next = prev.filter((g) => g.id !== goalId);
+      void ledgerStorage.saveSavingsGoals(next);
+      return next;
+    });
+  }, []);
+
+  const handleAddSavingsRecord = useCallback(
+    (
+      goalId: string,
+      payload: {
+        type: 'deposit' | 'withdraw';
+        amount: number;
+        date: string;
+        note?: string;
+      },
+    ) => {
+      const record: SavingsRecord = {
+        id: generateId('sr'),
+        type: payload.type,
+        amount: payload.amount,
+        date: payload.date,
+        ...(payload.note ? { note: payload.note } : {}),
+        createdAt: Date.now(),
+      };
+      setSavingsGoals((prev) => {
+        const next = prev.map((g) =>
+          g.id === goalId ? { ...g, records: [record, ...g.records] } : g,
+        );
+        void ledgerStorage.saveSavingsGoals(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleDeleteSavingsRecord = useCallback(
+    (goalId: string, recordId: string) => {
+      setSavingsGoals((prev) => {
+        const next = prev.map((g) =>
+          g.id === goalId
+            ? { ...g, records: g.records.filter((r) => r.id !== recordId) }
+            : g,
+        );
+        void ledgerStorage.saveSavingsGoals(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  // DebtItem CRUD
+  const handleSaveDebtItem = useCallback(
+    (payload: {
+      id?: string;
+      direction: DebtDirection;
+      mode: DebtMode;
+      name: string;
+      emoji: string;
+      totalAmount: number;
+      totalInstallments?: number;
+      initialPaidInstallments?: number;
+      dueDay?: number;
+      dueDate?: string;
+    }) => {
+      setDebtItems((prev) => {
+        let next: DebtItem[];
+        if (payload.id) {
+          next = prev.map((d) =>
+            d.id === payload.id
+              ? {
+                  id: d.id,
+                  direction: payload.direction,
+                  mode: payload.mode,
+                  name: payload.name,
+                  emoji: payload.emoji,
+                  totalAmount: payload.totalAmount,
+                  ...(payload.mode === 'installment'
+                    ? {
+                        totalInstallments: payload.totalInstallments,
+                        initialPaidInstallments:
+                          payload.initialPaidInstallments ?? 0,
+                        ...(payload.dueDay !== undefined
+                          ? { dueDay: payload.dueDay }
+                          : {}),
+                      }
+                    : {
+                        ...(payload.dueDate
+                          ? { dueDate: payload.dueDate }
+                          : {}),
+                      }),
+                  records: d.records,
+                  createdAt: d.createdAt,
+                }
+              : d,
+          );
+        } else {
+          const created: DebtItem = {
+            id: generateId('debt'),
+            direction: payload.direction,
+            mode: payload.mode,
+            name: payload.name,
+            emoji: payload.emoji,
+            totalAmount: payload.totalAmount,
+            ...(payload.mode === 'installment'
+              ? {
+                  totalInstallments: payload.totalInstallments,
+                  initialPaidInstallments: payload.initialPaidInstallments ?? 0,
+                  ...(payload.dueDay !== undefined
+                    ? { dueDay: payload.dueDay }
+                    : {}),
+                }
+              : {
+                  ...(payload.dueDate ? { dueDate: payload.dueDate } : {}),
+                }),
+            records: [],
+            createdAt: Date.now(),
+          };
+          next = [created, ...prev];
+        }
+        void ledgerStorage.saveDebtItems(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleDeleteDebtItem = useCallback((debtId: string) => {
+    setDebtItems((prev) => {
+      const next = prev.filter((d) => d.id !== debtId);
+      void ledgerStorage.saveDebtItems(next);
+      return next;
+    });
+  }, []);
+
+  const handleSettleDebt = useCallback(
+    (
+      debtId: string,
+      payload: {
+        amount: number;
+        date: string;
+        installmentNumber?: number;
+        note?: string;
+        syncTransaction: boolean;
+        syncCategoryId?: string;
+      },
+    ) => {
+      const targetDebt = debtItems.find((d) => d.id === debtId);
+      let linkedTransactionId: string | undefined;
+
+      if (targetDebt && payload.syncTransaction) {
+        const txType: TransactionType =
+          targetDebt.direction === 'payable' ? 'expense' : 'income';
+        const fallbackCat = findDefaultDebtSyncCategory(
+          targetDebt.direction,
+          categories,
+        );
+        const categoryId = payload.syncCategoryId || fallbackCat?.id;
+        if (categoryId) {
+          const txId = generateId('tx');
+          linkedTransactionId = txId;
+          const autoNoteParts = [
+            targetDebt.name,
+            payload.installmentNumber
+              ? `第${payload.installmentNumber}期`
+              : undefined,
+            payload.note,
+          ].filter(Boolean);
+          const createdTx: Transaction = {
+            id: txId,
+            type: txType,
+            amount: payload.amount,
+            categoryId,
+            note: autoNoteParts.join(' · '),
+            date: payload.date,
+            createdAt: Date.now(),
+          };
+          setTransactions((prev) => {
+            const next = [createdTx, ...prev];
+            void ledgerStorage.saveTransactions(next);
+            return next;
+          });
+        }
+      }
+
+      const record: DebtRecord = {
+        id: generateId('dr'),
+        amount: payload.amount,
+        date: payload.date,
+        ...(payload.installmentNumber !== undefined
+          ? { installmentNumber: payload.installmentNumber }
+          : {}),
+        ...(payload.note ? { note: payload.note } : {}),
+        ...(linkedTransactionId ? { linkedTransactionId } : {}),
+        createdAt: Date.now(),
+      };
+
+      setDebtItems((prev) => {
+        const next = prev.map((d) =>
+          d.id === debtId ? { ...d, records: [record, ...d.records] } : d,
+        );
+        void ledgerStorage.saveDebtItems(next);
+        return next;
+      });
+    },
+    [debtItems, categories],
+  );
+
+  const handleDeleteDebtRecord = useCallback(
+    (debtId: string, recordId: string) => {
+      setDebtItems((prev) => {
+        const next = prev.map((d) =>
+          d.id === debtId
+            ? { ...d, records: d.records.filter((r) => r.id !== recordId) }
+            : d,
+        );
+        void ledgerStorage.saveDebtItems(next);
+        return next;
+      });
+    },
+    [],
+  );
+
   // Category CRUD
   const handleAddCategory = useCallback(
     (name: string, type: TransactionType, icon: string) => {
@@ -498,6 +775,8 @@ export function App() {
       setCategories(restored.categories);
       setTransactions(restored.transactions);
       setBudgets(restored.budgets);
+      setSavingsGoals(restored.savingsGoals);
+      setDebtItems(restored.debtItems);
       setLastBackupAt(restored.lastBackupAt);
       const hasCycles = hasAnyCycleHistory(restored.cycles, restored.budgets);
       setStatsViewState((prev) => {
@@ -564,11 +843,21 @@ export function App() {
           categories={categories}
           transactions={transactions}
           budgetRules={budgets}
+          savingsGoals={savingsGoals}
+          debtItems={debtItems}
           onSelectCycle={handleSelectCycle}
           onCreateCycle={handleCreateCycle}
           onDeleteCycle={handleDeleteCycle}
           onSaveBudgetRule={handleSaveBudgetRule}
           onDeleteBudgetRule={handleDeleteBudgetRule}
+          onSaveSavingsGoal={handleSaveSavingsGoal}
+          onDeleteSavingsGoal={handleDeleteSavingsGoal}
+          onAddSavingsRecord={handleAddSavingsRecord}
+          onDeleteSavingsRecord={handleDeleteSavingsRecord}
+          onSaveDebtItem={handleSaveDebtItem}
+          onDeleteDebtItem={handleDeleteDebtItem}
+          onSettleDebt={handleSettleDebt}
+          onDeleteDebtRecord={handleDeleteDebtRecord}
           onEditTransaction={(tx) => {
             setEditingTx(tx);
             setQuickAddOpen(true);

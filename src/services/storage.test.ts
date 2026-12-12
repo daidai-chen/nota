@@ -403,6 +403,95 @@ describe('Emoji category defaults, icon compatibility, migration, and reordering
       expect(result.data.budgets?.[1].amount).toBe(1500);
       expect('excludeFromPace' in (result.data.budgets?.[0] ?? {})).toBe(false);
       expect('excludeFromPace' in (result.data.budgets?.[1] ?? {})).toBe(false);
+      // Old backups without savingsGoals / debtItems default cleanly to empty arrays
+      expect(result.data.savingsGoals).toEqual([]);
+      expect(result.data.debtItems).toEqual([]);
     }
+  });
+
+  it('validates backups containing savingsGoals and debtItems and rejects malformed entries', () => {
+    const validBackup = {
+      schemaVersion: 1,
+      exportedAt: '2026-12-12T10:00:00.000Z',
+      activeCycleId: null,
+      cycles: [],
+      categories: DEFAULT_CATEGORIES,
+      transactions: [],
+      budgets: [],
+      savingsGoals: [
+        {
+          id: 'sg_1',
+          name: '换新手机',
+          emoji: '📱',
+          targetAmount: 6000,
+          deadline: '2027-06-01',
+          records: [
+            {
+              id: 'sr_1',
+              type: 'deposit',
+              amount: 1200.5,
+              date: '2026-12-10',
+              note: '工资存一笔',
+              createdAt: 1_700_000_000_000,
+            },
+          ],
+          createdAt: 1_700_000_000_000,
+        },
+      ],
+      debtItems: [
+        {
+          id: 'd_1',
+          direction: 'payable',
+          mode: 'installment',
+          name: '电脑分期',
+          emoji: '💻',
+          totalAmount: 6000,
+          totalInstallments: 6,
+          initialPaidInstallments: 1,
+          dueDay: 15,
+          records: [
+            {
+              id: 'dr_1',
+              amount: 1000,
+              date: '2026-12-12',
+              installmentNumber: 2,
+              createdAt: 1_700_000_000_001,
+            },
+          ],
+          createdAt: 1_700_000_000_000,
+        },
+      ],
+    };
+
+    const okResult = validateBackupData(validBackup);
+    expect(okResult.ok).toBe(true);
+    if (okResult.ok) {
+      expect(okResult.data.savingsGoals).toHaveLength(1);
+      expect(okResult.data.savingsGoals?.[0].records[0].amount).toBe(1200.5);
+      expect(okResult.data.debtItems).toHaveLength(1);
+      expect(okResult.data.debtItems?.[0].totalInstallments).toBe(6);
+    }
+
+    const badSavings = validateBackupData({
+      ...validBackup,
+      savingsGoals: [{ id: 'bad', name: 'Bad', emoji: '🎯', targetAmount: -10, records: [] }],
+    });
+    expect(badSavings.ok).toBe(false);
+
+    const badDebt = validateBackupData({
+      ...validBackup,
+      debtItems: [
+        {
+          id: 'bad_d',
+          direction: 'payable',
+          mode: 'installment',
+          name: '缺少期数',
+          emoji: '💳',
+          totalAmount: 1000,
+          records: [],
+        },
+      ],
+    });
+    expect(badDebt.ok).toBe(false);
   });
 });
