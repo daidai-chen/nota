@@ -12,7 +12,7 @@ import type { Transaction, TransactionType } from '../types/ledger';
 import {
   addDays,
   diffDays,
-  formatSmartAmount,
+  formatMoney,
   parseDateString,
   roundMoney,
 } from '../core/budget';
@@ -20,6 +20,7 @@ import {
   listYearMonthsInRange,
   shouldUseMonthlyChart,
 } from '../core/statsPeriod';
+import { EMPTY_STATE_COPY } from './EmptyState';
 import { SquircleSurface } from './SquircleSurface';
 
 const CARD_SQUIRCLE_RADIUS = 36;
@@ -30,6 +31,8 @@ export interface DailyExpenseChartProps {
   transactions: Transaction[];
   transactionType?: TransactionType;
   granularity?: 'auto' | 'day' | 'month';
+  /** Hide the average floating pill when the parent page already displays the same daily/monthly average */
+  hideAverageLabel?: boolean;
   filterCategoryId?: string | null;
   filterCategoryName?: string | null;
   onClearFilter?: () => void;
@@ -54,16 +57,34 @@ function formatMonthDay(dateStr: string): string {
   return `${month}月${day}日`;
 }
 
+function formatCompactMonthDay(dateStr: string): string {
+  const { month, day } = parseDateString(dateStr);
+  return `${month}/${day}`;
+}
+
 function getXAxisTickIndices(totalCount: number, isMonthly: boolean): number[] {
   if (totalCount <= 0) return [];
   if (totalCount <= 4 || (isMonthly && totalCount <= 6)) {
     return Array.from({ length: totalCount }, (_, i) => i);
   }
-  const idx1 = Math.round(totalCount / 3);
-  const idx2 = Math.round((totalCount * 2) / 3);
+  if (totalCount <= 10) {
+    const mid = Math.floor((totalCount - 1) / 2);
+    return Array.from(new Set([0, mid, totalCount - 1])).sort((a, b) => a - b);
+  }
+  const idx1 = Math.round((totalCount - 1) / 3);
+  const idx2 = Math.round(((totalCount - 1) * 2) / 3);
   return Array.from(new Set([0, idx1, idx2, totalCount - 1])).sort(
     (a, b) => a - b,
   );
+}
+
+function getBarMinHeightPx(totalCount: number): number {
+  if (totalCount === 1) return 20;
+  if (totalCount <= 7) return 14;
+  if (totalCount <= 14) return 12;
+  if (totalCount <= 24) return 7;
+  if (totalCount <= 35) return 5;
+  return 4;
 }
 
 function getBarShapeClass(totalCount: number): string {
@@ -81,6 +102,7 @@ export function DailyExpenseChart({
   transactions,
   transactionType = 'expense',
   granularity = 'auto',
+  hideAverageLabel = false,
   filterCategoryId = null,
   filterCategoryName = null,
   onClearFilter,
@@ -213,7 +235,7 @@ export function DailyExpenseChart({
         list.push({
           key: date,
           label,
-          tickLabel: label,
+          tickLabel: formatCompactMonthDay(date),
           amount,
           index: i,
         });
@@ -404,10 +426,14 @@ export function DailyExpenseChart({
   );
 
   const barShapeClass = getBarShapeClass(buckets.length);
+  const barMinHeightPx = getBarMinHeightPx(buckets.length);
 
   const getBarHeightPx = (amount: number): number => {
     if (amount <= 0 || scaleMax <= 0) return 0;
-    return Math.max(4, Math.round((amount / scaleMax) * PLOT_HEIGHT));
+    return Math.max(
+      barMinHeightPx,
+      Math.round((amount / scaleMax) * PLOT_HEIGHT),
+    );
   };
 
   const avgHeightPx =
@@ -484,8 +510,8 @@ export function DailyExpenseChart({
 
       {!hasExpense || buckets.length === 0 ? (
         <div className="h-[164px] flex items-center justify-center">
-          <p className="text-[14px] font-normal text-[var(--text-secondary)]">
-            {isIncome ? '暂无收入数据' : '暂无支出数据'}
+          <p className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-secondary)]">
+            {isIncome ? EMPTY_STATE_COPY.noIncome : EMPTY_STATE_COPY.noExpense}
           </p>
         </div>
       ) : (
@@ -504,17 +530,19 @@ export function DailyExpenseChart({
                   style={{ bottom: `${avgHeightPx}px` }}
                   aria-hidden="true"
                 />
-                <div
-                  className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
-                  style={{ bottom: `${avgHeightPx + 3}px` }}
-                >
-                  <span className="text-[11.5px] font-medium text-[var(--text-secondary)] leading-none">
-                    {isMonthly ? '月均' : '平均'}
-                  </span>
-                  <span className="font-num text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums leading-none">
-                    ¥{formatSmartAmount(averageExpense)}
-                  </span>
-                </div>
+                {!hideAverageLabel && (
+                  <div
+                    className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
+                    style={{ bottom: `${avgHeightPx + 3}px` }}
+                  >
+                    <span className="text-[11.5px] font-medium text-[var(--text-secondary)] leading-none">
+                      {isMonthly ? '月均' : '日均'}
+                    </span>
+                    <span className="font-num text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums leading-none">
+                      ¥{formatMoney(averageExpense)}
+                    </span>
+                  </div>
+                )}
               </>
             )}
 
@@ -567,7 +595,7 @@ export function DailyExpenseChart({
                       {selectedBucket.label}
                     </div>
                     <div className="font-num text-[13px] font-semibold tabular-nums leading-tight mt-0.5">
-                      ¥{formatSmartAmount(selectedBucket.amount)}
+                      ¥{formatMoney(selectedBucket.amount)}
                     </div>
                   </div>
                   {canOpenDetail && (
@@ -612,7 +640,7 @@ export function DailyExpenseChart({
                     type="button"
                     role="option"
                     aria-selected={isSelected}
-                    aria-label={`${bucket.label} ${typeWord} ¥${formatSmartAmount(bucket.amount)}`}
+                    aria-label={`${bucket.label} ${typeWord} ¥${formatMoney(bucket.amount)}`}
                     onClick={() =>
                       setSelection({ scopeKey, key: bucket.key })
                     }

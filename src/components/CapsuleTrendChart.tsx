@@ -1,10 +1,10 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { X } from 'lucide-react';
 import type { Transaction, TransactionType } from '../types/ledger';
 import {
   addDays,
   diffDays,
-  formatSmartAmount,
+  formatMoney,
   parseDateString,
   roundMoney,
 } from '../core/budget';
@@ -17,6 +17,7 @@ import {
   resolveExpenseChartGranularity,
   type ExpenseChartGranularity,
 } from '../core/statsPeriod';
+import { EMPTY_STATE_COPY } from './EmptyState';
 import { SquircleSurface } from './SquircleSurface';
 
 const CARD_SQUIRCLE_RADIUS = 36;
@@ -43,6 +44,8 @@ export interface CapsuleTrendChartProps {
   transactionType?: TransactionType;
   granularity?: 'auto' | ExpenseChartGranularity;
   activeBucketKey?: string | null;
+  /** Hide the daily average floating pill when the parent page already displays the same daily average */
+  hideDailyAverageLabel?: boolean;
   filterCategoryId?: string | null;
   filterCategoryName?: string | null;
   onClearFilter?: () => void;
@@ -78,8 +81,12 @@ function getMonthBoundsInScope(
 
 function getSparseTickIndices(totalCount: number): number[] {
   if (totalCount <= 0) return [];
-  if (totalCount <= 4) {
+  if (totalCount <= 3) {
     return Array.from({ length: totalCount }, (_, i) => i);
+  }
+  if (totalCount <= 10) {
+    const mid = Math.floor((totalCount - 1) / 2);
+    return Array.from(new Set([0, mid, totalCount - 1])).sort((a, b) => a - b);
   }
   const idx1 = Math.round((totalCount - 1) / 3);
   const idx2 = Math.round(((totalCount - 1) * 2) / 3);
@@ -90,8 +97,9 @@ function getSparseTickIndices(totalCount: number): number[] {
 
 interface CapsuleLayoutSpec {
   gapClass: string;
+  gapPx: number;
   radiusClass: string;
-  fillTopRadiusClass: string;
+  radiusPx: number;
   singleBarWidthClass?: string;
 }
 
@@ -102,44 +110,50 @@ function getCapsuleLayoutSpec(
   if (totalCount <= 1) {
     return {
       gapClass: 'gap-0',
+      gapPx: 0,
       radiusClass: 'rounded-[14px]',
-      fillTopRadiusClass: 'rounded-t-[14px]',
+      radiusPx: 14,
       singleBarWidthClass: 'w-[48px]',
     };
   }
   if (mode === 'week') {
     return {
       gapClass: 'gap-2.5',
+      gapPx: 10,
       radiusClass: 'rounded-[14px]',
-      fillTopRadiusClass: 'rounded-t-[14px]',
+      radiusPx: 14,
     };
   }
   if (mode === 'month') {
     if (totalCount <= 12) {
       return {
         gapClass: 'gap-1.5',
+        gapPx: 6,
         radiusClass: 'rounded-[10px]',
-        fillTopRadiusClass: 'rounded-t-[10px]',
+        radiusPx: 10,
       };
     }
     return {
       gapClass: 'gap-1',
+      gapPx: 4,
       radiusClass: 'rounded-[6px]',
-      fillTopRadiusClass: 'rounded-t-[6px]',
+      radiusPx: 6,
     };
   }
   // mode === 'day' (2..14 days)
   if (totalCount <= 7) {
     return {
       gapClass: 'gap-2',
+      gapPx: 8,
       radiusClass: 'rounded-[14px]',
-      fillTopRadiusClass: 'rounded-t-[14px]',
+      radiusPx: 14,
     };
   }
   return {
     gapClass: 'gap-1.5',
+    gapPx: 6,
     radiusClass: 'rounded-[10px]',
-    fillTopRadiusClass: 'rounded-t-[10px]',
+    radiusPx: 10,
   };
 }
 
@@ -151,6 +165,7 @@ export function CapsuleTrendChart({
   transactionType = 'expense',
   granularity = 'auto',
   activeBucketKey = null,
+  hideDailyAverageLabel = false,
   filterCategoryId = null,
   filterCategoryName = null,
   onClearFilter,
@@ -314,7 +329,6 @@ export function CapsuleTrendChart({
 
     const isNaturalMonSunWeek =
       totalDays === 7 && startDate === getWeekStartMonday(startDate);
-    const sameMonth = startDate.slice(0, 7) === endDate.slice(0, 7);
 
     const amountByDate = new Map<string, number>();
     for (const tx of transactions) {
@@ -343,9 +357,7 @@ export function CapsuleTrendChart({
       const { month, day } = parseDateString(date);
       const tickLabel = isNaturalMonSunWeek
         ? WEEKDAY_SHORT_LABELS[i]
-        : sameMonth
-          ? `${day}日`
-          : `${month}.${day}`;
+        : `${month}/${day}`;
 
       list.push({
         key: date,
@@ -401,9 +413,46 @@ export function CapsuleTrendChart({
     [buckets.length],
   );
 
+  const plotAreaRef = useRef<HTMLDivElement | null>(null);
+  const [plotWidth, setPlotWidth] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = plotAreaRef.current;
+    if (!el) return;
+    const measure = () => setPlotWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [hasExpense]);
+
+  const columnWidthPx = useMemo(() => {
+    if (isSingleBucket) return 48;
+    if (plotWidth <= 0 || buckets.length <= 0) {
+      return layoutSpec.radiusPx * 2;
+    }
+    return Math.max(
+      12,
+      (plotWidth - layoutSpec.gapPx * (buckets.length - 1)) / buckets.length,
+    );
+  }, [isSingleBucket, plotWidth, buckets.length, layoutSpec.gapPx, layoutSpec.radiusPx]);
+
+  // Minimum non-zero bar height >= bar width (capped cleanly on wide 4-week bars) so rounded corners never pinch into a lens
+  const minBarHeightPx = Math.max(
+    layoutSpec.radiusPx * 2,
+    Math.min(Math.round(columnWidthPx), 42),
+  );
+
   const getBarHeightPx = (amount: number): number => {
     if (amount <= 0 || scaleMax <= 0) return 0;
-    return Math.max(10, Math.round((amount / scaleMax) * PLOT_HEIGHT));
+    return Math.max(
+      minBarHeightPx,
+      Math.round((amount / scaleMax) * PLOT_HEIGHT),
+    );
   };
 
   const avgHeightPx =
@@ -480,21 +529,22 @@ export function CapsuleTrendChart({
 
         {projectedExpense !== null && (
           <span className="font-num text-[12.5px] font-medium text-[var(--text-secondary)] tabular-nums shrink-0">
-            预计 ~¥{formatSmartAmount(projectedExpense)}
+            预计 ~¥{formatMoney(projectedExpense)}
           </span>
         )}
       </div>
 
       {!hasExpense || buckets.length === 0 ? (
         <div className="h-[132px] flex items-center justify-center">
-          <p className="text-[14px] font-normal text-[var(--text-secondary)]">
-            {isIncome ? '暂无收入数据' : '暂无支出数据'}
+          <p className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-secondary)]">
+            {isIncome ? EMPTY_STATE_COPY.noIncome : EMPTY_STATE_COPY.noExpense}
           </p>
         </div>
       ) : (
         <div>
           {/* Compact Capsule Plot Area: full-height tracks + direct tap-to-open sheet + straddling average line */}
           <div
+            ref={plotAreaRef}
             className="relative w-full select-none"
             style={{ height: `${PLOT_HEIGHT}px` }}
           >
@@ -506,20 +556,22 @@ export function CapsuleTrendChart({
                   style={{ bottom: `${avgHeightPx}px` }}
                   aria-hidden="true"
                 />
-                <div
-                  className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)]"
-                  style={{
-                    bottom: `${avgPillBottomPx}px`,
-                    transform: 'translateY(50%)',
-                  }}
-                >
-                  <span className="text-[11px] font-medium text-[var(--text-secondary)] leading-none">
-                    {avgPrefix}
-                  </span>
-                  <span className="font-num text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums leading-none">
-                    ¥{formatSmartAmount(averageExpense)}
-                  </span>
-                </div>
+                {!(hideDailyAverageLabel && effectiveMode === 'day') && (
+                  <div
+                    className="absolute right-0 pointer-events-none z-10 inline-flex items-baseline gap-1 px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)]"
+                    style={{
+                      bottom: `${avgPillBottomPx}px`,
+                      transform: 'translateY(50%)',
+                    }}
+                  >
+                    <span className="text-[11px] font-medium text-[var(--text-secondary)] leading-none">
+                      {avgPrefix}
+                    </span>
+                    <span className="font-num text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums leading-none">
+                      ¥{formatMoney(averageExpense)}
+                    </span>
+                  </div>
+                )}
               </>
             )}
 
@@ -539,7 +591,7 @@ export function CapsuleTrendChart({
                   <button
                     key={bucket.key}
                     type="button"
-                    aria-label={`查看 ${bucket.label} ${typeWord}明细，${typeWord} ¥${formatSmartAmount(bucket.amount)}`}
+                    aria-label={`查看 ${bucket.label} ${typeWord}明细，${typeWord} ¥${formatMoney(bucket.amount)}`}
                     aria-pressed={isActive}
                     onClick={() => handleBarClick(bucket)}
                     className={`${
@@ -555,7 +607,7 @@ export function CapsuleTrendChart({
                     >
                       {barHeightPx > 0 && (
                         <span
-                          className={`block w-full ${layoutSpec.fillTopRadiusClass} transition-all duration-200 motion-reduce:transition-none bg-[#111315] dark:bg-white group-active:opacity-80`}
+                          className={`block w-full ${layoutSpec.radiusClass} transition-all duration-200 motion-reduce:transition-none bg-[#111315] dark:bg-white group-active:opacity-80`}
                           style={{ height: `${barHeightPx}px` }}
                         />
                       )}

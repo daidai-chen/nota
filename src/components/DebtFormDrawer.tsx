@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react';
-import { Calendar, ChevronDown, Minus, Plus, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, Minus, Pencil, Plus, X } from 'lucide-react';
 import type { DebtDirection, DebtItem, DebtMode } from '../types/ledger';
-import { formatSmartAmount, isValidDateString, roundMoney } from '../core/budget';
+import { formatMoney, isValidDateString, roundMoney } from '../core/budget';
+import { CategoryIcon, extractLatestEmoji } from '../utils/icons';
 import { DatePickerSheet } from './DatePickerSheet';
-import { RollingAmount } from './RollingAmount';
 import {
   applyDecimalAmountKey,
   DEBT_CURATED_EMOJIS,
-  EmojiSelectorPanel,
-  formatDateDot,
-  FramelessNumericKeypad,
+  formatChineseFullDate,
+  formatLiveAmountDisplay,
   GlassFormSheet,
+  InsetDivider,
+  InsetGroupedCard,
+  ModalSheetHeader,
+  OnDemandKeypadDock,
 } from './PlanningFormPrimitives';
 
 export interface DebtFormDrawerProps {
@@ -53,10 +56,17 @@ export function DebtFormDrawer({
   const [dueDayExpanded, setDueDayExpanded] = useState(false);
   const [dueDate, setDueDate] = useState('');
   const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [keypadOpen, setKeypadOpen] = useState(false);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) {
       setDatePickerOpen(false);
+      setKeypadOpen(false);
+      setEmojiPickerOpen(false);
+      setDueDayExpanded(false);
       return;
     }
 
@@ -91,10 +101,40 @@ export function DebtFormDrawer({
     }
     setDueDayExpanded(false);
     setDatePickerOpen(false);
+    setKeypadOpen(false);
+    setEmojiPickerOpen(false);
   }, [open, editingDebt]);
+
+  // Escape closes DatePickerSheet -> keypad -> emoji picker -> dueDay grid -> modal sheet
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (datePickerOpen) {
+        setDatePickerOpen(false);
+      } else if (keypadOpen) {
+        setKeypadOpen(false);
+      } else if (emojiPickerOpen) {
+        setEmojiPickerOpen(false);
+      } else if (dueDayExpanded) {
+        setDueDayExpanded(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, datePickerOpen, keypadOpen, emojiPickerOpen, dueDayExpanded]);
+
+  const blurActiveTextInput = () => {
+    nameInputRef.current?.blur();
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (activeEl && activeEl.tagName === 'INPUT') {
+      activeEl.blur();
+    }
+  };
 
   const handleSelectDirection = (nextDir: DebtDirection) => {
     setDirection(nextDir);
+    setKeypadOpen(false);
     if (!editingDebt) {
       if (!emojiTouched) {
         setEmoji(nextDir === 'payable' ? '💳' : '🤝');
@@ -125,6 +165,7 @@ export function DebtFormDrawer({
 
   const handleSubmit = () => {
     if (!canSubmit) return;
+    blurActiveTextInput();
     onSave({
       ...(editingDebt ? { id: editingDebt.id } : {}),
       direction,
@@ -148,81 +189,51 @@ export function DebtFormDrawer({
     onClose();
   };
 
+  const amountDisplayText = formatLiveAmountDisplay(amountStr, keypadOpen);
+  const isZeroDisplay = parsedAmount === 0 && !amountStr.includes('.');
+
   return (
     <>
       <GlassFormSheet
         open={open}
-        ariaLabel={isEditing ? '编辑债务' : '新建债务'}
+        ariaLabel={isEditing ? '编辑债务' : '新债务'}
         onClose={onClose}
-        disableEscape={datePickerOpen}
+        surfaceVariant="grouped"
+        disableEscape={
+          datePickerOpen || keypadOpen || emojiPickerOpen || dueDayExpanded
+        }
+        onBodyBlankClick={() => {
+          blurActiveTextInput();
+          if (keypadOpen) setKeypadOpen(false);
+        }}
         header={
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              aria-label="关闭"
-              onClick={onClose}
-              className="liquid-glass-circle-btn relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
-            >
-              <X className="w-[18px] h-[18px]" strokeWidth={2} />
-            </button>
-
-            <h2 className="text-[16px] font-medium text-[var(--text-primary)] tracking-tight">
-              {isEditing ? '编辑债务' : '新建债务'}
-            </h2>
-
-            <div className="w-10 h-10 shrink-0" aria-hidden="true" />
-          </div>
+          <ModalSheetHeader
+            title={isEditing ? '编辑债务' : '新债务'}
+            canSubmit={canSubmit}
+            onClose={onClose}
+            onSubmit={handleSubmit}
+            confirmAriaLabel={isEditing ? '保存债务修改' : '保存新债务'}
+          />
         }
-        topFixed={
-          <div className="shrink-0 px-5 pt-0.5 pb-2 overflow-visible">
-            <div className="text-center text-[12px] font-medium text-[var(--text-tertiary)] mb-0.5">
-              {direction === 'payable' ? '待还总额' : '待收总额'}
-            </div>
-            <RollingAmount
-              value={amountStr}
-              isZero={amountStr === '0'}
-              variant="budgetForm"
-              layoutGroupId="nota-debt-form-amount"
-              ariaLabelPrefix="债务总金额"
-            />
-            {mode === 'installment' && perInstallmentPreview > 0 && (
-              <p className="mt-1 text-center text-[12.5px] font-medium text-[var(--text-secondary)] tabular-nums">
-                分 {totalInstallments} 期 · 每期约 ¥
-                {formatSmartAmount(perInstallmentPreview)}
-              </p>
-            )}
-          </div>
-        }
-        footer={
-          <>
-            <FramelessNumericKeypad
-              disabledTabIndex={datePickerOpen}
-              onKey={(key) =>
-                setAmountStr((prev) => applyDecimalAmountKey(prev, key))
-              }
-              onClear={() => setAmountStr('0')}
-            />
-            <button
-              type="button"
-              disabled={!canSubmit}
-              onClick={handleSubmit}
-              className={`nota-footer-btn mt-2 w-full rounded-full text-[15px] font-medium transition-all ${
-                canSubmit
-                  ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] active:scale-[0.98]'
-                  : 'bg-black/[0.06] dark:bg-white/[0.09] text-[var(--text-tertiary)] cursor-not-allowed'
-              }`}
-            >
-              {isEditing ? '保存修改' : '保存债务'}
-            </button>
-          </>
+        bottomOverlay={
+          <OnDemandKeypadDock
+            open={keypadOpen}
+            label={direction === 'payable' ? '待还总额' : '待收总额'}
+            disabledTabIndex={datePickerOpen}
+            onKey={(key) =>
+              setAmountStr((prev) => applyDecimalAmountKey(prev, key))
+            }
+            onClear={() => setAmountStr('0')}
+            onDone={() => setKeypadOpen(false)}
+          />
         }
       >
-        <div className="space-y-3 pt-1">
+        <div className="space-y-3.5 pt-2">
           {/* Direction 2-Segment Control: ↗ 我欠别人 | ↙ 别人欠我 */}
           <div
             role="tablist"
             aria-label="选择债务方向"
-            className="relative grid grid-cols-2 p-[3px] rounded-full bg-black/[0.055] dark:bg-white/[0.09]"
+            className="relative grid grid-cols-2 p-[3px] rounded-full bg-black/[0.06] dark:bg-white/[0.09]"
           >
             <span
               aria-hidden="true"
@@ -245,10 +256,10 @@ export function DebtFormDrawer({
                   role="tab"
                   aria-selected={active}
                   onClick={() => handleSelectDirection(seg.value)}
-                  className={`relative z-10 h-9 rounded-full text-[13.5px] leading-none flex items-center justify-center transition-colors duration-200 ${
+                  className={`relative before:content-[''] before:absolute before:-inset-y-1 before:inset-x-0 z-10 h-9 rounded-full text-[13.5px] leading-none flex items-center justify-center transition-colors duration-200 ${
                     active
-                      ? 'text-[var(--accent-text)] font-medium'
-                      : 'text-[var(--text-secondary)] font-normal'
+                      ? 'text-[var(--accent-text)] font-semibold'
+                      : 'text-[var(--text-secondary)] font-medium'
                   }`}
                 >
                   {seg.label}
@@ -257,290 +268,436 @@ export function DebtFormDrawer({
             })}
           </div>
 
-          {/* Mode 2-Segment Control: 固定分期 | 灵活借还 */}
-          <div
-            role="tablist"
-            aria-label="选择还款方式"
-            className="relative grid grid-cols-2 p-[3px] rounded-full bg-black/[0.055] dark:bg-white/[0.09]"
-          >
-            <span
-              aria-hidden="true"
-              className="nota-reduced-transition pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc((100%-6px)/2)] rounded-full bg-[var(--bg-surface)] dark:bg-white/[0.16] shadow-sm transition-transform duration-200 ease-out"
-              style={{
-                transform: `translate3d(${mode === 'installment' ? 0 : 100}%, 0, 0)`,
+          {/* Card 1: Pure-White Identity Card (56px Circular Emoji + Centered Bold Input) */}
+          <InsetGroupedCard className="px-5 pt-5 pb-4">
+            <div className="flex flex-col items-center">
+              <button
+                type="button"
+                aria-expanded={emojiPickerOpen}
+                aria-label="更换图标"
+                onClick={() => {
+                  blurActiveTextInput();
+                  setKeypadOpen(false);
+                  setEmojiPickerOpen((prev) => !prev);
+                }}
+                className="relative w-14 h-14 rounded-full bg-black/[0.045] dark:bg-white/[0.09] flex items-center justify-center active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+              >
+                <CategoryIcon name={emoji} className="text-[28px]" />
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white dark:bg-[#2C2C2E] ring-1 ring-black/[0.08] dark:ring-white/[0.14] shadow-sm flex items-center justify-center text-[var(--text-secondary)]"
+                >
+                  <Pencil className="w-2.5 h-2.5" strokeWidth={2.2} />
+                </span>
+              </button>
+
+              {emojiPickerOpen && (
+                <div className="mt-3.5 w-full rounded-[18px] bg-[#F2F2F7] dark:bg-[#2C2C2E]/85 p-3 space-y-2.5">
+                  <div className="grid grid-cols-6 gap-2 justify-items-center">
+                    {Array.from(new Set(DEBT_CURATED_EMOJIS)).map((item) => {
+                      const selected = emoji === item;
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          aria-label={`选择图标 ${item}`}
+                          aria-pressed={selected}
+                          onClick={() => {
+                            setEmoji(item);
+                            setEmojiTouched(true);
+                            setEmojiPickerOpen(false);
+                          }}
+                          className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-90 ${
+                            selected
+                              ? 'bg-[var(--accent-bg)] ring-1 ring-inset ring-black/10 dark:ring-white/20 shadow-sm'
+                              : 'bg-white dark:bg-[#1C1C1E]'
+                          }`}
+                        >
+                          <CategoryIcon name={item} className="text-[20px]" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center gap-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
+                    <span className="text-[12.5px] text-[var(--text-secondary)] shrink-0">
+                      自定义
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="text"
+                      aria-label="输入自定义 Emoji"
+                      placeholder="输入任意 Emoji"
+                      value=""
+                      onFocus={() => setKeypadOpen(false)}
+                      onChange={(e) => {
+                        const extracted = extractLatestEmoji(e.target.value);
+                        if (extracted) {
+                          setEmoji(extracted);
+                          setEmojiTouched(true);
+                          setEmojiPickerOpen(false);
+                        }
+                      }}
+                      className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-white dark:bg-[#1C1C1E] text-[16px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:text-[13px] focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Debt Name Input (strictly 16px prevents iOS Safari auto-zoom) */}
+              <input
+                ref={nameInputRef}
+                type="text"
+                maxLength={30}
+                aria-label="债务名称"
+                placeholder={direction === 'payable' ? '债务名称' : '对方姓名或事由'}
+                enterKeyHint="done"
+                value={name}
+                onFocus={() => {
+                  setKeypadOpen(false);
+                  setEmojiPickerOpen(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    nameInputRef.current?.blur();
+                  }
+                }}
+                onChange={(e) => setName(e.target.value)}
+                className="mt-3.5 w-full h-11 px-4 rounded-[14px] bg-[#F2F2F7] dark:bg-[#2C2C2E]/85 text-center text-[16px] font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:font-medium caret-[var(--text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
+              />
+            </div>
+          </InsetGroupedCard>
+
+          {/* Card 2: Amount (on-demand keypad trigger) + Mode */}
+          <InsetGroupedCard>
+            <button
+              type="button"
+              data-keep-keypad="true"
+              aria-label={`${direction === 'payable' ? '待还总额' : '待收总额'} ¥${amountDisplayText}，点击输入`}
+              onClick={() => {
+                blurActiveTextInput();
+                setEmojiPickerOpen(false);
+                setDueDayExpanded(false);
+                setKeypadOpen(true);
               }}
-            />
-            {(
-              [
-                { value: 'installment', label: '固定分期' },
-                { value: 'flexible', label: '灵活借还' },
-              ] as const
-            ).map((seg) => {
-              const active = mode === seg.value;
-              return (
-                <button
-                  key={seg.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setMode(seg.value)}
-                  className={`relative z-10 h-9 rounded-full text-[13px] leading-none flex items-center justify-center transition-colors duration-200 ${
-                    active
-                      ? 'text-[var(--text-primary)] font-semibold'
-                      : 'text-[var(--text-secondary)] font-normal'
-                  }`}
-                >
-                  {seg.label}
-                </button>
-              );
-            })}
-          </div>
+              className={`w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/20 dark:focus-visible:ring-white/30 ${
+                keypadOpen
+                  ? 'bg-black/[0.03] dark:bg-white/[0.06]'
+                  : 'active:bg-black/[0.035] dark:active:bg-white/[0.05]'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[15.5px] font-normal text-[var(--text-primary)] leading-snug">
+                  {direction === 'payable' ? '待还总额' : '待收总额'}
+                </div>
+                {mode === 'installment' && perInstallmentPreview > 0 && (
+                  <div className="mt-0.5 text-[12px] font-num text-[var(--text-tertiary)] tabular-nums leading-none">
+                    每期约 ¥{formatMoney(perInstallmentPreview)}
+                  </div>
+                )}
+              </div>
+              <span
+                className={`font-num text-[16px] tabular-nums tracking-[-0.01em] shrink-0 ${
+                  isZeroDisplay && !keypadOpen
+                    ? 'font-medium text-[var(--text-tertiary)]'
+                    : 'font-semibold text-[var(--text-primary)]'
+                }`}
+              >
+                ¥{amountDisplayText}
+              </span>
+            </button>
 
-          {/* Emoji Selector */}
-          <EmojiSelectorPanel
-            value={emoji}
-            presets={DEBT_CURATED_EMOJIS}
-            onChange={(nextEmoji) => {
-              setEmoji(nextEmoji);
-              setEmojiTouched(true);
-            }}
-            tintSeed={editingDebt?.id ?? `${direction}-${emoji}`}
-          />
+            <InsetDivider />
 
-          {/* Debt Name Input (16px font-size prevents iOS auto-zoom) */}
-          <input
-            type="text"
-            maxLength={30}
-            aria-label="债务名称"
-            placeholder={
-              direction === 'payable'
-                ? '例如：花呗分期、电脑分期、借室友饭钱'
-                : '例如：借给小明、聚餐垫付、押金待退'
-            }
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full h-11 px-3.5 rounded-2xl bg-black/[0.045] dark:bg-white/[0.08] text-[16px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:text-[14px] focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
-          />
+            {/* Mode 2-Segment Row: 固定分期 | 灵活借还 */}
+            <div className="min-h-[54px] px-4 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-[15.5px] font-normal text-[var(--text-primary)] shrink-0">
+                {direction === 'payable' ? '还款方式' : '收款方式'}
+              </span>
 
-          {/* Installment-specific settings */}
-          {mode === 'installment' ? (
-            <div className="space-y-2.5">
-              {/* Total Installments */}
-              <div className="rounded-2xl bg-black/[0.045] dark:bg-white/[0.08] p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13.5px] font-normal text-[var(--text-secondary)]">
-                    总期数
+              <div
+                role="tablist"
+                aria-label="选择还款方式"
+                className="nota-segmented-track relative grid grid-cols-2 p-[2.5px] rounded-full w-[176px] shrink-0"
+              >
+                <span
+                  aria-hidden="true"
+                  className="nota-segmented-thumb nota-reduced-transition pointer-events-none absolute top-[2.5px] bottom-[2.5px] left-[2.5px] w-[calc((100%-5px)/2)] rounded-full transition-transform duration-200 ease-out"
+                  style={{
+                    transform: `translate3d(${mode === 'installment' ? 0 : 100}%, 0, 0)`,
+                  }}
+                />
+                {(
+                  [
+                    { value: 'installment', label: '固定分期' },
+                    { value: 'flexible', label: '灵活借还' },
+                  ] as const
+                ).map((seg) => {
+                  const active = mode === seg.value;
+                  return (
+                    <button
+                      key={seg.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setKeypadOpen(false);
+                        setMode(seg.value);
+                      }}
+                      className={`relative before:content-[''] before:absolute before:-inset-y-1.5 before:inset-x-0 z-10 h-8 rounded-full text-[12.5px] leading-none flex items-center justify-center transition-colors duration-200 ${
+                        active
+                          ? 'text-[var(--text-primary)] font-semibold'
+                          : 'text-[var(--text-secondary)] font-medium'
+                      }`}
+                    >
+                      {seg.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </InsetGroupedCard>
+
+          {/* Card 3: Mode-specific Inset Grouped Settings */}
+          <InsetGroupedCard>
+            {mode === 'installment' ? (
+              <>
+                {/* Row 1: Total Installments */}
+                <div className="px-4 py-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[15.5px] font-normal text-[var(--text-primary)]">
+                      总期数
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="减少一期"
+                        disabled={totalInstallments <= 2}
+                        onClick={() => {
+                          setKeypadOpen(false);
+                          handleChangeTotalInstallments(totalInstallments - 1);
+                        }}
+                        className="relative before:content-[''] before:absolute before:-inset-1.5 w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 active:scale-90 transition-transform"
+                      >
+                        <Minus className="w-3.5 h-3.5" strokeWidth={2.2} />
+                      </button>
+                      <span className="font-num min-w-[46px] text-center text-[15px] font-semibold text-[var(--text-primary)] tabular-nums">
+                        {totalInstallments} 期
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="增加一期"
+                        disabled={totalInstallments >= 60}
+                        onClick={() => {
+                          setKeypadOpen(false);
+                          handleChangeTotalInstallments(totalInstallments + 1);
+                        }}
+                        className="relative before:content-[''] before:absolute before:-inset-1.5 w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 active:scale-90 transition-transform"
+                      >
+                        <Plus className="w-3.5 h-3.5" strokeWidth={2.2} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {INSTALLMENT_PRESETS.map((n) => {
+                      const selected = totalInstallments === n;
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => {
+                            setKeypadOpen(false);
+                            handleChangeTotalInstallments(n);
+                          }}
+                          className={`h-8 rounded-xl text-[12.5px] tabular-nums transition-all active:scale-95 ${
+                            selected
+                              ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-semibold'
+                              : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[var(--text-secondary)] font-medium'
+                          }`}
+                        >
+                          {n}期
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <InsetDivider />
+
+                {/* Row 2: Initial Paid Installments Stepper */}
+                <div className="min-h-[54px] px-4 py-3 flex items-center justify-between gap-2">
+                  <span className="text-[15.5px] font-normal text-[var(--text-primary)]">
+                    {direction === 'payable' ? '此前已还' : '此前已收'}
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      aria-label="减少一期"
-                      disabled={totalInstallments <= 2}
-                      onClick={() =>
-                        handleChangeTotalInstallments(totalInstallments - 1)
-                      }
-                      className="w-8 h-8 rounded-full bg-[var(--bg-surface)]/80 flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 active:scale-90 transition-transform"
+                      aria-label="减少已核销期数"
+                      disabled={initialPaidInstallments <= 0}
+                      onClick={() => {
+                        setKeypadOpen(false);
+                        setInitialPaidInstallments((prev) =>
+                          Math.max(0, prev - 1),
+                        );
+                      }}
+                      className="relative before:content-[''] before:absolute before:-inset-1.5 w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 active:scale-90 transition-transform"
                     >
                       <Minus className="w-3.5 h-3.5" strokeWidth={2.2} />
                     </button>
-                    <span className="font-num min-w-[44px] text-center text-[14.5px] font-semibold text-[var(--text-primary)] tabular-nums">
-                      {totalInstallments} 期
+                    <span className="font-num min-w-[46px] text-center text-[15px] font-semibold text-[var(--text-primary)] tabular-nums">
+                      {initialPaidInstallments} 期
                     </span>
                     <button
                       type="button"
-                      aria-label="增加一期"
-                      disabled={totalInstallments >= 60}
-                      onClick={() =>
-                        handleChangeTotalInstallments(totalInstallments + 1)
-                      }
-                      className="w-8 h-8 rounded-full bg-[var(--bg-surface)]/80 flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 active:scale-90 transition-transform"
+                      aria-label="增加已核销期数"
+                      disabled={initialPaidInstallments >= totalInstallments - 1}
+                      onClick={() => {
+                        setKeypadOpen(false);
+                        setInitialPaidInstallments((prev) =>
+                          Math.min(totalInstallments - 1, prev + 1),
+                        );
+                      }}
+                      className="relative before:content-[''] before:absolute before:-inset-1.5 w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 active:scale-90 transition-transform"
                     >
                       <Plus className="w-3.5 h-3.5" strokeWidth={2.2} />
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1.5">
-                  {INSTALLMENT_PRESETS.map((n) => {
-                    const selected = totalInstallments === n;
-                    return (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => handleChangeTotalInstallments(n)}
-                        className={`h-8 rounded-xl text-[12.5px] tabular-nums transition-all active:scale-95 ${
-                          selected
-                            ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium'
-                            : 'bg-[var(--bg-surface)]/75 text-[var(--text-primary)] font-normal'
+                <InsetDivider />
+
+                {/* Row 3: Monthly Due Day (1–31, optional) */}
+                <div>
+                  <div className="min-h-[54px] px-4 py-3 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      aria-expanded={dueDayExpanded}
+                      onClick={() => {
+                        blurActiveTextInput();
+                        setKeypadOpen(false);
+                        setDueDayExpanded((prev) => !prev);
+                      }}
+                      className="flex-1 min-w-0 min-h-[30px] -my-2 py-2 flex items-center justify-between gap-2 text-left active:opacity-70 transition-opacity focus:outline-none"
+                    >
+                      <span className="text-[15.5px] font-normal text-[var(--text-primary)] shrink-0">
+                        {direction === 'payable' ? '每月还款日' : '每月收款日'}
+                      </span>
+                      <span
+                        className={`text-[15px] tabular-nums ${
+                          dueDay
+                            ? 'font-medium text-[var(--text-primary)]'
+                            : 'font-normal text-[var(--text-tertiary)]'
                         }`}
                       >
-                        {n}期
+                        {dueDay ? `每月 ${dueDay} 日` : '无'}
+                      </span>
+                    </button>
+
+                    {dueDay ? (
+                      <button
+                        type="button"
+                        aria-label="清除固定还款日"
+                        onClick={() => {
+                          setDueDay(undefined);
+                          setDueDayExpanded(false);
+                        }}
+                        className="relative before:content-[''] before:absolute before:-inset-3 w-5 h-5 rounded-full bg-black/[0.09] dark:bg-white/[0.16] flex items-center justify-center text-[var(--text-secondary)] active:scale-90 transition-transform shrink-0"
+                      >
+                        <X className="w-3 h-3" strokeWidth={2.4} aria-hidden="true" />
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Initial Paid Installments Stepper */}
-              <div className="rounded-2xl bg-black/[0.045] dark:bg-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-normal text-[var(--text-secondary)]">
-                    {direction === 'payable' ? '此前已还期数' : '此前已收期数'}
+                    ) : (
+                      <ChevronRight
+                        className={`nota-reduced-transition w-4 h-4 text-[var(--text-tertiary)] shrink-0 pointer-events-none transition-transform duration-200 ${
+                          dueDayExpanded ? 'rotate-90' : ''
+                        }`}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    )}
                   </div>
-                  <div className="text-[11.5px] text-[var(--text-tertiary)]">
-                    录入旧分期时可跳过已核销期数
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    aria-label="减少已核销期数"
-                    disabled={initialPaidInstallments <= 0}
-                    onClick={() =>
-                      setInitialPaidInstallments((prev) =>
-                        Math.max(0, prev - 1),
-                      )
-                    }
-                    className="w-8 h-8 rounded-full bg-[var(--bg-surface)]/80 flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 active:scale-90 transition-transform"
-                  >
-                    <Minus className="w-3.5 h-3.5" strokeWidth={2.2} />
-                  </button>
-                  <span className="font-num min-w-[40px] text-center text-[14px] font-semibold text-[var(--text-primary)] tabular-nums">
-                    {initialPaidInstallments} 期
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="增加已核销期数"
-                    disabled={initialPaidInstallments >= totalInstallments - 1}
-                    onClick={() =>
-                      setInitialPaidInstallments((prev) =>
-                        Math.min(totalInstallments - 1, prev + 1),
-                      )
-                    }
-                    className="w-8 h-8 rounded-full bg-[var(--bg-surface)]/80 flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 active:scale-90 transition-transform"
-                  >
-                    <Plus className="w-3.5 h-3.5" strokeWidth={2.2} />
-                  </button>
-                </div>
-              </div>
 
-              {/* Monthly Due Day Picker (1-31, optional) */}
-              <div className="rounded-2xl bg-black/[0.045] dark:bg-white/[0.08] overflow-hidden">
+                  {dueDayExpanded && (
+                    <div className="px-3 pb-3 pt-2 bg-black/[0.02] dark:bg-white/[0.025] border-t border-black/[0.05] dark:border-white/[0.06]">
+                      <div className="grid grid-cols-7 gap-1.5">
+                        {Array.from({ length: 31 }, (_, i) => i + 1).map(
+                          (day) => {
+                            const selected = dueDay === day;
+                            return (
+                              <button
+                                key={day}
+                                type="button"
+                                onClick={() => {
+                                  setDueDay(day);
+                                  setDueDayExpanded(false);
+                                }}
+                                className={`h-8 rounded-xl text-[12.5px] tabular-nums transition-all active:scale-95 ${
+                                  selected
+                                    ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-semibold'
+                                    : 'bg-white dark:bg-[#2C2C2E] text-[var(--text-primary)] font-normal'
+                                }`}
+                              >
+                                {day}
+                              </button>
+                            );
+                          },
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              /* Flexible mode: optional agreed due date via DatePickerSheet */
+              <div className="min-h-[54px] px-4 py-3 flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  aria-expanded={dueDayExpanded}
-                  onClick={() => setDueDayExpanded((prev) => !prev)}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-left"
+                  aria-label={
+                    dueDate
+                      ? `约定日期 ${formatChineseFullDate(dueDate)}，点击修改`
+                      : '选择约定日期'
+                  }
+                  onClick={() => {
+                    blurActiveTextInput();
+                    setKeypadOpen(false);
+                    setEmojiPickerOpen(false);
+                    setDatePickerOpen(true);
+                  }}
+                  className="flex-1 min-w-0 min-h-[30px] -my-2 py-2 flex items-center justify-between gap-2 text-left active:opacity-70 transition-opacity focus:outline-none"
                 >
-                  <span className="text-[13.5px] font-normal text-[var(--text-secondary)]">
-                    {direction === 'payable'
-                      ? '每月还款日（可选）'
-                      : '每月收款日（可选）'}
+                  <span className="text-[15.5px] font-normal text-[var(--text-primary)] shrink-0">
+                    {direction === 'payable' ? '约定还款日' : '约定收款日'}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[var(--text-primary)] tabular-nums">
-                    <span>{dueDay ? `每月 ${dueDay} 日` : '不设固定日'}</span>
-                    <ChevronDown
-                      className={`nota-reduced-transition w-4 h-4 text-[var(--text-secondary)] transition-transform duration-200 ${
-                        dueDayExpanded ? 'rotate-180' : ''
-                      }`}
-                      strokeWidth={2}
-                    />
+                  <span
+                    className={`text-[15px] tabular-nums truncate ${
+                      dueDate
+                        ? 'font-medium text-[var(--text-primary)]'
+                        : 'font-normal text-[var(--text-tertiary)]'
+                    }`}
+                  >
+                    {dueDate ? formatChineseFullDate(dueDate) : '无'}
                   </span>
                 </button>
 
-                {dueDayExpanded && (
-                  <div className="px-3 pb-3 pt-2 border-t border-[var(--border-hairline)] space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDueDay(undefined);
-                        setDueDayExpanded(false);
-                      }}
-                      className={`w-full h-8 rounded-xl text-[12.5px] transition-all ${
-                        dueDay === undefined
-                          ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium'
-                          : 'bg-[var(--bg-surface)]/80 text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      不设固定日
-                    </button>
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => {
-                        const selected = dueDay === day;
-                        return (
-                          <button
-                            key={day}
-                            type="button"
-                            onClick={() => {
-                              setDueDay(day);
-                              setDueDayExpanded(false);
-                            }}
-                            className={`h-8 rounded-xl text-[12px] tabular-nums transition-all active:scale-95 ${
-                              selected
-                                ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium'
-                                : 'bg-[var(--bg-surface)]/80 text-[var(--text-primary)] font-normal'
-                            }`}
-                          >
-                            {day}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            /* Flexible mode: optional agreed due date via DatePickerSheet */
-            <div className="space-y-1.5">
-              <div className="px-0.5 flex items-center justify-between">
-                <span className="text-[13px] font-normal text-[var(--text-secondary)]">
-                  {direction === 'payable'
-                    ? '约定还款日期（可选）'
-                    : '约定收款日期（可选）'}
-                </span>
-                {dueDate && (
+                {dueDate ? (
                   <button
                     type="button"
+                    aria-label="清除约定日期"
                     onClick={() => setDueDate('')}
-                    className="text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1.5 py-0.5"
+                    className="relative before:content-[''] before:absolute before:-inset-3 w-5 h-5 rounded-full bg-black/[0.09] dark:bg-white/[0.16] flex items-center justify-center text-[var(--text-secondary)] active:scale-90 transition-transform shrink-0"
                   >
-                    清除日期
+                    <X className="w-3 h-3" strokeWidth={2.4} aria-hidden="true" />
                   </button>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label={
-                  dueDate
-                    ? `约定日期 ${formatDateDot(dueDate)}，点击修改`
-                    : '选择约定日期'
-                }
-                onClick={() => setDatePickerOpen(true)}
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-black/[0.045] dark:bg-white/[0.08] flex items-center justify-between gap-2 text-left active:scale-[0.99] transition-transform"
-              >
-                <span className="inline-flex items-center gap-2 text-[14px] tabular-nums">
-                  <Calendar
-                    className="w-4 h-4 text-[var(--text-secondary)] shrink-0"
-                    strokeWidth={1.85}
+                ) : (
+                  <ChevronRight
+                    className="w-4 h-4 text-[var(--text-tertiary)] shrink-0 pointer-events-none"
+                    strokeWidth={2}
                     aria-hidden="true"
                   />
-                  <span
-                    className={
-                      dueDate
-                        ? 'text-[var(--text-primary)] font-medium'
-                        : 'text-[var(--text-tertiary)] font-normal'
-                    }
-                  >
-                    {dueDate ? formatDateDot(dueDate) : '不设约定日期'}
-                  </span>
-                </span>
-                <span className="text-[12.5px] text-[var(--text-tertiary)]">
-                  {dueDate ? '更改' : '选择'}
-                </span>
-              </button>
-            </div>
-          )}
+                )}
+              </div>
+            )}
+          </InsetGroupedCard>
         </div>
       </GlassFormSheet>
 

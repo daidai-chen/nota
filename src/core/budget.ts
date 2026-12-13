@@ -180,6 +180,25 @@ export function formatAmount(val: number, maxFractionDigits = 2): string {
   return rounded.toFixed(maxFractionDigits);
 }
 
+/**
+ * Unified global display money formatter:
+ * - Always enables thousands-separator commas (e.g. "1,500", "5,000", "1,711.03")
+ * - Integers omit ".00" (e.g. "1,500", "-9", "0")
+ * - Any non-zero fractional value strictly keeps 2 decimal places (e.g. "111.90", "-13.90", "14.21")
+ */
+export function formatMoney(val: number): string {
+  const rounded = roundMoney(val);
+  const sign = rounded < 0 ? '-' : '';
+  const abs = Math.abs(rounded);
+  if (Number.isInteger(abs)) {
+    const intStr = String(abs).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return `${sign}${intStr}`;
+  }
+  const [intPart, decPart] = abs.toFixed(2).split('.');
+  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${sign}${formattedInt}.${decPart}`;
+}
+
 export function formatSmartAmount(val: number): string {
   const rounded = roundMoney(val);
   if (Number.isInteger(rounded)) {

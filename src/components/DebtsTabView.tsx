@@ -15,9 +15,9 @@ import {
   useTransform,
   type AnimationPlaybackControls,
 } from 'motion/react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, ReceiptText } from 'lucide-react';
 import type { DebtItem } from '../types/ledger';
-import { formatSmartAmount } from '../core/budget';
+import { formatMoney } from '../core/budget';
 import { getDebtsOverview, type DebtItemSnapshot } from '../core/debts';
 import {
   computeProgressiveSwipeOffset,
@@ -25,11 +25,12 @@ import {
 } from '../core/swipe';
 import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
 import { DebtProgressBar } from './DebtDetailDrawer';
+import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 import { RollingAmount } from './RollingAmount';
 import { SquircleSurface } from './SquircleSurface';
 import {
   CARD_SQUIRCLE_RADIUS,
-  formatShortDateDot,
+  formatShortMonthDay,
   ROW_BADGE_MASK,
   triggerHaptic,
 } from './PlanningFormPrimitives';
@@ -63,7 +64,7 @@ function buildDebtSubtitle(snapshot: DebtItemSnapshot): {
 
   if (snapshot.isSettled) {
     return {
-      text: `${isPayable ? '↗ 待还' : '↙ 待收'} · 已结清 ¥${formatSmartAmount(snapshot.totalAmount)}`,
+      text: `${isPayable ? '↗ 待还' : '↙ 待收'} · 已结清 ¥${formatMoney(snapshot.totalAmount)}`,
       isOverdue: false,
     };
   }
@@ -86,16 +87,19 @@ function buildDebtSubtitle(snapshot: DebtItemSnapshot): {
         `${snapshot.daysUntilDue} 天后${isPayable ? '还款' : '到期'}`,
       );
     } else {
-      parts.push(`${formatShortDateDot(snapshot.nextDueDate)} 到期`);
+      parts.push(`${formatShortMonthDay(snapshot.nextDueDate)} 到期`);
     }
-  } else if (parts.length === 0) {
-    parts.push(
-      `总额 ¥${formatSmartAmount(snapshot.totalAmount)}${
-        snapshot.paidAmount > 0
-          ? ` · 已${isPayable ? '还' : '收'} ¥${formatSmartAmount(snapshot.paidAmount)}`
-          : ''
-      }`,
-    );
+  }
+
+  // Only show original total once partial settlement has occurred (progress > 0)
+  if (snapshot.paidAmount > 0 && item.mode !== 'installment') {
+    if (parts.length === 0) {
+      parts.push(
+        `总额 ¥${formatMoney(snapshot.totalAmount)} · 已${isPayable ? '还' : '收'} ¥${formatMoney(snapshot.paidAmount)}`,
+      );
+    } else {
+      parts.push(`总额 ¥${formatMoney(snapshot.totalAmount)}`);
+    }
   }
 
   return { text: parts.join(' · '), isOverdue: false };
@@ -443,41 +447,43 @@ function SwipeableDebtRow({
             </span>
           </div>
 
-          <div
-            className={`mt-0.5 text-[12px] tabular-nums truncate leading-tight ${
-              subtitle.isOverdue
-                ? 'font-medium text-[var(--danger-text)]'
-                : 'font-normal text-[var(--text-tertiary)]'
-            }`}
-          >
-            {subtitle.text}
-          </div>
+          {subtitle.text && (
+            <div
+              className={`mt-0.5 text-[12px] tabular-nums truncate leading-tight ${
+                subtitle.isOverdue
+                  ? 'font-medium text-[var(--danger-text)]'
+                  : 'font-normal text-[var(--text-tertiary)]'
+              }`}
+            >
+              {subtitle.text}
+            </div>
+          )}
 
-          <div className="mt-2">
-            <DebtProgressBar
-              direction={item.direction}
-              mode={item.mode}
-              totalInstallments={snapshot.totalInstallments}
-              paidInstallments={snapshot.paidInstallments}
-              progressRatio={snapshot.progressRatio}
-              compact
-            />
-          </div>
+          {snapshot.paidAmount > 0 && (
+            <div className="mt-2">
+              <DebtProgressBar
+                direction={item.direction}
+                mode={item.mode}
+                totalInstallments={snapshot.totalInstallments}
+                paidInstallments={snapshot.paidInstallments}
+                progressRatio={snapshot.progressRatio}
+                compact
+              />
+            </div>
+          )}
         </div>
 
         {/* Right: Remaining Amount (always primary ink — never color-only overdue) + Chevron */}
         <div className="flex items-center gap-1 shrink-0 tabular-nums">
           <div className="text-right">
             <div className="font-num text-[16.5px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] leading-tight">
-              ¥{formatSmartAmount(snapshot.remainingAmount)}
+              ¥{formatMoney(snapshot.remainingAmount)}
             </div>
-            <div className="mt-0.5 text-[11.5px] font-medium text-[var(--text-tertiary)] leading-none">
-              {snapshot.isSettled
-                ? '已结清'
-                : isPayable
-                  ? '待还'
-                  : '待收'}
-            </div>
+            {snapshot.isSettled && (
+              <div className="mt-0.5 text-[11.5px] font-medium text-[var(--text-tertiary)] leading-none">
+                已结清
+              </div>
+            )}
           </div>
           <ChevronRight
             className="w-4 h-4 text-[var(--text-tertiary)] shrink-0"
@@ -500,7 +506,6 @@ export interface DebtsTabViewProps {
 export function DebtsTabView({
   today,
   debtItems,
-  onCreateDebt,
   onOpenDetail,
 }: DebtsTabViewProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
@@ -553,27 +558,12 @@ export function DebtsTabView({
 
   if (debtItems.length === 0) {
     return (
-      <section
-        aria-label="债务空状态"
-        className="pt-8 pb-6 px-2 flex flex-col items-center text-center"
-      >
-        <span className="text-[14.5px] font-medium text-[var(--text-secondary)] leading-none">
-          债务管理
-        </span>
-        <p className="mt-3 text-[22px] font-semibold text-[var(--text-primary)] tracking-tight leading-snug">
-          还没有债务记录
-        </p>
-        <p className="mt-1.5 text-[13.5px] font-normal text-[var(--text-secondary)] leading-relaxed max-w-[260px]">
-          清晰追踪分期还款与亲友借还，待还与待收一目了然
-        </p>
-        <button
-          type="button"
-          onClick={onCreateDebt}
-          className="mt-5 relative before:content-[''] before:absolute before:-inset-y-0.5 before:inset-x-0 h-10 px-5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[14px] font-semibold active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-black/30 dark:focus-visible:ring-white/40"
-        >
-          记录第一笔债务
-        </button>
-      </section>
+      <EmptyState
+        icon={ReceiptText}
+        label={EMPTY_STATE_COPY.debts}
+        variant="page"
+        ariaLabel="债务空状态"
+      />
     );
   }
 
@@ -594,7 +584,7 @@ export function DebtsTabView({
 
         <div className="w-full mt-2 overflow-visible">
           <RollingAmount
-            value={formatSmartAmount(
+            value={formatMoney(
               isZeroPayableReceivableHero
                 ? overview.totalReceivableRemaining
                 : overview.totalPayableRemaining,
@@ -624,7 +614,7 @@ export function DebtsTabView({
                   已收回总额
                 </span>
                 <span className="font-num mt-1.5 text-[16px] font-semibold text-[var(--text-primary)] tabular-nums leading-none truncate max-w-full">
-                  ¥{formatSmartAmount(overview.settledReceivableTotal)}
+                  ¥{formatMoney(overview.settledReceivableTotal)}
                 </span>
               </div>
             </>
@@ -635,7 +625,7 @@ export function DebtsTabView({
                   本月待还
                 </span>
                 <span className="font-num mt-1.5 text-[16px] font-semibold text-[var(--text-primary)] tabular-nums leading-none truncate max-w-full">
-                  ¥{formatSmartAmount(overview.dueThisMonthPayable)}
+                  ¥{formatMoney(overview.dueThisMonthPayable)}
                 </span>
               </div>
               <div className="px-2 flex flex-col items-center min-w-0">
@@ -643,7 +633,7 @@ export function DebtsTabView({
                   ↙ 待收总额
                 </span>
                 <span className="font-num mt-1.5 text-[16px] font-semibold text-[var(--text-primary)] tabular-nums leading-none truncate max-w-full">
-                  ¥{formatSmartAmount(overview.totalReceivableRemaining)}
+                  ¥{formatMoney(overview.totalReceivableRemaining)}
                 </span>
               </div>
             </>
@@ -665,7 +655,7 @@ export function DebtsTabView({
               </h2>
               <span className="text-[13px] font-medium text-[var(--text-tertiary)] tabular-nums leading-none">
                 共 {overview.activePayableCount} 笔 · ¥
-                {formatSmartAmount(overview.totalPayableRemaining)}
+                {formatMoney(overview.totalPayableRemaining)}
               </span>
             </div>
 
@@ -708,7 +698,7 @@ export function DebtsTabView({
               </h2>
               <span className="text-[13px] font-medium text-[var(--text-tertiary)] tabular-nums leading-none">
                 共 {overview.activeReceivableCount} 笔 · ¥
-                {formatSmartAmount(overview.totalReceivableRemaining)}
+                {formatMoney(overview.totalReceivableRemaining)}
               </span>
             </div>
 

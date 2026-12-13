@@ -69,12 +69,12 @@ describe('categoryDistribution', () => {
       '#8E95A2',
     ]);
     expect(DONUT_DARK_PALETTE).toEqual([
-      '#FFFFFF',
-      '#D8D8DE',
-      '#B4B4BC',
-      '#909098',
-      '#74747C',
-      '#6A6A72',
+      '#E5E5EA',
+      '#B8B8C0',
+      '#92929A',
+      '#7A7A82',
+      '#6C6C74',
+      '#686870',
     ]);
 
     // Every monochrome slice color must meet >= 3:1 WCAG non-text contrast on its surface card
@@ -89,9 +89,9 @@ describe('categoryDistribution', () => {
     expect(getDonutSliceColor(3, 'light')).toBe('#68707D');
     expect(getDonutSliceColor(9, 'light')).toBe('#8E95A2');
 
-    expect(getDonutSliceColor(0, 'dark')).toBe('#FFFFFF');
-    expect(getDonutSliceColor(3, 'dark')).toBe('#909098');
-    expect(getDonutSliceColor(9, 'dark')).toBe('#6A6A72');
+    expect(getDonutSliceColor(0, 'dark')).toBe('#E5E5EA');
+    expect(getDonutSliceColor(3, 'dark')).toBe('#7A7A82');
+    expect(getDonutSliceColor(9, 'dark')).toBe('#686870');
   });
 
   it('uses balanced ring geometry (inner/outer ratio ~60%-66%) with rounded-corner arcs that safely clamp on narrow slices', () => {
@@ -128,19 +128,22 @@ describe('categoryDistribution', () => {
     }
   });
 
-  it('shows icons only on slices with >= 10% share', () => {
-    expect(shouldShowSliceIcon(0.1)).toBe(true);
+  it('shows icons only on slices with >= 6% share', () => {
+    expect(shouldShowSliceIcon(0.06)).toBe(true);
+    expect(shouldShowSliceIcon(0.08)).toBe(true);
     expect(shouldShowSliceIcon(0.25)).toBe(true);
-    expect(shouldShowSliceIcon(0.0999)).toBe(false);
+    expect(shouldShowSliceIcon(0.0599)).toBe(false);
     expect(shouldShowSliceIcon(0)).toBe(false);
   });
 
-  it('formats percentages cleanly with 1-2 decimal places', () => {
-    expect(formatDistributionPercent(100)).toBe('100.0');
-    expect(formatDistributionPercent(42.5)).toBe('42.5');
-    expect(formatDistributionPercent(33.3333)).toBe('33.33');
-    expect(formatDistributionPercent(0.04)).toBe('0.04');
-    expect(formatDistributionPercent(0.001)).toBe('0.01');
+  it('formats percentages as rounded integers with <1 for tiny non-zero shares', () => {
+    expect(formatDistributionPercent(100)).toBe('100');
+    expect(formatDistributionPercent(59.41)).toBe('59');
+    expect(formatDistributionPercent(42.5)).toBe('43');
+    expect(formatDistributionPercent(33.3333)).toBe('33');
+    expect(formatDistributionPercent(0.4)).toBe('<1');
+    expect(formatDistributionPercent(0.001)).toBe('<1');
+    expect(formatDistributionPercent(0)).toBe('0');
   });
 
   it('handles single 100% category with a complete closed ring path (no collapsed arc)', () => {
@@ -151,6 +154,7 @@ describe('categoryDistribution', () => {
     );
 
     expect(result.totalAmount).toBe(158.15);
+    expect(result.totalCount).toBe(1);
     expect(result.items).toHaveLength(1);
     const [only] = result.items;
     expect(only.isFullCircle).toBe(true);
@@ -193,6 +197,7 @@ describe('categoryDistribution', () => {
     );
 
     expect(expenseRes.totalAmount).toBe(1000);
+    expect(expenseRes.totalCount).toBe(6);
     expect(expenseRes.items.map((i) => i.categoryId)).toEqual([
       'cat_exp_food',
       'cat_exp_shopping',

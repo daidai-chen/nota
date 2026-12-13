@@ -1,13 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from 'react';
-import { Calendar, ChevronDown, Delete, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Calendar, Check, ChevronRight } from 'lucide-react';
 import type {
   BudgetCycle,
   BudgetPeriod,
@@ -17,7 +9,7 @@ import type {
 } from '../types/ledger';
 import {
   diffDays,
-  formatSmartAmount,
+  formatMoney,
   getDaysInMonth,
   getYearMonth,
   isValidDateString,
@@ -32,6 +24,16 @@ import { getSuggestedBudgetAmounts } from '../core/budgetSmart';
 import { CategoryIcon } from '../utils/icons';
 import { DatePickerSheet } from './DatePickerSheet';
 import { RollingAmount } from './RollingAmount';
+import {
+  applyDecimalAmountKey,
+  formatDateDot,
+  formatShortDateDot,
+  GlassFormSheet,
+  InsetDivider,
+  InsetGroupedCard,
+  ModalSheetHeader,
+  OnDemandKeypadDock,
+} from './PlanningFormPrimitives';
 
 export interface BudgetFormPreset {
   categoryId?: string | null;
@@ -66,12 +68,6 @@ export interface BudgetFormDrawerProps {
   }) => void;
 }
 
-const SHEET_TRANSITION_MS = 380;
-const FALLBACK_SHEET_HEIGHT = 600;
-const DISMISS_HEIGHT_RATIO = 0.5;
-const UPWARD_DAMPING = 0.18;
-const BACKSPACE_LONG_PRESS_MS = 420;
-
 const WEEKDAY_NAMES = [
   '周一',
   '周二',
@@ -82,38 +78,29 @@ const WEEKDAY_NAMES = [
   '周日',
 ] as const;
 
-const PERIOD_SEGMENTS: { value: BudgetPeriod; label: string }[] = [
-  { value: 'cycle', label: '自定义' },
+const PERIOD_OPTIONS: readonly { value: BudgetPeriod; label: string }[] = [
   { value: 'monthly', label: '每月' },
   { value: 'weekly', label: '每周' },
   { value: 'yearly', label: '每年' },
+  { value: 'cycle', label: '自定义' },
 ];
-
-function triggerHaptic(durationMs: number): void {
-  if (
-    typeof navigator !== 'undefined' &&
-    typeof navigator.vibrate === 'function'
-  ) {
-    try {
-      navigator.vibrate(durationMs);
-    } catch {
-      // Ignore environments without Vibration API
-    }
-  }
-}
-
-function formatDateButtonLabel(dateStr: string): string {
-  if (!isValidDateString(dateStr)) return '选择日期';
-  const { year, month, day } = parseDateString(dateStr);
-  return `${year}.${String(month).padStart(2, '0')}.${String(day).padStart(2, '0')}`;
-}
 
 function formatStartDaySummary(period: BudgetPeriod, startDay: number): string {
   const n = normalizeBudgetStartDay(period, startDay);
-  if (period === 'monthly') return `每月第 ${n} 日起`;
+  if (period === 'monthly') return `每月 ${n} 日起`;
   if (period === 'weekly') return `每${WEEKDAY_NAMES[n - 1] ?? '周一'}起`;
   if (period === 'yearly') return `每年 ${n} 月起`;
   return '';
+}
+
+function formatCompactPeriodRange(startDate: string, endDate: string): string {
+  if (!isValidDateString(startDate) || !isValidDateString(endDate)) return '';
+  const s = parseDateString(startDate);
+  const e = parseDateString(endDate);
+  if (s.year !== e.year) {
+    return `${formatShortDateDot(startDate)}–${formatShortDateDot(endDate)}`;
+  }
+  return `${s.month}.${s.day}–${e.month}.${e.day}`;
 }
 
 function getDefaultCustomDateRange(
@@ -140,126 +127,6 @@ function getDefaultCustomDateRange(
   };
 }
 
-function applyAmountKey(current: string, key: string): string {
-  if (key === 'backspace') {
-    if (current.length <= 1) return '0';
-    const next = current.slice(0, -1);
-    return next === '' || next === '-' ? '0' : next;
-  }
-
-  if (key === '.') {
-    if (current.includes('.')) return current;
-    return `${current}.`;
-  }
-
-  // Digit 0..9
-  if (current === '0') {
-    return key;
-  }
-
-  const dotIdx = current.indexOf('.');
-  if (dotIdx !== -1) {
-    // Max 2 decimal digits
-    if (current.length - dotIdx - 1 >= 2) return current;
-    return `${current}${key}`;
-  }
-
-  // Max 8 integer digits (up to 99,999,999)
-  if (current.length >= 8) return current;
-  return `${current}${key}`;
-}
-
-interface FramelessBudgetKeyProps {
-  children: ReactNode;
-  ariaLabel?: string;
-  tabIndex?: number;
-  onClick: () => void;
-  onLongPress?: () => void;
-}
-
-/**
- * Frameless floating numeric key with 72px pure radial-gradient touch halo
- * (0ms instant press light-up, scale(0.94) glyph press, 220ms ease-out diffuse release).
- * 100% aligned with QuickAddModal V5.6.1 tactile feel.
- */
-function FramelessBudgetKey({
-  children,
-  ariaLabel,
-  tabIndex,
-  onClick,
-  onLongPress,
-}: FramelessBudgetKeyProps) {
-  const [pressed, setPressed] = useState(false);
-  const longPressTimerRef = useRef<number | null>(null);
-  const suppressClickRef = useRef<boolean>(false);
-
-  const clearLongPressTimer = useCallback(() => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => clearLongPressTimer, [clearLongPressTimer]);
-
-  const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    setPressed(true);
-    suppressClickRef.current = false;
-
-    if (onLongPress) {
-      clearLongPressTimer();
-      longPressTimerRef.current = window.setTimeout(() => {
-        longPressTimerRef.current = null;
-        suppressClickRef.current = true;
-        triggerHaptic(10);
-        onLongPress();
-      }, BACKSPACE_LONG_PRESS_MS);
-    }
-  };
-
-  const handlePointerRelease = () => {
-    setPressed(false);
-    clearLongPressTimer();
-  };
-
-  return (
-    <button
-      type="button"
-      tabIndex={tabIndex}
-      aria-label={ariaLabel}
-      onPointerDown={handlePointerDown}
-      onPointerUp={handlePointerRelease}
-      onPointerLeave={handlePointerRelease}
-      onPointerCancel={handlePointerRelease}
-      onContextMenu={(e) => e.preventDefault()}
-      onClick={() => {
-        if (suppressClickRef.current) {
-          suppressClickRef.current = false;
-          return;
-        }
-        onClick();
-      }}
-      className="nota-budget-key relative w-full flex items-center justify-center select-none bg-transparent border-0 shadow-none focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 rounded-2xl"
-    >
-      {/* Pure 72px Radial-Gradient Touch Halo */}
-      <span
-        aria-hidden="true"
-        data-pressed={pressed ? 'true' : 'false'}
-        className="nota-key-halo pointer-events-none absolute w-[72px] h-[72px] rounded-full"
-      />
-
-      {/* Floating Glyph */}
-      <span
-        data-pressed={pressed ? 'true' : 'false'}
-        className="nota-key-glyph font-num relative z-10 inline-flex items-center justify-center text-[26px] font-normal tabular-nums text-[var(--text-primary)] leading-none"
-      >
-        {children}
-      </span>
-    </button>
-  );
-}
-
 export function BudgetFormDrawer({
   open,
   today,
@@ -272,12 +139,9 @@ export function BudgetFormDrawer({
   onClose,
   onSave,
 }: BudgetFormDrawerProps) {
-  const [rendered, setRendered] = useState(open);
-  const [entered, setEntered] = useState(false);
-
   const [activeEditId, setActiveEditId] = useState<string | null>(null);
   const [isLegacyEdit, setIsLegacyEdit] = useState(false);
-  const [period, setPeriod] = useState<BudgetPeriod>('cycle');
+  const [period, setPeriod] = useState<BudgetPeriod>('monthly');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [datePickerTarget, setDatePickerTarget] = useState<
@@ -287,24 +151,14 @@ export function BudgetFormDrawer({
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [amountStr, setAmountStr] = useState('0');
   const [startDay, setStartDay] = useState(1);
-  const [startDayExpanded, setStartDayExpanded] = useState(false);
   const [rollover, setRollover] = useState(false);
 
-  // Vertical pull-down drag-to-dismiss state
-  const sheetRef = useRef<HTMLDivElement | null>(null);
-  const [dragY, setDragY] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const dragRef = useRef<{
-    pointerId: number | null;
-    startY: number;
-    sheetHeight: number;
-    active: boolean;
-  }>({
-    pointerId: null,
-    startY: 0,
-    sheetHeight: FALLBACK_SHEET_HEIGHT,
-    active: false,
-  });
+  // On-demand panels & keypad (all collapsed by default on open)
+  const [keypadOpen, setKeypadOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState<'target' | 'period' | null>(
+    null,
+  );
+  const [startDayExpanded, setStartDayExpanded] = useState(false);
 
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.type === 'expense'),
@@ -320,122 +174,107 @@ export function BudgetFormDrawer({
     return set;
   }, [existingRules, activeEditId]);
 
-  // Lifecycle & state initialization
+  // Initialize state cleanly whenever sheet opens
   useEffect(() => {
-    if (open) {
-      setRendered(true);
-      setDragY(0);
-      setIsDragging(false);
-      setStartDayExpanded(false);
+    if (!open) {
       setDatePickerTarget(null);
-
-      const fallbackDates = getDefaultCustomDateRange(today, activeCycle);
-
-      if (editingRule) {
-        setActiveEditId(editingRule.id);
-        setIsLegacyEdit(false);
-        setPeriod(editingRule.period);
-        setCustomStartDate(
-          hasValidCustomCycleDates(editingRule)
-            ? editingRule.customStartDate!
-            : fallbackDates.startDate,
-        );
-        setCustomEndDate(
-          hasValidCustomCycleDates(editingRule)
-            ? editingRule.customEndDate!
-            : fallbackDates.endDate,
-        );
-        setCategorySelected(true);
-        setCategoryId(editingRule.categoryId);
-        setAmountStr(String(roundMoney(editingRule.amount)));
-        setStartDay(
-          normalizeBudgetStartDay(editingRule.period, editingRule.startDay),
-        );
-        setRollover(editingRule.rollover);
-      } else {
-        setActiveEditId(null);
-        setIsLegacyEdit(Boolean(preset?.isLegacyEdit));
-
-        const initialPeriod: BudgetPeriod = preset?.period ?? 'cycle';
-        setPeriod(initialPeriod);
-
-        const presetDatesValid =
-          typeof preset?.customStartDate === 'string' &&
-          typeof preset?.customEndDate === 'string' &&
-          isValidDateString(preset.customStartDate) &&
-          isValidDateString(preset.customEndDate) &&
-          preset.customEndDate >= preset.customStartDate;
-        setCustomStartDate(
-          presetDatesValid ? preset!.customStartDate! : fallbackDates.startDate,
-        );
-        setCustomEndDate(
-          presetDatesValid ? preset!.customEndDate! : fallbackDates.endDate,
-        );
-
-        const createOccupied = new Set<string>();
-        for (const r of existingRules) {
-          createOccupied.add(r.categoryId === null ? '__TOTAL__' : r.categoryId);
-        }
-
-        const pickDefaultTarget = (): {
-          selected: boolean;
-          targetId: string | null;
-        } => {
-          if (preset && 'categoryId' in preset) {
-            const presetId = preset.categoryId ?? null;
-            const presetKey = presetId === null ? '__TOTAL__' : presetId;
-            if (!createOccupied.has(presetKey)) {
-              return { selected: true, targetId: presetId };
-            }
-          }
-          if (!createOccupied.has('__TOTAL__')) {
-            return { selected: true, targetId: null };
-          }
-          const firstAvailable = expenseCategories.find(
-            (cat) => !createOccupied.has(cat.id),
-          );
-          if (firstAvailable) {
-            return { selected: true, targetId: firstAvailable.id };
-          }
-          return { selected: false, targetId: null };
-        };
-
-        const defaultTarget = pickDefaultTarget();
-        setCategorySelected(defaultTarget.selected);
-        setCategoryId(defaultTarget.targetId);
-
-        setAmountStr(
-          preset?.amount && preset.amount > 0
-            ? String(roundMoney(preset.amount))
-            : '0',
-        );
-        setStartDay(
-          normalizeBudgetStartDay(initialPeriod, preset?.startDay ?? 1),
-        );
-        setRollover(Boolean(preset?.rollover));
-      }
-
-      let raf1 = 0;
-      let raf2 = 0;
-      raf1 = window.requestAnimationFrame(() => {
-        raf2 = window.requestAnimationFrame(() => {
-          setEntered(true);
-        });
-      });
-      return () => {
-        window.cancelAnimationFrame(raf1);
-        window.cancelAnimationFrame(raf2);
-      };
+      setKeypadOpen(false);
+      setActivePanel(null);
+      setStartDayExpanded(false);
+      return;
     }
 
-    setEntered(false);
-    setIsDragging(false);
     setDatePickerTarget(null);
-    const timer = window.setTimeout(() => {
-      setRendered(false);
-      setDragY(0);
-    }, SHEET_TRANSITION_MS + 20);
-    return () => window.clearTimeout(timer);
+    setKeypadOpen(false);
+    setActivePanel(null);
+    setStartDayExpanded(false);
+
+    const fallbackDates = getDefaultCustomDateRange(today, activeCycle);
+
+    if (editingRule) {
+      setActiveEditId(editingRule.id);
+      setIsLegacyEdit(false);
+      setPeriod(editingRule.period);
+      setCustomStartDate(
+        hasValidCustomCycleDates(editingRule)
+          ? editingRule.customStartDate!
+          : fallbackDates.startDate,
+      );
+      setCustomEndDate(
+        hasValidCustomCycleDates(editingRule)
+          ? editingRule.customEndDate!
+          : fallbackDates.endDate,
+      );
+      setCategorySelected(true);
+      setCategoryId(editingRule.categoryId);
+      setAmountStr(String(roundMoney(editingRule.amount)));
+      setStartDay(
+        normalizeBudgetStartDay(editingRule.period, editingRule.startDay),
+      );
+      setRollover(editingRule.rollover);
+    } else {
+      setActiveEditId(null);
+      setIsLegacyEdit(Boolean(preset?.isLegacyEdit));
+
+      // Default to 'monthly' for clean single-decision onboarding
+      const initialPeriod: BudgetPeriod = preset?.period ?? 'monthly';
+      setPeriod(initialPeriod);
+
+      const presetDatesValid =
+        typeof preset?.customStartDate === 'string' &&
+        typeof preset?.customEndDate === 'string' &&
+        isValidDateString(preset.customStartDate) &&
+        isValidDateString(preset.customEndDate) &&
+        preset.customEndDate >= preset.customStartDate;
+      setCustomStartDate(
+        presetDatesValid ? preset!.customStartDate! : fallbackDates.startDate,
+      );
+      setCustomEndDate(
+        presetDatesValid ? preset!.customEndDate! : fallbackDates.endDate,
+      );
+
+      const createOccupied = new Set<string>();
+      for (const r of existingRules) {
+        createOccupied.add(r.categoryId === null ? '__TOTAL__' : r.categoryId);
+      }
+
+      const pickDefaultTarget = (): {
+        selected: boolean;
+        targetId: string | null;
+      } => {
+        if (preset && 'categoryId' in preset) {
+          const presetId = preset.categoryId ?? null;
+          const presetKey = presetId === null ? '__TOTAL__' : presetId;
+          if (!createOccupied.has(presetKey)) {
+            return { selected: true, targetId: presetId };
+          }
+        }
+        if (!createOccupied.has('__TOTAL__')) {
+          return { selected: true, targetId: null };
+        }
+        const firstAvailable = expenseCategories.find(
+          (cat) => !createOccupied.has(cat.id),
+        );
+        if (firstAvailable) {
+          return { selected: true, targetId: firstAvailable.id };
+        }
+        return { selected: false, targetId: null };
+      };
+
+      const defaultTarget = pickDefaultTarget();
+      setCategorySelected(defaultTarget.selected);
+      setCategoryId(defaultTarget.targetId);
+
+      setAmountStr(
+        preset?.amount && preset.amount > 0
+          ? String(roundMoney(preset.amount))
+          : '0',
+      );
+      setStartDay(
+        normalizeBudgetStartDay(initialPeriod, preset?.startDay ?? 1),
+      );
+      setRollover(Boolean(preset?.rollover));
+    }
   }, [
     open,
     editingRule,
@@ -446,69 +285,23 @@ export function BudgetFormDrawer({
     expenseCategories,
   ]);
 
-  // Escape key closes DatePickerSheet first, then drawer
+  // Escape closes DatePickerSheet -> keypad -> inline panel -> modal sheet
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (datePickerTarget !== null) {
         setDatePickerTarget(null);
-      } else {
-        onClose();
+      } else if (keypadOpen) {
+        setKeypadOpen(false);
+      } else if (activePanel !== null) {
+        setActivePanel(null);
+        setStartDayExpanded(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, datePickerTarget, onClose]);
-
-  const handleClearAmount = useCallback(() => {
-    setAmountStr('0');
-  }, []);
-
-  const handleDragPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const target = e.target as HTMLElement | null;
-    if (target && target.closest('button, input, label, a, textarea, select')) {
-      return;
-    }
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startY: e.clientY,
-      sheetHeight: sheetRef.current?.offsetHeight || FALLBACK_SHEET_HEIGHT,
-      active: true,
-    };
-    setIsDragging(true);
-  };
-
-  const handleDragPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const s = dragRef.current;
-    if (!s.active || s.pointerId !== e.pointerId) return;
-    const dy = e.clientY - s.startY;
-    setDragY(dy >= 0 ? dy : dy * UPWARD_DAMPING);
-  };
-
-  const finishDrag = (
-    e: ReactPointerEvent<HTMLDivElement>,
-    cancelled: boolean,
-  ) => {
-    const s = dragRef.current;
-    if (!s.active || s.pointerId !== e.pointerId) return;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    s.active = false;
-    s.pointerId = null;
-    const sheetHeight =
-      sheetRef.current?.offsetHeight || s.sheetHeight || FALLBACK_SHEET_HEIGHT;
-    const dragOffset = e.clientY - s.startY;
-    setIsDragging(false);
-    if (!cancelled && dragOffset > sheetHeight * DISMISS_HEIGHT_RATIO) {
-      onClose();
-    } else {
-      setDragY(0);
-    }
-  };
+  }, [open, datePickerTarget, keypadOpen, activePanel]);
 
   const isDateRangeValid =
     period !== 'cycle' ||
@@ -542,17 +335,76 @@ export function BudgetFormDrawer({
     startDay,
   ]);
 
-  if (!rendered) return null;
+  // Order target options: unoccupied targets first (Total if free, then available categories), occupied items muted at bottom
+  const orderedTargetOptions = useMemo(() => {
+    const all: Array<{
+      key: string;
+      id: string | null;
+      name: string;
+      icon?: string;
+      occupied: boolean;
+    }> = [
+      {
+        key: '__TOTAL__',
+        id: null,
+        name: '总预算',
+        occupied: occupiedKeys.has('__TOTAL__'),
+      },
+      ...expenseCategories.map((cat) => ({
+        key: cat.id,
+        id: cat.id,
+        name: cat.name,
+        icon: cat.icon,
+        occupied: occupiedKeys.has(cat.id),
+      })),
+    ];
+
+    const available = all.filter((item) => !item.occupied);
+    const occupied = all.filter((item) => item.occupied);
+    return [...available, ...occupied];
+  }, [expenseCategories, occupiedKeys]);
+
+  const handleClearAmount = useCallback(() => {
+    setAmountStr('0');
+  }, []);
 
   const isEditing = activeEditId !== null || isLegacyEdit;
   const parsedAmount = roundMoney(parseFloat(amountStr) || 0);
   const canSubmit = categorySelected && parsedAmount > 0 && isDateRangeValid;
+  const datePickerOpen = datePickerTarget !== null;
 
-  const activeSegmentIndex = PERIOD_SEGMENTS.findIndex(
-    (seg) => seg.value === period,
+  const selectedCategoryObj = useMemo(
+    () =>
+      categoryId !== null
+        ? (expenseCategories.find((c) => c.id === categoryId) ?? null)
+        : null,
+    [expenseCategories, categoryId],
   );
-  const showStartDayRow =
-    period === 'monthly' || period === 'weekly' || period === 'yearly';
+
+  const periodRowSummary = useMemo(() => {
+    const baseLabel =
+      PERIOD_OPTIONS.find((opt) => opt.value === period)?.label ?? '每月';
+    if (period === 'cycle') {
+      const range = formatCompactPeriodRange(customStartDate, customEndDate);
+      return range ? `自定义 · ${range}` : '自定义';
+    }
+    if (startDay > 1) {
+      return `${baseLabel} · ${formatStartDaySummary(period, startDay).replace(/^每[月周年]\s*/, '')}`;
+    }
+    return baseLabel;
+  }, [period, customStartDate, customEndDate, startDay]);
+
+  const handleOpenKeypad = () => {
+    setActivePanel(null);
+    setStartDayExpanded(false);
+    setKeypadOpen(true);
+  };
+
+  const handleTogglePanel = (panel: 'target' | 'period') => {
+    setKeypadOpen(false);
+    setStartDayExpanded(false);
+    setActivePanel((prev) => (prev === panel ? null : panel));
+  };
 
   const handleSelectPeriod = (nextPeriod: BudgetPeriod) => {
     setPeriod(nextPeriod);
@@ -568,6 +420,9 @@ export function BudgetFormDrawer({
         setCustomStartDate(defaults.startDate);
         setCustomEndDate(defaults.endDate);
       }
+      setActivePanel(null);
+    } else {
+      setActivePanel(null);
     }
   };
 
@@ -576,6 +431,7 @@ export function BudgetFormDrawer({
     if (occupiedKeys.has(key)) return;
     setCategoryId(nextCatId);
     setCategorySelected(true);
+    setActivePanel(null);
   };
 
   const handleSubmit = () => {
@@ -592,399 +448,358 @@ export function BudgetFormDrawer({
     onClose();
   };
 
-  const backdropBaseOpacity = entered ? 1 : 0;
-  const dragOpacityFactor =
-    dragY > 0 ? Math.max(0, 1 - dragY / dragRef.current.sheetHeight) : 1;
-  const backdropOpacity = backdropBaseOpacity * dragOpacityFactor;
-  const sheetTransform = entered
-    ? `translate3d(0, ${dragY}px, 0)`
-    : 'translate3d(0, 100%, 0)';
-
-  const totalOccupied = occupiedKeys.has('__TOTAL__');
-  const totalSelected = categorySelected && categoryId === null;
-  const datePickerOpen = datePickerTarget !== null;
+  const heroDisplayValue = keypadOpen
+    ? amountStr
+    : formatMoney(parsedAmount);
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-[60] flex items-end justify-center"
-        onClick={onClose}
+      <GlassFormSheet
+        open={open}
+        ariaLabel={isEditing ? '编辑预算' : '新预算'}
+        onClose={onClose}
+        surfaceVariant="grouped"
+        disableEscape={datePickerOpen || keypadOpen || activePanel !== null}
+        onBodyBlankClick={() => {
+          if (keypadOpen) setKeypadOpen(false);
+        }}
+        header={
+          <ModalSheetHeader
+            title={isEditing ? '编辑预算' : '新预算'}
+            canSubmit={canSubmit}
+            onClose={onClose}
+            onSubmit={handleSubmit}
+            confirmAriaLabel={isEditing ? '保存预算修改' : '保存新预算'}
+          />
+        }
+        bottomOverlay={
+          <OnDemandKeypadDock
+            open={keypadOpen}
+            label="预算金额"
+            disabledTabIndex={datePickerOpen}
+            onKey={(key) =>
+              setAmountStr((prev) => applyDecimalAmountKey(prev, key))
+            }
+            onClear={handleClearAmount}
+            onDone={() => setKeypadOpen(false)}
+          />
+        }
       >
-        {/* Dimmed Backdrop (aligned with Liquid Glass BottomSheet) */}
-        <div
-          aria-hidden="true"
-          className={`absolute inset-0 bg-black/30 dark:bg-black/45 ${
-            isDragging ? '' : 'nota-backdrop-motion'
-          }`}
-          style={{ opacity: backdropOpacity }}
-        />
-
-        {/* iOS 26 Liquid Glass Bottom Sheet */}
-        <div
-          ref={sheetRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label={isEditing ? '编辑预算' : '新建预算'}
-          onClick={(e) => e.stopPropagation()}
-          className={`relative w-full max-w-[480px] max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] flex flex-col liquid-glass-sheet rounded-t-[36px] text-[var(--text-primary)] overflow-hidden will-change-transform ${
-            isDragging ? '' : 'nota-sheet-motion'
-          }`}
-          style={{ transform: sheetTransform }}
-        >
-          {/* Draggable Top Handle + Header */}
-          <div
-            onPointerDown={handleDragPointerDown}
-            onPointerMove={handleDragPointerMove}
-            onPointerUp={(e) => finishDrag(e, false)}
-            onPointerCancel={(e) => finishDrag(e, true)}
-            style={{ touchAction: 'none' }}
-            className="shrink-0 cursor-grab active:cursor-grabbing select-none px-4 pt-2.5 pb-1"
+        <div className="space-y-4 pt-2">
+          {/* Top Centered Amount Hero (tap to slide up frameless 72px halo keypad) */}
+          <section
+            aria-label="预算金额"
+            className="flex flex-col items-center pt-2 pb-1 overflow-visible"
           >
-            <div className="pb-2 flex justify-center">
-              <div
-                aria-hidden="true"
-                className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20"
+            <button
+              type="button"
+              data-keep-keypad="true"
+              aria-label={`预算金额 ¥${formatMoney(parsedAmount)}，点击输入金额`}
+              onClick={handleOpenKeypad}
+              className={`w-full py-2.5 px-3 rounded-[24px] overflow-visible transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 ${
+                keypadOpen
+                  ? 'bg-black/[0.035] dark:bg-white/[0.06]'
+                  : 'active:bg-black/[0.03] dark:active:bg-white/[0.05]'
+              }`}
+            >
+              <RollingAmount
+                value={heroDisplayValue}
+                isZero={parsedAmount === 0 && !amountStr.includes('.')}
+                variant="budgetForm"
+                layoutGroupId="nota-budget-form-amount"
+                ariaLabelPrefix="预算金额"
               />
-            </div>
+            </button>
 
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                aria-label="关闭"
-                onClick={onClose}
-                className="liquid-glass-circle-btn relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
-              >
-                <X className="w-[18px] h-[18px]" strokeWidth={2} />
-              </button>
-
-              <h2 className="text-[16px] font-medium text-[var(--text-primary)] tracking-tight">
-                {isEditing ? '编辑预算' : '新建预算'}
-              </h2>
-
-              <div className="w-10 h-10 shrink-0" aria-hidden="true" />
-            </div>
-          </div>
-
-          {/* Layer 1: Centered Oversized RollingAmount + Historical Suggestion Pills */}
-          <div className="shrink-0 px-5 pt-0.5 pb-2 overflow-visible">
-            <RollingAmount
-              value={amountStr}
-              isZero={amountStr === '0'}
-              variant="budgetForm"
-              layoutGroupId="nota-budget-form-amount"
-              ariaLabelPrefix="预算金额"
-            />
-
+            {/* Up to 2 ultra-light historical reference chips */}
             {suggestedAmounts && (
-              <div className="mt-1.5 flex items-center justify-center gap-2 flex-wrap">
+              <div className="mt-2 flex items-center justify-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() =>
-                    setAmountStr(String(suggestedAmounts.averageAmount))
-                  }
-                  className={`relative before:content-[''] before:absolute before:-inset-y-1.5 before:inset-x-0 h-8 px-3 rounded-full text-[12px] tabular-nums transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 ${
+                  onClick={() => {
+                    setAmountStr(String(suggestedAmounts.averageAmount));
+                    setKeypadOpen(false);
+                  }}
+                  className={`relative before:content-[''] before:absolute before:-inset-y-1.5 before:inset-x-0 h-8 px-3 rounded-full text-[12.5px] font-num tabular-nums transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 ${
                     parsedAmount === suggestedAmounts.averageAmount
-                      ? 'bg-black/[0.09] dark:bg-white/[0.17] ring-1 ring-inset ring-black/15 dark:ring-white/25 text-[var(--text-primary)] font-medium'
-                      : 'bg-black/[0.045] dark:bg-white/[0.08] text-[var(--text-secondary)] font-normal'
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium'
+                      : 'bg-white dark:bg-[#1C1C1E] text-[var(--text-secondary)] ring-1 ring-inset ring-black/[0.05] dark:ring-white/[0.07]'
                   }`}
                 >
-                  近3期均值 ¥{formatSmartAmount(suggestedAmounts.averageAmount)}
+                  均值 ¥{formatMoney(suggestedAmounts.averageAmount)}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setAmountStr(String(suggestedAmounts.savingAmount))
-                  }
-                  className={`relative before:content-[''] before:absolute before:-inset-y-1.5 before:inset-x-0 h-8 px-3 rounded-full text-[12px] tabular-nums transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 ${
+                  onClick={() => {
+                    setAmountStr(String(suggestedAmounts.savingAmount));
+                    setKeypadOpen(false);
+                  }}
+                  className={`relative before:content-[''] before:absolute before:-inset-y-1.5 before:inset-x-0 h-8 px-3 rounded-full text-[12.5px] font-num tabular-nums transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30 ${
                     parsedAmount === suggestedAmounts.savingAmount
-                      ? 'bg-black/[0.09] dark:bg-white/[0.17] ring-1 ring-inset ring-black/15 dark:ring-white/25 text-[var(--text-primary)] font-medium'
-                      : 'bg-black/[0.045] dark:bg-white/[0.08] text-[var(--text-secondary)] font-normal'
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium'
+                      : 'bg-white dark:bg-[#1C1C1E] text-[var(--text-secondary)] ring-1 ring-inset ring-black/[0.05] dark:ring-white/[0.07]'
                   }`}
                 >
-                  微省 10% ¥{formatSmartAmount(suggestedAmounts.savingAmount)}
+                  省10% ¥{formatMoney(suggestedAmounts.savingAmount)}
                 </button>
               </div>
             )}
-          </div>
+          </section>
 
-          {/* Middle Scrollable Configuration Stack (Layers 2–4: smoothly scrolls on compact viewports <=700px) */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pb-2.5 space-y-3">
-            {/* Layer 2: Budget Target — Horizontal Scrollable Native Emoji Pills */}
-            <section aria-label="预算对象" className="space-y-1.5">
-              <div className="px-0.5 flex items-center justify-between">
-                <span className="text-[13px] font-normal text-[var(--text-secondary)]">
-                  预算对象
+          {/* Pure White Inset Grouped Card: 3 concise rows (对象 / 周期 / 结余结转) */}
+          <InsetGroupedCard>
+            {/* Row 1: 对象 */}
+            <div>
+              <button
+                type="button"
+                aria-expanded={activePanel === 'target'}
+                onClick={() => handleTogglePanel('target')}
+                className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left active:bg-black/[0.035] dark:active:bg-white/[0.05] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
+              >
+                <span className="text-[15.5px] font-normal text-[var(--text-primary)] shrink-0">
+                  对象
                 </span>
-                {!categorySelected && (
-                  <span className="text-[12px] font-normal text-[var(--text-tertiary)]">
-                    所有对象均已设置预算
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-                {/* First Item: Total Budget (icon-free pure text pill) */}
-                <button
-                  type="button"
-                  disabled={totalOccupied}
-                  onClick={() => handleSelectCategory(null)}
-                  className={`relative before:content-[''] before:absolute before:-inset-y-1 before:inset-x-0 h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[13.5px] whitespace-nowrap shrink-0 transition-all ${
-                    totalSelected
-                      ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium shadow-sm'
-                      : totalOccupied
-                        ? 'bg-black/[0.03] dark:bg-white/[0.05] text-[var(--text-tertiary)] cursor-not-allowed font-normal'
-                        : 'bg-black/[0.05] dark:bg-white/[0.09] text-[var(--text-primary)] font-normal active:scale-95'
-                  }`}
-                >
-                  <span>总预算</span>
-                  {totalOccupied && (
-                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.09] text-[var(--text-tertiary)] leading-none">
-                      已设
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  {categorySelected ? (
+                    categoryId === null ? (
+                      <span className="text-[15px] font-medium text-[var(--text-secondary)] truncate">
+                        总预算
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-[15px] font-medium text-[var(--text-secondary)] min-w-0">
+                        <CategoryIcon
+                          name={selectedCategoryObj?.icon}
+                          className="text-[17px] shrink-0"
+                        />
+                        <span className="truncate">
+                          {selectedCategoryObj?.name ?? '未分类'}
+                        </span>
+                      </span>
+                    )
+                  ) : (
+                    <span className="text-[15px] font-normal text-[var(--text-tertiary)] truncate">
+                      均已设置
                     </span>
                   )}
-                </button>
-
-                {/* Expense Categories with native Apple Color Emoji */}
-                {expenseCategories.map((cat) => {
-                  const isOccupied = occupiedKeys.has(cat.id);
-                  const isSelected = categorySelected && categoryId === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      disabled={isOccupied}
-                      onClick={() => handleSelectCategory(cat.id)}
-                      className={`relative before:content-[''] before:absolute before:-inset-y-1 before:inset-x-0 h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[13.5px] whitespace-nowrap shrink-0 transition-all ${
-                        isSelected
-                          ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium shadow-sm'
-                          : isOccupied
-                            ? 'bg-black/[0.03] dark:bg-white/[0.05] text-[var(--text-tertiary)] cursor-not-allowed font-normal'
-                            : 'bg-black/[0.05] dark:bg-white/[0.09] text-[var(--text-primary)] font-normal active:scale-95'
-                      }`}
-                    >
-                      <CategoryIcon
-                        name={cat.icon}
-                        className="text-[17px] shrink-0"
-                      />
-                      <span>{cat.name}</span>
-                      {isOccupied && (
-                        <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.09] text-[var(--text-tertiary)] leading-none">
-                          已设
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Layer 3: Budget Period — 4-Segment Control + Custom DatePickerSheet / Start-Day */}
-            <section aria-label="预算周期" className="space-y-2">
-              <div className="px-0.5 flex items-center justify-between">
-                <span className="text-[13px] font-normal text-[var(--text-secondary)]">
-                  预算周期
-                </span>
-                {period === 'cycle' && customDaysCount > 0 && (
-                  <span className="text-[12.5px] font-normal text-[var(--text-secondary)] tabular-nums">
-                    共 {customDaysCount} 天
-                  </span>
-                )}
-              </div>
-
-              {/* 4-Column Monochrome Segmented Control */}
-              <div
-                role="tablist"
-                aria-label="选择预算周期"
-                className="relative grid grid-cols-4 p-[3px] rounded-full bg-black/[0.055] dark:bg-white/[0.09]"
-              >
-                {activeSegmentIndex >= 0 && (
-                  <span
+                  <ChevronRight
+                    className={`nota-reduced-transition w-4 h-4 text-[var(--text-tertiary)] shrink-0 transition-transform duration-200 ${
+                      activePanel === 'target' ? 'rotate-90' : ''
+                    }`}
+                    strokeWidth={2}
                     aria-hidden="true"
-                    className="nota-reduced-transition pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc((100%-6px)/4)] rounded-full bg-[var(--accent-bg)] shadow-sm transition-transform duration-200 ease-out"
-                    style={{
-                      transform: `translate3d(${activeSegmentIndex * 100}%, 0, 0)`,
-                    }}
                   />
-                )}
+                </span>
+              </button>
 
-                {PERIOD_SEGMENTS.map((seg) => {
-                  const isActive = period === seg.value;
-                  return (
-                    <button
-                      key={seg.value}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => handleSelectPeriod(seg.value)}
-                      className={`relative before:content-[''] before:absolute before:-inset-y-1 before:inset-x-0 z-10 h-9 rounded-full text-[13px] leading-none flex items-center justify-center transition-colors duration-200 ${
-                        isActive
-                          ? 'text-[var(--accent-text)] font-medium'
-                          : 'text-[var(--text-secondary)] font-normal'
-                      }`}
-                    >
-                      {seg.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* When '自定义' is selected: Dual-Column Tactile Date Capsules launching DatePickerSheet */}
-              {period === 'cycle' && (
-                <div className="space-y-1.5">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      aria-label={`选择开始日期，当前为 ${formatDateButtonLabel(customStartDate)}`}
-                      onClick={() => setDatePickerTarget('start')}
-                      className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-black/[0.05] dark:bg-white/[0.09] text-left flex flex-col justify-center active:scale-[0.98] transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
-                    >
-                      <span className="text-[11.5px] font-normal text-[var(--text-secondary)] leading-none">
-                        开始日期
-                      </span>
-                      <span className="mt-1 inline-flex items-center gap-1.5 text-[14px] font-normal text-[var(--text-primary)] tabular-nums leading-none">
-                        <Calendar
-                          className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0"
-                          strokeWidth={1.85}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">
-                          {formatDateButtonLabel(customStartDate)}
-                        </span>
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label={`选择结束日期，当前为 ${formatDateButtonLabel(customEndDate)}`}
-                      onClick={() => setDatePickerTarget('end')}
-                      className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-black/[0.05] dark:bg-white/[0.09] text-left flex flex-col justify-center active:scale-[0.98] transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
-                    >
-                      <span className="text-[11.5px] font-normal text-[var(--text-secondary)] leading-none">
-                        结束日期
-                      </span>
-                      <span className="mt-1 inline-flex items-center gap-1.5 text-[14px] font-normal text-[var(--text-primary)] tabular-nums leading-none">
-                        <Calendar
-                          className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0"
-                          strokeWidth={1.85}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">
-                          {formatDateButtonLabel(customEndDate)}
-                        </span>
-                      </span>
-                    </button>
+              {activePanel === 'target' && (
+                <div className="px-3 pb-3 pt-1.5 bg-black/[0.02] dark:bg-white/[0.025] border-t border-black/[0.05] dark:border-white/[0.06]">
+                  <div className="max-h-[220px] overflow-y-auto no-scrollbar space-y-0.5">
+                    {orderedTargetOptions.map((item) => {
+                      const isSelected =
+                        categorySelected && categoryId === item.id;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          disabled={item.occupied}
+                          onClick={() => handleSelectCategory(item.id)}
+                          className={`w-full min-h-[44px] px-3 py-2 rounded-[14px] flex items-center justify-between gap-2.5 text-left transition-colors ${
+                            isSelected
+                              ? 'bg-black/[0.06] dark:bg-white/[0.11] text-[var(--text-primary)] font-semibold'
+                              : item.occupied
+                                ? 'text-[var(--text-tertiary)] opacity-55 cursor-not-allowed'
+                                : 'text-[var(--text-primary)] hover:bg-black/[0.035] dark:hover:bg-white/[0.06] active:bg-black/[0.05]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2 text-[15px] min-w-0">
+                            {item.icon && (
+                              <CategoryIcon
+                                name={item.icon}
+                                className="text-[18px] shrink-0"
+                              />
+                            )}
+                            <span className="truncate">{item.name}</span>
+                          </span>
+                          {isSelected ? (
+                            <Check
+                              className="w-4 h-4 text-[var(--text-primary)] shrink-0"
+                              strokeWidth={2.3}
+                              aria-hidden="true"
+                            />
+                          ) : item.occupied ? (
+                            <span className="text-[11.5px] text-[var(--text-tertiary)] shrink-0">
+                              已设
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
                   </div>
-
-                  {!isDateRangeValid && (
-                    <p className="text-[12px] font-normal text-[var(--budget-over)] text-center">
-                      结束日期不能早于开始日期
-                    </p>
-                  )}
                 </div>
               )}
+            </div>
 
-              {/* When '每月' / '每周' / '每年' is selected: Compact Clickable Start-Day Row */}
-              {showStartDayRow && (
-                <div className="rounded-2xl bg-black/[0.045] dark:bg-white/[0.08] overflow-hidden">
-                  <button
-                    type="button"
-                    aria-expanded={startDayExpanded}
-                    onClick={() => setStartDayExpanded((prev) => !prev)}
-                    className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left transition-colors"
-                  >
-                    <span className="text-[14px] font-normal text-[var(--text-secondary)]">
-                      起始日
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[var(--text-primary)] tabular-nums">
-                      <span>{formatStartDaySummary(period, startDay)}</span>
-                      <ChevronDown
-                        className={`nota-reduced-transition w-4 h-4 text-[var(--text-secondary)] transition-transform duration-200 ${
-                          startDayExpanded ? 'rotate-180' : ''
-                        }`}
-                        strokeWidth={2}
-                      />
-                    </span>
-                  </button>
+            <InsetDivider />
 
-                  {startDayExpanded && (
-                    <div className="px-3 pb-3 pt-2 border-t border-[var(--border-hairline)]">
-                      {period === 'monthly' && (
-                        <div className="grid grid-cols-7 gap-1.5">
-                          {Array.from({ length: 28 }, (_, i) => i + 1).map(
-                            (day) => {
-                              const selected = startDay === day;
-                              return (
-                                <button
-                                  key={day}
-                                  type="button"
-                                  onClick={() => {
-                                    setStartDay(day);
-                                    setStartDayExpanded(false);
-                                  }}
-                                  className={`h-9 rounded-xl text-[12.5px] tabular-nums transition-all active:scale-95 ${
-                                    selected
-                                      ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium'
-                                      : 'bg-[var(--bg-surface)]/80 text-[var(--text-primary)] font-normal'
-                                  }`}
-                                >
-                                  {day}
-                                </button>
-                              );
-                            },
+            {/* Row 2: 周期 (defaults to 每月; custom range & start-day disclosed strictly on demand) */}
+            <div>
+              <button
+                type="button"
+                aria-expanded={activePanel === 'period'}
+                onClick={() => handleTogglePanel('period')}
+                className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left active:bg-black/[0.035] dark:active:bg-white/[0.05] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
+              >
+                <span className="text-[15.5px] font-normal text-[var(--text-primary)] shrink-0">
+                  周期
+                </span>
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <span className="text-[15px] font-medium text-[var(--text-secondary)] tabular-nums truncate">
+                    {periodRowSummary}
+                  </span>
+                  <ChevronRight
+                    className={`nota-reduced-transition w-4 h-4 text-[var(--text-tertiary)] shrink-0 transition-transform duration-200 ${
+                      activePanel === 'period' ? 'rotate-90' : ''
+                    }`}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
+
+              {activePanel === 'period' && (
+                <div className="px-3 pb-3 pt-1.5 bg-black/[0.02] dark:bg-white/[0.025] border-t border-black/[0.05] dark:border-white/[0.06] space-y-2">
+                  <div className="space-y-0.5">
+                    {PERIOD_OPTIONS.map((opt) => {
+                      const isSelected = period === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => handleSelectPeriod(opt.value)}
+                          className={`w-full min-h-[44px] px-3 py-2 rounded-[14px] flex items-center justify-between gap-2 text-left text-[15px] transition-colors ${
+                            isSelected
+                              ? 'bg-black/[0.06] dark:bg-white/[0.11] text-[var(--text-primary)] font-semibold'
+                              : 'text-[var(--text-primary)] hover:bg-black/[0.035] dark:hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {isSelected && (
+                            <Check
+                              className="w-4 h-4 text-[var(--text-primary)] shrink-0"
+                              strokeWidth={2.3}
+                              aria-hidden="true"
+                            />
                           )}
-                        </div>
-                      )}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                      {period === 'weekly' && (
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {WEEKDAY_NAMES.map((label, idx) => {
-                            const value = idx + 1;
-                            const selected = startDay === value;
-                            return (
-                              <button
-                                key={label}
-                                type="button"
-                                onClick={() => {
-                                  setStartDay(value);
-                                  setStartDayExpanded(false);
-                                }}
-                                className={`h-9 rounded-xl text-[12.5px] transition-all active:scale-95 ${
-                                  selected
-                                    ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium'
-                                    : 'bg-[var(--bg-surface)]/80 text-[var(--text-primary)] font-normal'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
+                  {/* Lightweight optional start-day disclosure inside expanded period menu */}
+                  {period !== 'cycle' && (
+                    <div className="pt-1 border-t border-black/[0.05] dark:border-white/[0.06]">
+                      <button
+                        type="button"
+                        aria-expanded={startDayExpanded}
+                        onClick={() => setStartDayExpanded((prev) => !prev)}
+                        className="w-full min-h-[40px] px-3 py-1.5 rounded-[12px] flex items-center justify-between text-[13.5px] text-[var(--text-secondary)] active:bg-black/[0.04] dark:active:bg-white/[0.06]"
+                      >
+                        <span>起始日</span>
+                        <span className="inline-flex items-center gap-1 font-medium text-[var(--text-primary)] tabular-nums">
+                          <span>{formatStartDaySummary(period, startDay)}</span>
+                          <ChevronRight
+                            className={`nota-reduced-transition w-3.5 h-3.5 text-[var(--text-tertiary)] transition-transform duration-200 ${
+                              startDayExpanded ? 'rotate-90' : ''
+                            }`}
+                            strokeWidth={2}
+                          />
+                        </span>
+                      </button>
 
-                      {period === 'yearly' && (
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {Array.from({ length: 12 }, (_, i) => i + 1).map(
-                            (month) => {
-                              const selected = startDay === month;
-                              return (
-                                <button
-                                  key={month}
-                                  type="button"
-                                  onClick={() => {
-                                    setStartDay(month);
-                                    setStartDayExpanded(false);
-                                  }}
-                                  className={`h-9 rounded-xl text-[12.5px] tabular-nums transition-all active:scale-95 ${
-                                    selected
-                                      ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-medium'
-                                      : 'bg-[var(--bg-surface)]/80 text-[var(--text-primary)] font-normal'
-                                  }`}
-                                >
-                                  {month}月
-                                </button>
-                              );
-                            },
+                      {startDayExpanded && (
+                        <div className="pt-2 px-1">
+                          {period === 'monthly' && (
+                            <div className="grid grid-cols-7 gap-1.5">
+                              {Array.from({ length: 28 }, (_, i) => i + 1).map(
+                                (day) => {
+                                  const selected = startDay === day;
+                                  return (
+                                    <button
+                                      key={day}
+                                      type="button"
+                                      onClick={() => {
+                                        setStartDay(day);
+                                        setStartDayExpanded(false);
+                                        setActivePanel(null);
+                                      }}
+                                      className={`h-9 rounded-xl text-[12.5px] tabular-nums transition-all active:scale-95 ${
+                                        selected
+                                          ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-semibold'
+                                          : 'bg-white dark:bg-[#2C2C2E] text-[var(--text-primary)] font-normal'
+                                      }`}
+                                    >
+                                      {day}
+                                    </button>
+                                  );
+                                },
+                              )}
+                            </div>
+                          )}
+
+                          {period === 'weekly' && (
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {WEEKDAY_NAMES.map((label, idx) => {
+                                const val = idx + 1;
+                                const selected = startDay === val;
+                                return (
+                                  <button
+                                    key={label}
+                                    type="button"
+                                    onClick={() => {
+                                      setStartDay(val);
+                                      setStartDayExpanded(false);
+                                      setActivePanel(null);
+                                    }}
+                                    className={`h-9 rounded-xl text-[12.5px] transition-all active:scale-95 ${
+                                      selected
+                                        ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-semibold'
+                                        : 'bg-white dark:bg-[#2C2C2E] text-[var(--text-primary)] font-normal'
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {period === 'yearly' && (
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {Array.from({ length: 12 }, (_, i) => i + 1).map(
+                                (month) => {
+                                  const selected = startDay === month;
+                                  return (
+                                    <button
+                                      key={month}
+                                      type="button"
+                                      onClick={() => {
+                                        setStartDay(month);
+                                        setStartDayExpanded(false);
+                                        setActivePanel(null);
+                                      }}
+                                      className={`h-9 rounded-xl text-[12.5px] tabular-nums transition-all active:scale-95 ${
+                                        selected
+                                          ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] font-semibold'
+                                          : 'bg-white dark:bg-[#2C2C2E] text-[var(--text-primary)] font-normal'
+                                      }`}
+                                    >
+                                      {month}月
+                                    </button>
+                                  );
+                                },
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
@@ -992,25 +807,90 @@ export function BudgetFormDrawer({
                   )}
                 </div>
               )}
-            </section>
 
-            {/* Layer 4: Automatic Rollover Toggle Row */}
-            <div className="rounded-2xl bg-black/[0.045] dark:bg-white/[0.08] px-4 py-2.5 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-medium text-[var(--text-primary)] leading-tight">
-                  上期结余自动结转
+              {/* Custom Date Range rows: disclosed ONLY when '自定义' (cycle) is selected */}
+              {period === 'cycle' && (
+                <div className="px-4 pb-3 pt-1 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      aria-label={`选择开始日期，当前为 ${formatDateDot(customStartDate)}`}
+                      onClick={() => {
+                        setKeypadOpen(false);
+                        setDatePickerTarget('start');
+                      }}
+                      className="min-h-[44px] px-3 py-2 rounded-[14px] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-left flex flex-col justify-center active:scale-[0.98] transition-transform"
+                    >
+                      <span className="text-[11px] font-medium text-[var(--text-tertiary)] leading-none">
+                        开始日期
+                      </span>
+                      <span className="mt-1 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--text-primary)] tabular-nums leading-none">
+                        <Calendar
+                          className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0"
+                          strokeWidth={1.85}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">
+                          {formatDateDot(customStartDate)}
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label={`选择结束日期，当前为 ${formatDateDot(customEndDate)}`}
+                      onClick={() => {
+                        setKeypadOpen(false);
+                        setDatePickerTarget('end');
+                      }}
+                      className="min-h-[44px] px-3 py-2 rounded-[14px] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-left flex flex-col justify-center active:scale-[0.98] transition-transform"
+                    >
+                      <span className="text-[11px] font-medium text-[var(--text-tertiary)] leading-none">
+                        结束日期
+                      </span>
+                      <span className="mt-1 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--text-primary)] tabular-nums leading-none">
+                        <Calendar
+                          className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0"
+                          strokeWidth={1.85}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">
+                          {formatDateDot(customEndDate)}
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+
+                  {!isDateRangeValid ? (
+                    <p className="text-[12px] font-medium text-[var(--budget-over)] text-center">
+                      结束日期不能早于开始日期
+                    </p>
+                  ) : customDaysCount > 0 ? (
+                    <p className="text-[12px] text-[var(--text-tertiary)] text-right tabular-nums">
+                      共 {customDaysCount} 天
+                    </p>
+                  ) : null}
                 </div>
-                <div className="text-[12px] font-normal text-[var(--text-secondary)] leading-tight mt-0.5">
-                  省下或超支顺延至下期
-                </div>
-              </div>
+              )}
+            </div>
+
+            <InsetDivider />
+
+            {/* Row 3: 结余结转 (clean single-line toggle, zero explanatory subtitle) */}
+            <div className="min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-[15.5px] font-normal text-[var(--text-primary)]">
+                结余结转
+              </span>
 
               <button
                 type="button"
                 role="switch"
                 aria-checked={rollover}
-                aria-label="上期结余自动结转"
-                onClick={() => setRollover((prev) => !prev)}
+                aria-label="结余结转"
+                onClick={() => {
+                  setKeypadOpen(false);
+                  setRollover((prev) => !prev);
+                }}
                 className={`nota-reduced-transition relative before:content-[''] before:absolute before:-inset-y-2 before:-inset-x-1 inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35 ${
                   rollover
                     ? 'bg-[var(--accent-bg)]'
@@ -1027,75 +907,9 @@ export function BudgetFormDrawer({
                 />
               </button>
             </div>
-          </div>
-
-          {/* Bottom Frameless Floating Radial-Halo 3×4 Keypad + Full-Width Primary Submit Capsule */}
-          <div className="shrink-0 px-4 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+14px)] border-t border-[var(--border-hairline)]">
-            <div className="grid grid-cols-3 gap-x-2 gap-y-0">
-              {(['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const).map(
-                (digit) => (
-                  <FramelessBudgetKey
-                    key={digit}
-                    tabIndex={datePickerOpen ? -1 : 0}
-                    onClick={() =>
-                      setAmountStr((prev) => applyAmountKey(prev, digit))
-                    }
-                  >
-                    {digit}
-                  </FramelessBudgetKey>
-                ),
-              )}
-
-              {/* Optically balanced decimal point */}
-              <FramelessBudgetKey
-                ariaLabel="小数点"
-                tabIndex={datePickerOpen ? -1 : 0}
-                onClick={() =>
-                  setAmountStr((prev) => applyAmountKey(prev, '.'))
-                }
-              >
-                <span className="text-[30px] font-normal -translate-y-[3px] leading-none">
-                  .
-                </span>
-              </FramelessBudgetKey>
-
-              <FramelessBudgetKey
-                tabIndex={datePickerOpen ? -1 : 0}
-                onClick={() =>
-                  setAmountStr((prev) => applyAmountKey(prev, '0'))
-                }
-              >
-                0
-              </FramelessBudgetKey>
-
-              {/* Backspace with 420ms long-press quick clear */}
-              <FramelessBudgetKey
-                ariaLabel="退格（长按清空）"
-                tabIndex={datePickerOpen ? -1 : 0}
-                onClick={() =>
-                  setAmountStr((prev) => applyAmountKey(prev, 'backspace'))
-                }
-                onLongPress={handleClearAmount}
-              >
-                <Delete className="w-[24px] h-[24px]" strokeWidth={1.95} />
-              </FramelessBudgetKey>
-            </div>
-
-            <button
-              type="button"
-              disabled={!canSubmit}
-              onClick={handleSubmit}
-              className={`nota-footer-btn mt-2 w-full rounded-full text-[15px] font-medium transition-all ${
-                canSubmit
-                  ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] active:scale-[0.98]'
-                  : 'bg-black/[0.06] dark:bg-white/[0.09] text-[var(--text-tertiary)] cursor-not-allowed'
-              }`}
-            >
-              {isEditing ? '保存修改' : '创建预算'}
-            </button>
-          </div>
+          </InsetGroupedCard>
         </div>
-      </div>
+      </GlassFormSheet>
 
       {/* Unified Half-Screen Continuous Calendar Date Picker Sheet */}
       <DatePickerSheet

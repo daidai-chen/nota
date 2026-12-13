@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  formatSmartAmount,
+  formatMoney,
   type HomeExpenseRange,
   type HomeExpenseSummary,
 } from '../core/budget';
@@ -82,7 +82,7 @@ export function BudgetHeroCard({ summary }: BudgetHeroCardProps) {
         {/* Second row: Oversized centered spending figure with optical descender trim (-mb-[10px]) for true A === B visual centering */}
         <div className="w-full mt-2.5 -mb-[10px] overflow-visible">
           <RollingAmount
-            value={formatSmartAmount(currentTotalExpense)}
+            value={formatMoney(currentTotalExpense)}
             variant="hero"
             layoutGroupId="nota-home-hero-amount"
             ariaLabelPrefix={currentRangeLabel}

@@ -7,6 +7,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Check, X } from 'lucide-react';
 import {
   buildContinuousCalendarWeeks,
@@ -55,6 +56,7 @@ export function DatePickerSheet({
   onCancel,
   onConfirm,
 }: DatePickerSheetProps) {
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const [rendered, setRendered] = useState(open);
   const [entered, setEntered] = useState(false);
   const [draftDate, setDraftDate] = useState(value);
@@ -239,7 +241,7 @@ export function DatePickerSheet({
           isViewport
             ? 'max-w-[480px] h-[min(430px,62dvh)] min-h-[min(344px,75dvh)] max-h-[82dvh]'
             : 'h-[min(416px,62%)] min-h-[min(344px,75%)] max-h-[82%]'
-        } flex flex-col bg-[#FFFFFF] dark:bg-[#1C1C1E] rounded-t-[28px] border-t border-[var(--border-hairline)] shadow-[0_-14px_40px_rgba(17,19,21,0.16)] dark:shadow-[0_-18px_48px_rgba(0,0,0,0.75)] text-[var(--text-primary)] overflow-hidden will-change-transform`}
+        } flex flex-col bg-[#FFFFFF] dark:bg-[#1C1C1E] rounded-t-[32px] border-t border-[var(--border-hairline)] shadow-[0_-14px_40px_rgba(17,19,21,0.16)] dark:shadow-[0_-18px_48px_rgba(0,0,0,0.75)] text-[var(--text-primary)] overflow-hidden will-change-transform`}
       >
         {/* Minimalist Top Bar: Cancel (×) · Title · Confirm (✓) */}
         <div
@@ -249,30 +251,38 @@ export function DatePickerSheet({
           style={{ touchAction: 'none' }}
           className="shrink-0 flex items-center justify-between px-4 pt-3.5 pb-2.5 select-none"
         >
-          <button
+          <motion.button
             type="button"
             aria-label="取消选择日期"
             onClick={onCancel}
-            className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-transform shrink-0"
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+            className="liquid-glass-circle-btn relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full text-[var(--text-primary)] flex items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
           >
-            <X className="w-[18px] h-[18px]" strokeWidth={2.2} />
-          </button>
+            <X className="w-[18px] h-[18px]" strokeWidth={2} aria-hidden="true" />
+          </motion.button>
 
-          <h3 className="text-[16px] font-medium text-[var(--text-primary)] tracking-tight">
+          <h3 className="text-[17px] font-semibold text-[var(--text-primary)] tracking-[-0.01em] leading-none">
             {title}
           </h3>
 
-          <button
+          <motion.button
             type="button"
             aria-label="确认日期"
             onClick={() => {
               triggerLightHaptic();
               onConfirm(draftDate);
             }}
-            className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] flex items-center justify-center shadow-sm active:scale-95 transition-transform shrink-0"
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+            className="relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] flex items-center justify-center shadow-[0_4px_12px_rgba(17,19,21,0.16)] dark:shadow-[0_6px_16px_rgba(0,0,0,0.45)] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
           >
-            <Check className="w-[18px] h-[18px]" strokeWidth={2.6} />
-          </button>
+            <Check
+              className="w-[18px] h-[18px]"
+              strokeWidth={2.4}
+              aria-hidden="true"
+            />
+          </motion.button>
         </div>
 
         {/* Fixed Weekday Header Row (Sun - Sat) */}

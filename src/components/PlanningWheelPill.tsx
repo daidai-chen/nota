@@ -82,74 +82,76 @@ export function PlanningWheelPill<T extends string>({
               onClick={() => setMenuOpen(false)}
               aria-hidden="true"
             />
-            <motion.div
-              key="planning-popup-menu"
-              role="menu"
-              aria-label={ariaLabel}
-              initial={
-                prefersReducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, scale: 0.72, y: -10, filter: 'blur(6px)' }
-              }
-              animate={
-                prefersReducedMotion
-                  ? { opacity: 1 }
-                  : { opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }
-              }
-              exit={
-                prefersReducedMotion
-                  ? { opacity: 0, transition: { duration: 0.12 } }
-                  : {
-                      opacity: 0,
-                      scale: 0.82,
-                      y: -8,
-                      filter: 'blur(4px)',
-                      transition: {
-                        duration: 0.16,
-                        ease: [0.32, 0, 0.67, 0],
-                      },
-                    }
-              }
-              transition={
-                prefersReducedMotion
-                  ? { duration: 0.12 }
-                  : { type: 'spring', stiffness: 460, damping: 30, mass: 0.76 }
-              }
-              style={{ transformOrigin: 'top center' }}
-              className="liquid-glass-menu absolute left-1/2 -translate-x-1/2 top-[54px] z-40 min-w-[144px] rounded-[22px] p-1.5 space-y-0.5 will-change-transform"
-            >
-              {options.map((opt) => {
-                const isSelected = opt.id === activeId;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={isSelected}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      if (opt.id !== activeId) {
-                        onChange(opt.id);
+            <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-[54px] z-40">
+              <motion.div
+                key="planning-popup-menu"
+                role="menu"
+                aria-label={ariaLabel}
+                initial={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 0.72, y: -10, filter: 'blur(6px)' }
+                }
+                animate={
+                  prefersReducedMotion
+                    ? { opacity: 1 }
+                    : { opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }
+                }
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0, transition: { duration: 0.12 } }
+                    : {
+                        opacity: 0,
+                        scale: 0.82,
+                        y: -8,
+                        filter: 'blur(4px)',
+                        transition: {
+                          duration: 0.16,
+                          ease: [0.32, 0, 0.67, 0],
+                        },
                       }
-                    }}
-                    className={`w-full px-3.5 py-2.5 rounded-[15px] text-[15px] flex items-center justify-between gap-3 transition-all duration-150 active:scale-[0.97] ${
-                      isSelected
-                        ? 'bg-black/[0.07] dark:bg-white/[0.13] text-[var(--text-primary)] font-semibold'
-                        : 'text-[var(--text-secondary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.07] hover:text-[var(--text-primary)] font-medium'
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    {isSelected && (
-                      <Check
-                        className="w-4 h-4 text-[var(--text-primary)] shrink-0"
-                        strokeWidth={2.3}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </motion.div>
+                }
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0.12 }
+                    : { type: 'spring', stiffness: 460, damping: 30, mass: 0.76 }
+                }
+                style={{ transformOrigin: 'top center' }}
+                className="pointer-events-auto liquid-glass-menu min-w-[144px] rounded-[22px] p-1.5 space-y-0.5 will-change-transform"
+              >
+                {options.map((opt) => {
+                  const isSelected = opt.id === activeId;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isSelected}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        if (opt.id !== activeId) {
+                          onChange(opt.id);
+                        }
+                      }}
+                      className={`w-full px-3.5 py-2.5 rounded-[15px] text-[15px] flex items-center justify-between gap-3 transition-all duration-150 active:scale-[0.97] ${
+                        isSelected
+                          ? 'bg-black/[0.07] dark:bg-white/[0.13] text-[var(--text-primary)] font-semibold'
+                          : 'text-[var(--text-secondary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.07] hover:text-[var(--text-primary)] font-medium'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {isSelected && (
+                        <Check
+                          className="w-4 h-4 text-[var(--text-primary)] shrink-0"
+                          strokeWidth={2.3}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </motion.div>
+            </div>
           </>
         )}
       </AnimatePresence>

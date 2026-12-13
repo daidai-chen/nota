@@ -5,6 +5,7 @@ import {
   addMonths,
   diffDays,
   formatCycleRangeName,
+  formatMoney,
   formatYearMonthLabel,
   getBudgetSummary,
   getCycleSpendingSummary,
@@ -66,6 +67,29 @@ describe('date and money utilities', () => {
     expect(roundMoney(-0.001)).toBe(0);
     expect(Object.is(roundMoney(-0.001), -0)).toBe(false);
     expect(roundMoney(19.99 + 0.01 + 33.33)).toBe(53.33);
+  });
+
+  it('formats money uniformly with thousands commas, integer omission of .00, and strict 2-decimal fractional values', () => {
+    // Integers: thousands commas enabled, no .00 suffix
+    expect(formatMoney(0)).toBe('0');
+    expect(formatMoney(-0)).toBe('0');
+    expect(formatMoney(9)).toBe('9');
+    expect(formatMoney(-9)).toBe('-9');
+    expect(formatMoney(1500)).toBe('1,500');
+    expect(formatMoney(5000)).toBe('5,000');
+    expect(formatMoney(1234567)).toBe('1,234,567');
+    expect(formatMoney(19.999)).toBe('20');
+    expect(formatMoney(-0.001)).toBe('0');
+
+    // Non-zero decimals: strictly 2 decimal places (no single-decimal .9) + thousands commas
+    expect(formatMoney(111.9)).toBe('111.90');
+    expect(formatMoney(-13.9)).toBe('-13.90');
+    expect(formatMoney(14.21)).toBe('14.21');
+    expect(formatMoney(1711.03)).toBe('1,711.03');
+    expect(formatMoney(0.1 + 0.2)).toBe('0.30');
+    expect(formatMoney(12345.5)).toBe('12,345.50');
+    expect(formatMoney(1.005)).toBe('1.01');
+    expect(formatMoney(Number.NaN)).toBe('0');
   });
 });
 

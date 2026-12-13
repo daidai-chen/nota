@@ -8,6 +8,10 @@ import {
 } from '../core/budget';
 import { BudgetHeroCard } from '../components/BudgetHeroCard';
 import { DailyTransactionList } from '../components/DailyTransactionList';
+import {
+  EMPTY_STATE_COPY,
+  EMPTY_STATE_HEADERLESS_PAGE_SPACING,
+} from '../components/EmptyState';
 
 interface HomePageProps {
   today: string;
@@ -25,7 +29,6 @@ export function HomePage({
   transactions,
   onEditTransaction,
   onDeleteTransaction,
-  onQuickAdd,
 }: HomePageProps) {
   const currentYearMonth = getYearMonth(today);
 
@@ -40,17 +43,21 @@ export function HomePage({
     [transactions, currentYearMonth],
   );
 
+  const hasMonthTransactions = monthTransactions.length > 0;
+
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+18px)] pb-[calc(env(safe-area-inset-bottom)+104px)] overflow-visible">
-      {/* Minimalist Top Bar: Keeps 2026年12月 clear of Dynamic Island blur zone with zero bottom slack */}
-      <header className="flex items-center justify-center px-1 pt-3">
-        <span className="block text-[16px] font-semibold text-[var(--text-primary)] tracking-tight tabular-nums leading-none truncate max-w-full">
-          {formatYearMonthLabel(currentYearMonth)}
-        </span>
-      </header>
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+18px)] pb-[calc(env(safe-area-inset-bottom)+116px)] overflow-visible">
+      {/* Minimalist Top Bar: hidden when month has no records for a pure canvas empty state */}
+      {hasMonthTransactions && (
+        <header className="flex items-center justify-center px-1 pt-3">
+          <span className="block text-[16px] font-semibold text-[var(--text-primary)] tracking-tight tabular-nums leading-none truncate max-w-full">
+            {formatYearMonthLabel(currentYearMonth)}
+          </span>
+        </header>
+      )}
 
       {/* Frameless Floating Spending Hero strictly 1:1 centered between top date and first daily card */}
-      <BudgetHeroCard summary={homeSummary} />
+      {hasMonthTransactions && <BudgetHeroCard summary={homeSummary} />}
 
       {/* Full Natural-Month Daily Grouped Transaction Feed (zero stray top margin) */}
       <DailyTransactionList
@@ -59,8 +66,8 @@ export function HomePage({
         categories={categories}
         onEditTransaction={onEditTransaction}
         onDeleteTransaction={onDeleteTransaction}
-        onQuickAdd={onQuickAdd}
-        emptyText="本月暂无账单，轻点底部 + 记一笔"
+        emptyText={EMPTY_STATE_COPY.records}
+        emptySpacingClassName={EMPTY_STATE_HEADERLESS_PAGE_SPACING}
       />
     </main>
   );

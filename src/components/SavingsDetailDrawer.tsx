@@ -3,16 +3,18 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   Calendar,
+  Inbox,
   MoreHorizontal,
   Pencil,
   Trash2,
   X,
 } from 'lucide-react';
 import type { SavingsGoal } from '../types/ledger';
-import { formatSmartAmount, roundMoney } from '../core/budget';
+import { formatMoney, roundMoney } from '../core/budget';
 import { getSavingsGoalSnapshot } from '../core/savings';
 import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
 import { DatePickerSheet } from './DatePickerSheet';
+import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 import { RollingAmount } from './RollingAmount';
 import {
   applyDecimalAmountKey,
@@ -381,7 +383,7 @@ export function SavingsDetailDrawer({
                     }
                     className="h-8 px-3 rounded-full bg-black/[0.045] dark:bg-white/[0.08] text-[12px] font-medium text-[var(--text-secondary)] tabular-nums active:scale-95 transition-transform"
                   >
-                    补齐差额 ¥{formatSmartAmount(snapshot.remainingAmount)}
+                    补齐差额 ¥{formatMoney(snapshot.remainingAmount)}
                   </button>
                 )}
                 {actionMode === 'withdraw' && snapshot.savedAmount > 0 && (
@@ -390,7 +392,7 @@ export function SavingsDetailDrawer({
                     onClick={() => setAmountStr(String(snapshot.savedAmount))}
                     className="h-8 px-3 rounded-full bg-black/[0.045] dark:bg-white/[0.08] text-[12px] font-medium text-[var(--text-secondary)] tabular-nums active:scale-95 transition-transform"
                   >
-                    最多可取 ¥{formatSmartAmount(snapshot.savedAmount)}
+                    最多可取 ¥{formatMoney(snapshot.savedAmount)}
                   </button>
                 )}
               </div>
@@ -398,7 +400,7 @@ export function SavingsDetailDrawer({
               {maxWithdrawExceeded && (
                 <p className="mt-1.5 text-center text-[12px] font-medium text-[var(--danger-text)] tabular-nums">
                   取出金额不能超过当前已存 ¥
-                  {formatSmartAmount(snapshot.savedAmount)}
+                  {formatMoney(snapshot.savedAmount)}
                 </p>
               )}
             </div>
@@ -447,7 +449,7 @@ export function SavingsDetailDrawer({
                 </span>
                 <div className="w-full mt-2 overflow-visible">
                   <RollingAmount
-                    value={formatSmartAmount(snapshot.savedAmount)}
+                    value={formatMoney(snapshot.savedAmount)}
                     variant="budgetHero"
                     layoutGroupId={`nota-savings-detail-${activeGoal.id}`}
                     ariaLabelPrefix="已存金额"
@@ -455,11 +457,11 @@ export function SavingsDetailDrawer({
                 </div>
                 <p className="mt-1.5 text-[13px] font-medium text-[var(--text-secondary)] tabular-nums">
                   {snapshot.isAchieved ? (
-                    <>已达成 · 目标 ¥{formatSmartAmount(snapshot.targetAmount)}</>
+                    <>已达成 · 目标 ¥{formatMoney(snapshot.targetAmount)}</>
                   ) : (
                     <>
-                      目标 ¥{formatSmartAmount(snapshot.targetAmount)} · 还差 ¥
-                      {formatSmartAmount(snapshot.remainingAmount)}
+                      目标 ¥{formatMoney(snapshot.targetAmount)} · 还差 ¥
+                      {formatMoney(snapshot.remainingAmount)}
                     </>
                   )}
                 </p>
@@ -493,7 +495,11 @@ export function SavingsDetailDrawer({
                   </div>
                   <div className="mt-1.5 flex items-center justify-between text-[12px] font-medium text-[var(--text-tertiary)] tabular-nums">
                     <span>完成进度</span>
-                    <span>{snapshot.progressPercent}%</span>
+                    <span>
+                      {snapshot.savedAmount > 0 && snapshot.progressPercent === 0
+                        ? '<1%'
+                        : `${snapshot.progressPercent}%`}
+                    </span>
                   </div>
                 </div>
               </section>
@@ -510,9 +516,12 @@ export function SavingsDetailDrawer({
                 </div>
 
                 {snapshot.sortedRecords.length === 0 ? (
-                  <div className="rounded-[22px] bg-black/[0.035] dark:bg-white/[0.06] px-4 py-7 text-center text-[13.5px] text-[var(--text-secondary)]">
-                    还没有存取记录，轻点下方「存一笔」开始积累
-                  </div>
+                  <EmptyState
+                    icon={Inbox}
+                    label={EMPTY_STATE_COPY.records}
+                    variant="drawer"
+                    spacingClassName="py-8"
+                  />
                 ) : (
                   <div className="rounded-[24px] bg-[var(--bg-surface)]/85 dark:bg-white/[0.06] border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] overflow-hidden">
                     {snapshot.sortedRecords.map((rec) => {
@@ -549,7 +558,7 @@ export function SavingsDetailDrawer({
                               }`}
                             >
                               {isDeposit ? '+¥' : '-¥'}
-                              {formatSmartAmount(rec.amount)}
+                              {formatMoney(rec.amount)}
                             </span>
 
                             <button

@@ -15,9 +15,9 @@ import {
   useTransform,
   type AnimationPlaybackControls,
 } from 'motion/react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Target } from 'lucide-react';
 import type { SavingsGoal } from '../types/ledger';
-import { formatSmartAmount } from '../core/budget';
+import { formatMoney } from '../core/budget';
 import {
   getSavingsOverview,
   type SavingsGoalSnapshot,
@@ -27,6 +27,7 @@ import {
   shouldSnapSwipeOpen,
 } from '../core/swipe';
 import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
+import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 import { RollingAmount } from './RollingAmount';
 import { SquircleSurface } from './SquircleSurface';
 import {
@@ -320,8 +321,12 @@ function SwipeableSavingsRow({
   const subtitleText = snapshot.isAchieved
     ? '已达成目标'
     : snapshot.goal.deadline
-      ? `还差 ¥${formatSmartAmount(snapshot.remainingAmount)} · ${formatDateDot(snapshot.goal.deadline)}`
-      : `还差 ¥${formatSmartAmount(snapshot.remainingAmount)}`;
+      ? `还差 ¥${formatMoney(snapshot.remainingAmount)} · ${formatDateDot(snapshot.goal.deadline)}`
+      : `还差 ¥${formatMoney(snapshot.remainingAmount)}`;
+  const percentText =
+    snapshot.savedAmount > 0 && snapshot.progressPercent === 0
+      ? '<1%'
+      : `${snapshot.progressPercent}%`;
 
   return (
     <div
@@ -408,7 +413,7 @@ function SwipeableSavingsRow({
             }`}
           >
             {snapshot.isDeadlinePassed
-              ? `已超目标日期 · 还差 ¥${formatSmartAmount(snapshot.remainingAmount)}`
+              ? `已超目标日期 · 还差 ¥${formatMoney(snapshot.remainingAmount)}`
               : subtitleText}
           </div>
 
@@ -424,11 +429,10 @@ function SwipeableSavingsRow({
         <div className="flex items-center gap-1 shrink-0 tabular-nums">
           <div className="text-right">
             <div className="font-num text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] leading-tight">
-              ¥{formatSmartAmount(snapshot.savedAmount)}
+              ¥{formatMoney(snapshot.savedAmount)}
             </div>
             <div className="mt-0.5 text-[11.5px] font-medium text-[var(--text-tertiary)] leading-none">
-              / ¥{formatSmartAmount(snapshot.targetAmount)} ·{' '}
-              {snapshot.progressPercent}%
+              / ¥{formatMoney(snapshot.targetAmount)} · {percentText}
             </div>
           </div>
           <ChevronRight
@@ -452,7 +456,6 @@ export interface SavingsTabViewProps {
 export function SavingsTabView({
   today,
   goals,
-  onCreateGoal,
   onOpenDetail,
 }: SavingsTabViewProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
@@ -505,73 +508,69 @@ export function SavingsTabView({
 
   if (overview.goalCount === 0) {
     return (
-      <section
-        aria-label="储蓄目标空状态"
-        className="pt-8 pb-6 px-2 flex flex-col items-center text-center"
-      >
-        <span className="text-[14.5px] font-medium text-[var(--text-secondary)] leading-none">
-          储蓄目标
-        </span>
-        <p className="mt-3 text-[22px] font-semibold text-[var(--text-primary)] tracking-tight leading-snug">
-          还没有储蓄计划
-        </p>
-        <p className="mt-1.5 text-[13.5px] font-normal text-[var(--text-secondary)] leading-relaxed max-w-[260px]">
-          为心愿或应急备用金设一个清晰目标，每次存入都能看见进度推进
-        </p>
-        <button
-          type="button"
-          onClick={onCreateGoal}
-          className="mt-5 relative before:content-[''] before:absolute before:-inset-y-0.5 before:inset-x-0 h-10 px-5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[14px] font-semibold active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-black/30 dark:focus-visible:ring-white/40"
-        >
-          新建储蓄目标
-        </button>
-      </section>
+      <EmptyState
+        icon={Target}
+        label={EMPTY_STATE_COPY.savings}
+        variant="page"
+        ariaLabel="储蓄目标空状态"
+      />
     );
   }
 
+  const showOverviewHero = overview.goalCount >= 2;
+  const overallPercentText =
+    overview.totalSaved > 0 && overview.overallProgressPercent === 0
+      ? '<1%'
+      : `${overview.overallProgressPercent}%`;
+
   return (
-    <div ref={listContainerRef} className="space-y-4">
-      {/* Frameless Centered Hero */}
-      <section
-        aria-label="储蓄概览"
-        className="pt-5 pb-3 flex flex-col items-center text-center overflow-visible"
-      >
-        <div className="text-[14.5px] font-medium text-[var(--text-secondary)] leading-none">
-          累计已存
-        </div>
+    <div
+      ref={listContainerRef}
+      className={`space-y-4 ${showOverviewHero ? '' : 'pt-4'}`}
+    >
+      {/* Frameless Centered Hero: hidden when < 2 goals to prevent duplicating the single goal card */}
+      {showOverviewHero && (
+        <section
+          aria-label="储蓄概览"
+          className="pt-5 pb-3 flex flex-col items-center text-center overflow-visible"
+        >
+          <div className="text-[14.5px] font-medium text-[var(--text-secondary)] leading-none">
+            累计已存
+          </div>
 
-        <div className="w-full mt-2 overflow-visible">
-          <RollingAmount
-            value={formatSmartAmount(overview.totalSaved)}
-            variant="budgetHero"
-            layoutGroupId="nota-savings-hero-amount"
-            ariaLabelPrefix="累计已存"
-          />
-        </div>
-
-        <p className="mt-1.5 text-[13px] font-medium text-[var(--text-tertiary)] tabular-nums leading-none">
-          共 {overview.goalCount} 个目标 · 总目标 ¥
-          {formatSmartAmount(overview.totalTarget)}
-        </p>
-
-        {/* High-contrast Monochrome Overall Progress Bar */}
-        <div className="mt-4 w-full px-1">
-          <div className="nota-progress-track w-full h-[12px] rounded-full overflow-hidden">
-            <div
-              className="nota-reduced-transition h-full rounded-full bg-[var(--accent-bg)] transition-all duration-300 ease-out"
-              style={{ width: `${overview.overallProgressRatio * 100}%` }}
+          <div className="w-full mt-2 overflow-visible">
+            <RollingAmount
+              value={formatMoney(overview.totalSaved)}
+              variant="budgetHero"
+              layoutGroupId="nota-savings-hero-amount"
+              ariaLabelPrefix="累计已存"
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[12px] font-medium text-[var(--text-tertiary)] tabular-nums">
-            <span>总进度 {overview.overallProgressPercent}%</span>
-            <span>
-              {overview.totalRemaining > 0
-                ? `还差 ¥${formatSmartAmount(overview.totalRemaining)}`
-                : '全部目标已达成'}
-            </span>
+
+          <p className="mt-1.5 text-[13px] font-medium text-[var(--text-tertiary)] tabular-nums leading-none">
+            共 {overview.goalCount} 个目标 · 总目标 ¥
+            {formatMoney(overview.totalTarget)}
+          </p>
+
+          {/* High-contrast Monochrome Overall Progress Bar */}
+          <div className="mt-4 w-full px-1">
+            <div className="nota-progress-track w-full h-[12px] rounded-full overflow-hidden">
+              <div
+                className="nota-reduced-transition h-full rounded-full bg-[var(--accent-bg)] transition-all duration-300 ease-out"
+                style={{ width: `${overview.overallProgressRatio * 100}%` }}
+              />
+            </div>
+            <div className="mt-1.5 flex items-center justify-between text-[12px] font-medium text-[var(--text-tertiary)] tabular-nums">
+              <span>总进度 {overallPercentText}</span>
+              <span>
+                {overview.totalRemaining > 0
+                  ? `还差 ¥${formatMoney(overview.totalRemaining)}`
+                  : '全部目标已达成'}
+              </span>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Active Savings Goals Single-Column Squircle Card */}
       {overview.activeSnapshots.length > 0 && (

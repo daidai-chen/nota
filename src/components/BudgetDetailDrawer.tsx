@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CalendarRange, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import {
+  CalendarRange,
+  MoreHorizontal,
+  Pencil,
+  PieChart,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type {
   BudgetCycle,
   BudgetRule,
   Category,
   Transaction,
 } from '../types/ledger';
-import { formatSmartAmount } from '../core/budget';
+import { formatMoney } from '../core/budget';
 import {
   getBudgetPeriodRange,
   getBudgetRuleSnapshot,
@@ -22,6 +29,7 @@ import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
 import { BottomSheet } from './BottomSheet';
 import { DailyExpenseChart } from './DailyExpenseChart';
 import { DailyTransactionList } from './DailyTransactionList';
+import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 import { PeriodWheelPill } from './PeriodWheelPill';
 import { RollingAmount } from './RollingAmount';
 
@@ -144,8 +152,8 @@ function BudgetArcGauge({
   const rolloverPrefix = snapshot.rolloverAmount > 0 ? '+¥' : '-¥';
 
   const mainDisplayAmount = snapshot.isOverBudget
-    ? formatSmartAmount(Math.abs(snapshot.remaining))
-    : formatSmartAmount(snapshot.remaining);
+    ? formatMoney(Math.abs(snapshot.remaining))
+    : formatMoney(snapshot.remaining);
 
   return (
     <div className="relative flex items-center justify-center pt-1 pb-1 overflow-visible">
@@ -204,19 +212,19 @@ function BudgetArcGauge({
               <span className="text-[var(--budget-over)]">已超支</span>
               <span className="text-[var(--text-secondary)]">
                 {' '}
-                · 共 ¥{formatSmartAmount(snapshot.effectiveBudget)}
+                · 共 ¥{formatMoney(snapshot.effectiveBudget)}
               </span>
             </>
           ) : (
             <span className="text-[var(--text-secondary)]">
-              剩余 · 共 ¥{formatSmartAmount(snapshot.effectiveBudget)}
+              剩余 · 共 ¥{formatMoney(snapshot.effectiveBudget)}
             </span>
           )}
         </div>
         {showRollover && (
           <div className="mt-1 text-[11.5px] font-normal text-[var(--text-tertiary)] tabular-nums leading-none">
             含上期结转 {rolloverPrefix}
-            {formatSmartAmount(Math.abs(snapshot.rolloverAmount))}
+            {formatMoney(Math.abs(snapshot.rolloverAmount))}
           </div>
         )}
       </div>
@@ -579,17 +587,19 @@ export function BudgetDetailDrawer({
           <section className="bg-transparent border-0 shadow-none px-1 pt-1 pb-1 overflow-visible">
             <BudgetArcGauge rule={activeRule} snapshot={snapshot} />
 
-            {/* Live Smart Diagnosis Micro-Copy (yields to settlement summary on ended historical periods) */}
-            {snapshot.status !== 'ended' && insight && (
-              <p
-                className={`mt-0.5 mb-2.5 text-[12.5px] font-medium tabular-nums leading-snug text-center ${
-                  insight.diagnosisTone === 'over'
-                    ? 'text-[var(--budget-over)]'
-                    : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {insight.diagnosisText}
-              </p>
+            {/* Live Smart Diagnosis Micro-Badge (yields to settlement summary on ended historical periods) */}
+            {snapshot.status !== 'ended' && insight?.diagnosisBadge && (
+              <div className="mt-0.5 mb-2.5 flex justify-center">
+                <span
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium tabular-nums leading-snug ${
+                    insight.diagnosisTone === 'over'
+                      ? 'bg-[var(--danger-soft)] text-[var(--budget-over)]'
+                      : 'bg-black/[0.05] dark:bg-white/[0.09] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {insight.diagnosisBadge}
+                </span>
+              </div>
             )}
 
             {/* Dual-side Core Metrics Row (live daily allowance + yesterday saved, or historical settlement) */}
@@ -599,7 +609,7 @@ export function BudgetDetailDrawer({
                   <span className="text-[var(--text-secondary)] truncate">
                     本周期共花费{' '}
                     <span className="font-semibold text-[var(--text-primary)]">
-                      ¥{formatSmartAmount(snapshot.spent)}
+                      ¥{formatMoney(snapshot.spent)}
                     </span>
                   </span>
                   <span
@@ -610,8 +620,8 @@ export function BudgetDetailDrawer({
                     }`}
                   >
                     {snapshot.remaining >= 0
-                      ? `结余 ¥${formatSmartAmount(snapshot.remaining)}`
-                      : `超支 ¥${formatSmartAmount(Math.abs(snapshot.remaining))}`}
+                      ? `结余 ¥${formatMoney(snapshot.remaining)}`
+                      : `超支 ¥${formatMoney(Math.abs(snapshot.remaining))}`}
                   </span>
                 </>
               ) : (
@@ -619,7 +629,7 @@ export function BudgetDetailDrawer({
                   <span className="text-[var(--text-secondary)] truncate">
                     {snapshot.isOverBudget || snapshot.remaining <= 0
                       ? '本期预算已用完'
-                      : `接下来 ${snapshot.remainingDays} 天每天 ¥${formatSmartAmount(
+                      : `接下来 ${snapshot.remainingDays} 天每天 ¥${formatMoney(
                           snapshot.dailyRemaining,
                         )}`}
                   </span>
@@ -631,7 +641,7 @@ export function BudgetDetailDrawer({
                     }`}
                   >
                     {insight?.yesterdayLabel ??
-                      `预计 ~¥${formatSmartAmount(snapshot.projectedExpense)}`}
+                      `预计 ~¥${formatMoney(snapshot.projectedExpense)}`}
                   </span>
                 </>
               )}
@@ -655,14 +665,18 @@ export function BudgetDetailDrawer({
             onEditTransaction={onEditTransaction}
             onDuplicateTransaction={onDuplicateTransaction}
             onDeleteTransaction={onDeleteTransaction}
-            emptyText="本周期暂无相关支出"
+            emptyText={EMPTY_STATE_COPY.records}
+            emptySpacingClassName="py-7"
             nested
           />
         </div>
       ) : (
-        <div className="py-12 text-center text-[14px] font-normal text-[var(--text-secondary)]">
-          暂无预算周期数据
-        </div>
+        <EmptyState
+          icon={PieChart}
+          label={EMPTY_STATE_COPY.budget}
+          variant="drawer"
+          spacingClassName="py-14"
+        />
       )}
     </BottomSheet>
   );

@@ -35,8 +35,8 @@ export function tokenizeFormattedAmount(rawValue: string): {
     return { formatted: '', tokens: [] };
   }
 
-  // Standard numeric display: optional leading '-', integer digits, optional '.' + decimal digits
-  const match = /^(-?)(\d+)(?:\.(\d*))?$/.exec(rawValue);
+  // Standard numeric display: optional leading '-', integer digits (with optional thousands commas), optional '.' + decimal digits
+  const match = /^(-?)(\d+(?:,\d{3})*|\d+)(?:\.(\d*))?$/.exec(rawValue);
   if (!match) {
     const chars = Array.from(rawValue);
     return {
@@ -49,7 +49,8 @@ export function tokenizeFormattedAmount(rawValue: string): {
     };
   }
 
-  const [, sign, intPart, decPart] = match;
+  const [, sign, rawIntPart, decPart] = match;
+  const intPart = rawIntPart.replace(/,/g, '');
   const hasDot = rawValue.includes('.');
   const tokens: AmountToken[] = [];
   let formatted = '';

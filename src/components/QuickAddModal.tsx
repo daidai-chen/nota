@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlignLeft,
   Calculator,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { Category, Transaction, TransactionType } from '../types/ledger';
 import {
+  formatMoney,
   formatSmartAmount,
   getTodayDateString,
   parseDateString,
@@ -185,6 +187,8 @@ export function QuickAddModal({
   onDelete,
   onOpenCategoryManager,
 }: QuickAddModalProps) {
+  const prefersReducedMotion = useReducedMotion() ?? false;
+
   // Mount/unmount animation states for spring enter & exit
   const [rendered, setRendered] = useState(open);
   const [entered, setEntered] = useState(false);
@@ -363,6 +367,7 @@ export function QuickAddModal({
   }, []);
 
   const handleToggleType = useCallback(() => {
+    triggerHaptic(6);
     const nextType: TransactionType = type === 'expense' ? 'income' : 'expense';
     setType(nextType);
     const firstCat = categories.find((c) => c.type === nextType);
@@ -555,7 +560,7 @@ export function QuickAddModal({
         const catName =
           categories.find((c) => c.id === categoryId)?.name ?? '账单';
         const prefix = type === 'income' ? '+¥' : '¥';
-        showToast(`已记一笔 · ${catName} ${prefix}${formatSmartAmount(amount)}`);
+        showToast(`已记一笔 · ${catName} ${prefix}${formatMoney(amount)}`);
         setAmountExpr('0');
         setNote('');
         exitNoteEditing();
@@ -781,7 +786,7 @@ export function QuickAddModal({
             exitNoteEditing();
           }
         }}
-        className={`relative w-full max-w-[480px] h-[calc(100dvh-env(safe-area-inset-top)-8px)] max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] sm:max-h-[780px] flex flex-col bg-white dark:bg-[#000000] rounded-t-[32px] border-t border-[var(--border-hairline)] shadow-[0_-12px_36px_rgba(17,19,21,0.12)] dark:shadow-[0_-18px_52px_rgba(0,0,0,0.8)] text-[var(--text-primary)] overflow-hidden will-change-transform ${
+        className={`relative w-full max-w-[480px] h-[calc(100dvh-env(safe-area-inset-top)-8px)] max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] sm:max-h-[780px] flex flex-col bg-white dark:bg-[#000000] rounded-t-[36px] border-t border-[var(--border-hairline)] shadow-[0_-12px_36px_rgba(17,19,21,0.12)] dark:shadow-[0_-18px_52px_rgba(0,0,0,0.8)] text-[var(--text-primary)] overflow-hidden will-change-transform ${
           showCalcBar ? 'nota-calc-open' : ''
         } ${isDragging ? '' : 'nota-sheet-motion'}`}
         style={{
@@ -797,7 +802,7 @@ export function QuickAddModal({
         {/* Lightweight Top Feedback Lane: Validation Error OR Continuous Entry Toast (never overlaps 3D wheel) */}
         <div
           aria-live={errorTip ? 'assertive' : 'polite'}
-          className={`nota-reduced-transition pointer-events-none absolute left-1/2 -translate-x-1/2 top-[64px] z-20 transition-all duration-200 ease-out ${
+          className={`nota-quickadd-toast nota-reduced-transition pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 transition-all duration-200 ease-out ${
             (errorTip && !isNoteEditing) || toastText
               ? 'opacity-100 translate-y-0 scale-100'
               : 'opacity-0 -translate-y-1.5 scale-95'
@@ -831,25 +836,26 @@ export function QuickAddModal({
             className="flex-1 min-h-0 flex flex-col select-none"
           >
             {/* Centered Rounded Drag Handle Bar */}
-            <div className="shrink-0 pt-2 pb-0.5 flex justify-center cursor-grab active:cursor-grabbing">
+            <div className="shrink-0 pt-2.5 pb-0.5 flex justify-center cursor-grab active:cursor-grabbing">
               <div
                 aria-hidden="true"
                 className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20"
               />
             </div>
 
-            {/* 1. Minimalist 3-Element Top Control Bar (≥44pt hit targets) */}
+            {/* 1. Unified 3-Element iOS 26 Liquid Glass Top Bar (46px orbs + 46px 1-tap toggle capsule) */}
             <div
               data-top-control="true"
-              className="shrink-0 flex items-center justify-between px-4 pt-1.5"
+              className="shrink-0 flex items-center justify-between gap-2.5 px-4 pt-1"
             >
-              {/* Left: Calculator Bar Toggle */}
-              <button
+              {/* Left: Calculator Bar Toggle Orb */}
+              <motion.button
                 type="button"
                 tabIndex={hasModalOverlay ? -1 : 0}
                 aria-label="计算器"
                 aria-pressed={showCalcBar}
                 onClick={() => {
+                  triggerHaptic(6);
                   if (isNoteEditing) {
                     exitNoteEditing();
                     setShowCalcBar(true);
@@ -857,40 +863,95 @@ export function QuickAddModal({
                     setShowCalcBar((prev) => !prev);
                   }
                 }}
-                className={`relative before:content-[''] before:absolute before:-inset-1 w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-150 ${
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                className={`nota-quickadd-orb relative before:content-[''] before:absolute before:-inset-1 rounded-full flex items-center justify-center shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35 ${
                   showCalcBar
-                    ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] shadow-sm'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+                    ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] shadow-[0_4px_14px_rgba(17,19,21,0.18)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.55)]'
+                    : 'nota-sheet-glass-orb text-[var(--text-primary)]'
                 }`}
               >
-                <Calculator className="w-[18px] h-[18px]" strokeWidth={2} />
-              </button>
+                <Calculator
+                  className="w-[20px] h-[20px]"
+                  strokeWidth={1.85}
+                  aria-hidden="true"
+                />
+              </motion.button>
 
-              {/* Center: Expense / Income Toggle Capsule */}
-              <button
+              {/* Center: Expense / Income 1-Tap Toggle Capsule (unified with PlanningWheelPill 46px / 17px geometry) */}
+              <motion.button
                 type="button"
                 tabIndex={hasModalOverlay ? -1 : 0}
                 aria-label={`切换收支类型，当前为${type === 'expense' ? '支出' : '收入'}`}
                 onClick={handleToggleType}
-                className="relative before:content-[''] before:absolute before:-inset-y-1 before:inset-x-0 h-10 px-4 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                className="nota-sheet-glass-pill nota-quickadd-pill relative before:content-[''] before:absolute before:-inset-y-1 before:inset-x-0 pl-[18px] pr-[13px] rounded-full inline-flex items-center justify-center gap-1.5 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
               >
-                <span>{type === 'expense' ? '支出' : '收入'}</span>
+                <span className="inline-grid grid-cols-1 grid-rows-1 items-center justify-items-center">
+                  <AnimatePresence initial={false}>
+                    <motion.span
+                      key={type}
+                      initial={
+                        prefersReducedMotion
+                          ? { opacity: 1 }
+                          : {
+                              opacity: 0,
+                              y: type === 'income' ? 5 : -5,
+                              filter: 'blur(3px)',
+                            }
+                      }
+                      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                      exit={
+                        prefersReducedMotion
+                          ? { opacity: 0, transition: { duration: 0 } }
+                          : {
+                              opacity: 0,
+                              y: type === 'income' ? -5 : 5,
+                              filter: 'blur(3px)',
+                              transition: {
+                                duration: 0.14,
+                                ease: [0.32, 0, 0.67, 0],
+                              },
+                            }
+                      }
+                      transition={
+                        prefersReducedMotion
+                          ? { duration: 0 }
+                          : {
+                              duration: 0.18,
+                              ease: [0.22, 1, 0.36, 1],
+                            }
+                      }
+                      className="col-start-1 row-start-1 text-[17px] font-semibold text-[var(--text-primary)] tracking-[-0.01em] leading-[1.2] translate-y-[0.5px] whitespace-nowrap"
+                    >
+                      {type === 'expense' ? '支出' : '收入'}
+                    </motion.span>
+                  </AnimatePresence>
+                </span>
                 <ChevronsUpDown
-                  className="w-3.5 h-3.5 text-[var(--text-secondary)]"
+                  className="w-[17px] h-[17px] shrink-0 text-[var(--text-secondary)]"
                   strokeWidth={2.2}
+                  aria-hidden="true"
                 />
-              </button>
+              </motion.button>
 
-              {/* Right: Close Button */}
-              <button
+              {/* Right: Close Orb */}
+              <motion.button
                 type="button"
                 tabIndex={hasModalOverlay ? -1 : 0}
                 aria-label="关闭"
                 onClick={onClose}
-                className="relative before:content-[''] before:absolute before:-inset-1 w-10 h-10 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-transform"
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                className="nota-sheet-glass-orb nota-quickadd-orb relative before:content-[''] before:absolute before:-inset-1 rounded-full text-[var(--text-primary)] flex items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
               >
-                <X className="w-[18px] h-[18px]" strokeWidth={2.1} />
-              </button>
+                <X
+                  className="w-[20px] h-[20px]"
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                />
+              </motion.button>
             </div>
 
             {/* 2. Central Golden Whitespace Hero: Permanently Anchored Rolling Amount + 3D Wheel (0px shift) */}
@@ -1093,7 +1154,7 @@ export function QuickAddModal({
                       }
                       aria-label="等于"
                       onClick={() => handleKeyPress('=')}
-                      className="h-11 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[20px] font-bold flex items-center justify-center active:scale-95 transition-transform"
+                      className="h-11 rounded-full bg-black/[0.11] dark:bg-white/[0.18] border border-black/[0.06] dark:border-white/[0.10] text-[var(--text-primary)] text-[20px] font-bold flex items-center justify-center active:scale-95 transition-transform"
                     >
                       =
                     </button>
@@ -1182,12 +1243,21 @@ export function QuickAddModal({
                     <button
                       type="button"
                       tabIndex={hasModalOverlay || isNoteEditing ? -1 : 0}
-                      onClick={() => handleSaveEntry(false)}
+                      aria-label={hasOp ? '计算结果' : '保存'}
+                      onClick={() => {
+                        if (hasOp) {
+                          handleKeyPress('=');
+                        } else {
+                          handleSaveEntry(false);
+                        }
+                      }}
                       className={`nota-footer-btn ${
                         onDelete && activeEditId ? 'col-span-2' : 'col-span-3'
-                      } rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[16px] font-bold tracking-wide active:scale-[0.98] transition-transform flex items-center justify-center`}
+                      } rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] ${
+                        hasOp ? 'text-[22px]' : 'text-[16px]'
+                      } font-bold tracking-wide active:scale-[0.98] transition-transform flex items-center justify-center`}
                     >
-                      保存
+                      {hasOp ? '=' : '保存'}
                     </button>
                   </div>
                 ) : (
@@ -1203,10 +1273,19 @@ export function QuickAddModal({
                     <button
                       type="button"
                       tabIndex={hasModalOverlay || isNoteEditing ? -1 : 0}
-                      onClick={() => handleSaveEntry(false)}
-                      className="nota-footer-btn col-span-2 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[16px] font-bold tracking-wide active:scale-[0.98] transition-transform flex items-center justify-center"
+                      aria-label={hasOp ? '计算结果' : '完成'}
+                      onClick={() => {
+                        if (hasOp) {
+                          handleKeyPress('=');
+                        } else {
+                          handleSaveEntry(false);
+                        }
+                      }}
+                      className={`nota-footer-btn col-span-2 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] ${
+                        hasOp ? 'text-[22px]' : 'text-[16px]'
+                      } font-bold tracking-wide active:scale-[0.98] transition-transform flex items-center justify-center`}
                     >
-                      完成
+                      {hasOp ? '=' : '完成'}
                     </button>
                   </div>
                 )}
@@ -1230,13 +1309,13 @@ export function QuickAddModal({
         {/* In-Sheet Lightweight Full Category Picker Overlay (24+8 Emoji Grid + Manage Entry) */}
         <div
           aria-hidden={!categoryPickerOpen}
-          className={`absolute inset-0 z-30 flex flex-col bg-white dark:bg-[#000000] rounded-t-[32px] transition-all duration-200 ease-out ${
+          className={`absolute inset-0 z-30 flex flex-col bg-white dark:bg-[#000000] rounded-t-[36px] transition-all duration-200 ease-out ${
             categoryPickerOpen
               ? 'opacity-100 translate-y-0 pointer-events-auto'
               : 'opacity-0 translate-y-4 pointer-events-none'
           }`}
         >
-          {/* Overlay Header (supports swipe-down to dismiss + ≥44pt buttons) */}
+          {/* Overlay Header (spatially aligned 3-slot Liquid Glass bar + swipe-down to dismiss) */}
           <div
             onPointerDown={handleOverlayHeaderPointerDown}
             onPointerUp={(e) => handleOverlayHeaderPointerUp(e, false)}
@@ -1244,40 +1323,57 @@ export function QuickAddModal({
             style={{ touchAction: 'none' }}
             className="shrink-0 flex flex-col border-b border-[var(--border-hairline)] select-none"
           >
-            <div className="pt-2 pb-0.5 flex justify-center">
+            <div className="pt-2.5 pb-0.5 flex justify-center">
               <div
                 aria-hidden="true"
                 className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20"
               />
             </div>
-            <div className="flex items-center justify-between px-4 pt-1.5 pb-3">
-              <h3 className="text-[16px] font-bold text-[var(--text-primary)] pl-1">
-                {type === 'expense' ? '选择支出分类' : '选择收入分类'}
-              </h3>
-              <div className="flex items-center gap-2.5">
-                {onOpenCategoryManager && (
-                  <button
-                    type="button"
-                    tabIndex={categoryPickerOpen ? 0 : -1}
-                    aria-label="管理分类"
-                    onClick={() => {
-                      onOpenCategoryManager(type);
-                    }}
-                    className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-transform"
-                  >
-                    <Settings className="w-[17px] h-[17px]" strokeWidth={2} />
-                  </button>
-                )}
-                <button
+            <div className="flex items-center justify-between gap-2.5 px-4 pt-1 pb-3">
+              {onOpenCategoryManager ? (
+                <motion.button
                   type="button"
                   tabIndex={categoryPickerOpen ? 0 : -1}
-                  aria-label="收起分类列表"
-                  onClick={() => setCategoryPickerOpen(false)}
-                  className="relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition-transform"
+                  aria-label="管理分类"
+                  onClick={() => {
+                    onOpenCategoryManager(type);
+                  }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                  className="nota-sheet-glass-orb nota-quickadd-orb relative before:content-[''] before:absolute before:-inset-1 rounded-full text-[var(--text-primary)] flex items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
                 >
-                  <X className="w-[17px] h-[17px]" strokeWidth={2.1} />
-                </button>
-              </div>
+                  <Settings
+                    className="w-[20px] h-[20px]"
+                    strokeWidth={1.85}
+                    aria-hidden="true"
+                  />
+                </motion.button>
+              ) : (
+                <div
+                  className="nota-quickadd-orb shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+
+              <h3 className="text-[17px] font-semibold text-[var(--text-primary)] tracking-[-0.01em] leading-none truncate">
+                {type === 'expense' ? '选择支出分类' : '选择收入分类'}
+              </h3>
+
+              <motion.button
+                type="button"
+                tabIndex={categoryPickerOpen ? 0 : -1}
+                aria-label="收起分类列表"
+                onClick={() => setCategoryPickerOpen(false)}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                className="nota-sheet-glass-orb nota-quickadd-orb relative before:content-[''] before:absolute before:-inset-1 rounded-full text-[var(--text-primary)] flex items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+              >
+                <X
+                  className="w-[20px] h-[20px]"
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                />
+              </motion.button>
             </div>
           </div>
 

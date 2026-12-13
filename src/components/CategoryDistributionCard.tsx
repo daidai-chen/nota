@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { Category, Transaction, TransactionType } from '../types/ledger';
-import { formatSmartAmount } from '../core/budget';
+import { formatMoney } from '../core/budget';
 import {
   DONUT_CENTER,
   DONUT_INNER_RADIUS,
@@ -20,6 +20,7 @@ import {
   getCategoryBadgeBg,
   resolveCategoryEmoji,
 } from '../utils/icons';
+import { EMPTY_STATE_COPY } from './EmptyState';
 import { RollingAmount } from './RollingAmount';
 import { SquircleSurface } from './SquircleSurface';
 
@@ -27,6 +28,7 @@ const AUTO_RESTORE_MS = 3000;
 const MAX_COLLAPSED_ITEMS = 5;
 const DONUT_RENDER_SIZE = 248;
 const SLICE_ICON_SIZE = 21;
+const SLICE_COMPACT_ICON_SIZE = 18;
 const CENTER_BUTTON_SIZE =
   Math.round((DONUT_INNER_RADIUS * 2 * DONUT_RENDER_SIZE) / DONUT_SIZE) - 6;
 const CARD_SQUIRCLE_RADIUS = 36;
@@ -67,7 +69,6 @@ export function CategoryDistributionCard({
   activeType: controlledType,
   onChangeType,
   scopeKey,
-  emptyPeriodPrefix = '当前周期',
   onSelectCategory,
 }: CategoryDistributionCardProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
@@ -173,17 +174,11 @@ export function CategoryDistributionCard({
       ? distribution.items
       : distribution.items.slice(0, MAX_COLLAPSED_ITEMS);
 
-  const totalAmountText = `¥${formatSmartAmount(distribution.totalAmount)}`;
-  const centerAmountValue = isEmpty
-    ? '0'
-    : selectedItem
-      ? formatSmartAmount(selectedItem.amount)
-      : formatSmartAmount(distribution.totalAmount);
-  const centerAmountAriaPrefix = selectedItem
-    ? (selectedItem.category?.name ?? '未分类')
-    : isIncome
-      ? '总收入'
-      : '总支出';
+  const totalAmountText = `¥${formatMoney(distribution.totalAmount)}`;
+  const selectedAmountValue = selectedItem
+    ? formatMoney(selectedItem.amount)
+    : '0';
+  const selectedAmountAriaPrefix = selectedItem?.category?.name ?? '未分类';
   const ringThickness = DONUT_OUTER_RADIUS - DONUT_INNER_RADIUS;
 
   return (
@@ -277,7 +272,7 @@ export function CategoryDistributionCard({
                   key={item.categoryId}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${catName} ¥${formatSmartAmount(item.amount)}，占比 ${item.percentLabel}%`}
+                  aria-label={`${catName} ¥${formatMoney(item.amount)}，占比 ${item.percentLabel}%`}
                   aria-pressed={isSelected}
                   onClick={() => handleSelectSlice(item.categoryId)}
                   onKeyDown={(e) => {
@@ -311,7 +306,11 @@ export function CategoryDistributionCard({
                       dy="-0.03em"
                       textAnchor="middle"
                       dominantBaseline="central"
-                      fontSize={SLICE_ICON_SIZE}
+                      fontSize={
+                        item.ratio < 0.09
+                          ? SLICE_COMPACT_ICON_SIZE
+                          : SLICE_ICON_SIZE
+                      }
                       aria-hidden="true"
                       className="pointer-events-none select-none"
                       style={{
@@ -343,77 +342,71 @@ export function CategoryDistributionCard({
             height: CENTER_BUTTON_SIZE,
           }}
         >
-          {isEmpty && isIncome ? (
+          {isEmpty ? (
             <div
-              key="empty-income"
+              key={`empty-${activeType}`}
               className="nota-donut-center-in flex flex-col items-center justify-center"
             >
-              <span className="text-[13px] font-normal text-[var(--text-secondary)] leading-snug">
-                暂无收入记录
+              <span className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-secondary)] leading-snug">
+                {isIncome
+                  ? EMPTY_STATE_COPY.noIncome
+                  : EMPTY_STATE_COPY.noExpense}
               </span>
             </div>
-          ) : (
+          ) : selectedItem ? (
             <div className="w-full flex flex-col items-center justify-center max-w-full overflow-visible">
-              {selectedItem ? (
-                <div
-                  key={`icon-${selectedItem.categoryId}`}
-                  className="nota-donut-center-in category-badge-squircle w-9 h-9 rounded-[14px] flex items-center justify-center shrink-0 mb-1"
-                  style={{
-                    backgroundColor: getCategoryBadgeBg(
-                      selectedItem.categoryId,
-                      selectedItem.category?.icon,
-                    ),
-                    WebkitMaskImage: CENTER_BADGE_SQUIRCLE_MASK,
-                    maskImage: CENTER_BADGE_SQUIRCLE_MASK,
-                    WebkitMaskSize: '100% 100%',
-                    maskSize: '100% 100%',
-                    WebkitMaskRepeat: 'no-repeat',
-                    maskRepeat: 'no-repeat',
-                  }}
-                >
-                  <CategoryIcon
-                    name={selectedItem.category?.icon}
-                    className="text-[20px]"
-                  />
-                </div>
-              ) : (
-                <span
-                  key={`label-${activeType}`}
-                  className="nota-donut-center-in text-[13px] font-medium text-[var(--text-secondary)] leading-tight mb-0.5"
-                >
-                  {isIncome ? '总收入' : '总支出'}
-                </span>
-              )}
+              <div
+                key={`icon-${selectedItem.categoryId}`}
+                className="nota-donut-center-in category-badge-squircle w-9 h-9 rounded-[14px] flex items-center justify-center shrink-0 mb-1"
+                style={{
+                  backgroundColor: getCategoryBadgeBg(
+                    selectedItem.categoryId,
+                    selectedItem.category?.icon,
+                  ),
+                  WebkitMaskImage: CENTER_BADGE_SQUIRCLE_MASK,
+                  maskImage: CENTER_BADGE_SQUIRCLE_MASK,
+                  WebkitMaskSize: '100% 100%',
+                  maskSize: '100% 100%',
+                  WebkitMaskRepeat: 'no-repeat',
+                  maskRepeat: 'no-repeat',
+                }}
+              >
+                <CategoryIcon
+                  name={selectedItem.category?.icon}
+                  className="text-[20px]"
+                />
+              </div>
 
               <RollingAmount
-                value={centerAmountValue}
+                value={selectedAmountValue}
                 variant="donut"
                 tone={isIncome ? 'secondary' : 'primary'}
                 layoutGroupId="nota-stats-donut-center"
-                ariaLabelPrefix={centerAmountAriaPrefix}
+                ariaLabelPrefix={selectedAmountAriaPrefix}
               />
 
-              {selectedItem && (
-                <span
-                  key={`name-${selectedItem.categoryId}`}
-                  className="nota-donut-center-in text-[13px] font-medium text-[var(--text-secondary)] leading-tight mt-0.5 max-w-[104px] truncate"
-                >
-                  {selectedItem.category?.name ?? '未分类'}
-                </span>
-              )}
+              <span
+                key={`name-${selectedItem.categoryId}`}
+                className="nota-donut-center-in text-[13px] font-medium text-[var(--text-secondary)] leading-tight mt-0.5 max-w-[104px] truncate"
+              >
+                {selectedItem.category?.name ?? '未分类'}
+              </span>
+            </div>
+          ) : (
+            <div
+              key={`count-${activeType}`}
+              className="nota-donut-center-in flex flex-col items-center justify-center"
+            >
+              <span className="font-num text-[13.5px] font-medium text-[var(--text-secondary)] tabular-nums leading-snug">
+                共 {distribution.totalCount} 笔
+              </span>
             </div>
           )}
         </button>
       </div>
 
       {/* Category Open Ranking List (HomePage-unified Pastel G2 Squircle Badges + Frameless Rhythm) */}
-      {isEmpty ? (
-        !isIncome && (
-          <p className="px-[18px] text-[13.5px] font-normal text-[var(--text-tertiary)] text-center mt-2">
-            {emptyPeriodPrefix}暂无支出记录
-          </p>
-        )
-      ) : (
+      {!isEmpty && (
         <div className="mt-3">
           <div className="space-y-0.5">
             {visibleItems.map((item) => {
@@ -463,35 +456,24 @@ export function CategoryDistributionCard({
                       </span>
                     </div>
                     <div className="mt-2 nota-progress-track h-[10px] w-full rounded-full overflow-hidden">
-                      {(() => {
-                        const isDarkTopRank =
-                          resolvedTheme === 'dark' &&
-                          sliceFill.toUpperCase() === '#FFFFFF';
-                        return (
-                          <div
-                            className={`h-full min-w-[10px] rounded-full transition-all duration-300 motion-reduce:transition-none ${
-                              isDarkTopRank ? 'nota-progress-fill-compact' : ''
-                            }`}
-                            style={{
-                              width: `${Math.max(3, Math.min(100, item.rawPercent))}%`,
-                              ...(isDarkTopRank
-                                ? {}
-                                : { backgroundColor: sliceFill }),
-                            }}
-                          />
-                        );
-                      })()}
+                      <div
+                        className="h-full min-w-[10px] rounded-full transition-all duration-300 motion-reduce:transition-none"
+                        style={{
+                          width: `${Math.max(3, Math.min(100, item.rawPercent))}%`,
+                          backgroundColor: sliceFill,
+                        }}
+                      />
                     </div>
                   </div>
 
-                  {/* Right: Semibold Tabular Amount + Subtle Chevron */}
-                  <div className="flex items-center gap-0.5 shrink-0 tabular-nums">
+                  {/* Right: Fixed-min-width Semibold Tabular Amount + Subtle Chevron for strict rail alignment */}
+                  <div className="flex items-center justify-end gap-0.5 shrink-0 tabular-nums">
                     <span
-                      className={`font-num text-[16.5px] ${
+                      className={`font-num min-w-[82px] text-right whitespace-nowrap text-[16.5px] ${
                         isIncome ? 'font-medium' : 'font-semibold'
                       } tracking-[-0.01em] tabular-nums ${amountColorClass}`}
                     >
-                      ¥{formatSmartAmount(item.amount)}
+                      ¥{formatMoney(item.amount)}
                     </span>
                     <ChevronRight
                       className="w-4 h-4 text-[var(--text-tertiary)] shrink-0"

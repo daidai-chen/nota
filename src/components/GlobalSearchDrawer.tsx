@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { Category, Transaction } from '../types/ledger';
-import { formatSmartAmount, parseDateString } from '../core/budget';
+import { formatMoney, parseDateString } from '../core/budget';
 import {
   extractQuickSearchTags,
   formatTransactionDate,
@@ -11,6 +11,7 @@ import {
 import { buildSquircleMaskDataUri } from '../core/squircle';
 import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
 import { BottomSheet } from './BottomSheet';
+import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 
 const BADGE_SIZE = 40;
 const BADGE_RADIUS = 15.5;
@@ -134,14 +135,14 @@ export function GlobalSearchDrawer({
           <span>
             支出{' '}
             <span className="font-num font-normal text-[var(--text-primary)]">
-              ¥{formatSmartAmount(searchResult.totalExpense)}
+              ¥{formatMoney(searchResult.totalExpense)}
             </span>
           </span>
           <span className="text-[var(--text-tertiary)]">·</span>
           <span>
             收入{' '}
             <span className="font-num font-normal text-[var(--text-primary)]">
-              ¥{formatSmartAmount(searchResult.totalIncome)}
+              ¥{formatMoney(searchResult.totalIncome)}
             </span>
           </span>
         </div>
@@ -158,7 +159,7 @@ export function GlobalSearchDrawer({
       heightClassName="h-[82vh] max-h-[82vh]"
     >
       {trimmedQuery.length === 0 ? (
-        <div className="pt-1 space-y-4">
+        <div className="pt-1">
           {quickTags.length > 0 && (
             <div>
               <div className="text-[13px] font-normal text-[var(--text-secondary)] mb-2.5 px-1">
@@ -178,24 +179,14 @@ export function GlobalSearchDrawer({
               </div>
             </div>
           )}
-
-          <div className="rounded-[24px] bg-[var(--bg-subtle)] px-4 py-6 text-center">
-            <p className="text-[13.5px] font-normal text-[var(--text-secondary)] tabular-nums">
-              {transactions.length > 0
-                ? `输入备注或分类名，检索全部 ${transactions.length} 笔历史账单`
-                : '暂无历史账单记录'}
-            </p>
-          </div>
         </div>
       ) : searchResult.items.length === 0 ? (
-        <div className="mt-2 rounded-[24px] bg-[var(--bg-subtle)] px-4 py-10 text-center space-y-2">
-          <div className="w-10 h-10 mx-auto rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-secondary)]">
-            <Search className="w-4 h-4" />
-          </div>
-          <p className="text-[14px] font-normal text-[var(--text-secondary)]">
-            未找到与「{trimmedQuery}」相关的账单
-          </p>
-        </div>
+        <EmptyState
+          icon={Search}
+          label={EMPTY_STATE_COPY.searchNoResults}
+          variant="drawer"
+          spacingClassName="pt-16 pb-10"
+        />
       ) : (
         <div>
           {searchResult.items.map((tx) => {
@@ -255,7 +246,7 @@ export function GlobalSearchDrawer({
                   }`}
                 >
                   {isIncome ? '+¥' : '-¥'}
-                  {formatSmartAmount(tx.amount)}
+                  {formatMoney(tx.amount)}
                 </span>
               </button>
             );

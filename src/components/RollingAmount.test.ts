@@ -66,4 +66,16 @@ describe('tokenizeFormattedAmount', () => {
     expect(fallback.tokens).toHaveLength(1);
     expect(fallback.tokens[0].char).toBe('—');
   });
+
+  it('accepts already comma-formatted formatMoney strings with identical stable FLIP keys', () => {
+    expect(tokenizeFormattedAmount('1,500')).toEqual(
+      tokenizeFormattedAmount('1500'),
+    );
+    expect(tokenizeFormattedAmount('1,711.03')).toEqual(
+      tokenizeFormattedAmount('1711.03'),
+    );
+    expect(tokenizeFormattedAmount('-1,234.50')).toEqual(
+      tokenizeFormattedAmount('-1234.50'),
+    );
+  });
 });

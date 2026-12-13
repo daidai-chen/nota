@@ -290,7 +290,7 @@ export function SettingsPage({
     : { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const };
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+18px)] pb-[calc(env(safe-area-inset-bottom)+112px)] overflow-x-clip font-num">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+18px)] pb-[calc(env(safe-area-inset-bottom)+116px)] overflow-x-clip font-num">
       <AnimatePresence mode="wait" initial={false}>
         {subView === 'appearance' ? (
           <motion.div

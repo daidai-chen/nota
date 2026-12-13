@@ -7,7 +7,7 @@ import {
   type FormEvent,
 } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CalendarRange, Check, Search, X } from 'lucide-react';
+import { BarChart3, CalendarRange, Check, Search, X } from 'lucide-react';
 import type {
   BudgetCycle,
   BudgetRule,
@@ -20,7 +20,7 @@ import {
   addMonths,
   diffDays,
   formatCycleRangeName,
-  formatSmartAmount,
+  formatMoney,
   formatYearMonthLabel,
   getCycleTotalExpense,
   getCycleTotalIncome,
@@ -31,7 +31,6 @@ import {
   roundMoney,
 } from '../core/budget';
 import {
-  DIMENSION_EMPTY_PREFIX,
   DIMENSION_MENU_LABELS,
   computeDailyAverageExpense,
   computeExpenseComparison,
@@ -60,10 +59,14 @@ import {
   type CapsuleBucketDetail,
 } from '../components/CapsuleTrendChart';
 import { DailyExpenseChart } from '../components/DailyExpenseChart';
+import {
+  EMPTY_STATE_COPY,
+  EMPTY_STATE_HEADERLESS_PAGE_SPACING,
+  EmptyState,
+} from '../components/EmptyState';
 import { ExpenseBucketSheet } from '../components/ExpenseBucketSheet';
 import { PeriodWheelPill } from '../components/PeriodWheelPill';
 import { RollingAmount } from '../components/RollingAmount';
-import { SquircleSurface } from '../components/SquircleSurface';
 import { TransactionDrawer } from '../components/TransactionDrawer';
 import { GlobalSearchDrawer } from '../components/GlobalSearchDrawer';
 
@@ -711,7 +714,7 @@ export function StatsPage({
         categoryId: undefined as string | undefined,
         displayMode: 'category' as const,
         transactions: [] as Transaction[],
-        emptyText: '暂无账单明细',
+        emptyText: EMPTY_STATE_COPY.records,
       };
     }
 
@@ -723,17 +726,15 @@ export function StatsPage({
           tx.categoryId === drawerTarget.categoryId,
       );
       const total = roundMoney(list.reduce((sum, tx) => sum + tx.amount, 0));
-      const typeLabel =
-        drawerTarget.transactionType === 'income' ? '收入' : '支出';
       return {
         open: true,
         title: cat?.name ?? '未分类',
-        subtitle: `${activeScopeLabel} · 共 ${list.length} 笔 · 合计 ¥${formatSmartAmount(total)}`,
+        subtitle: `${activeScopeLabel} · 共 ${list.length} 笔 · 合计 ¥${formatMoney(total)}`,
         iconName: cat?.icon ?? '📦',
         categoryId: drawerTarget.categoryId,
         displayMode: 'category' as const,
         transactions: list,
-        emptyText: `该分类暂无${typeLabel}明细`,
+        emptyText: EMPTY_STATE_COPY.records,
       };
     }
 
@@ -746,12 +747,12 @@ export function StatsPage({
       return {
         open: true,
         title: formatYearMonthLabel(drawerTarget.yearMonth),
-        subtitle: `支 ¥${formatSmartAmount(mExp)} · 收 ¥${formatSmartAmount(mInc)} · 共 ${monthList.length} 笔`,
+        subtitle: `支 ¥${formatMoney(mExp)} · 收 ¥${formatMoney(mInc)} · 共 ${monthList.length} 笔`,
         iconName: undefined,
         categoryId: undefined,
         displayMode: 'month' as const,
         transactions: monthList,
-        emptyText: '当月暂无收支记录',
+        emptyText: EMPTY_STATE_COPY.records,
       };
     }
 
@@ -762,12 +763,12 @@ export function StatsPage({
     return {
       open: true,
       title: formatDayHeadingWithWeekday(drawerTarget.date),
-      subtitle: `支 ¥${formatSmartAmount(dayExpense)} · 收 ¥${formatSmartAmount(dayIncome)} · 共 ${dayList.length} 笔`,
+      subtitle: `支 ¥${formatMoney(dayExpense)} · 收 ¥${formatMoney(dayIncome)} · 共 ${dayList.length} 笔`,
       iconName: undefined,
       categoryId: undefined,
       displayMode: 'day' as const,
       transactions: dayList,
-      emptyText: '当天暂无收支记录',
+      emptyText: EMPTY_STATE_COPY.records,
     };
   }, [drawerTarget, categoryMap, scopedTxs, activeScopeLabel]);
 
@@ -782,12 +783,11 @@ export function StatsPage({
         averageExpense: 0,
         avgPrefix: '周均' as const,
         transactions: [] as Transaction[],
-        emptyText: '该时段暂无支出记录',
+        emptyText: EMPTY_STATE_COPY.records,
       };
     }
 
     const { detail } = drawerTarget;
-    const typeWord = detail.transactionType === 'income' ? '收入' : '支出';
     const bucketItems = getTransactionsInRange(
       scopedTxs,
       detail.startDate,
@@ -796,12 +796,6 @@ export function StatsPage({
     const liveTotal = roundMoney(
       bucketItems.reduce((sum, tx) => sum + tx.amount, 0),
     );
-    const emptyText =
-      detail.mode === 'day' || detail.startDate === detail.endDate
-        ? `当天暂无${typeWord}记录`
-        : detail.mode === 'month'
-          ? `当月暂无${typeWord}记录`
-          : `该周暂无${typeWord}记录`;
 
     return {
       open: true,
@@ -811,7 +805,7 @@ export function StatsPage({
       averageExpense: detail.averageExpense,
       avgPrefix: detail.avgPrefix,
       transactions: bucketItems,
-      emptyText,
+      emptyText: EMPTY_STATE_COPY.records,
     };
   }, [drawerTarget, scopedTxs]);
 
@@ -894,10 +888,13 @@ export function StatsPage({
   );
 
   const showNoCycleEmptyState = isBudgetCycleView && !selectedCycle;
+  const showStatsEmptyState = showNoCycleEmptyState || scopedTxs.length === 0;
+  const hideEmptyHeader = transactions.length === 0;
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+18px)] pb-[calc(env(safe-area-inset-bottom)+104px)] overflow-visible">
-      {/* Top Bar: Tactile 46px Glass Orbs + Apple Non-Linear Popover Menu + Single-Slot 3D Period Wheel */}
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+18px)] pb-[calc(env(safe-area-inset-bottom)+116px)] overflow-visible">
+      {/* Top Bar: hidden when the ledger has zero transactions for a pure canvas empty state */}
+      {!hideEmptyHeader && (
       <header className="relative z-30 flex items-center justify-between gap-2.5 px-0.5 pt-3">
         {/* Top-Left Tactile Dimension Orb + Apple Non-Linear Spring Menu */}
         <div className="relative shrink-0">
@@ -1105,15 +1102,18 @@ export function StatsPage({
           <Search className="w-[20px] h-[20px]" strokeWidth={1.9} />
         </motion.button>
       </header>
+      )}
 
-      {showNoCycleEmptyState ? (
-        <SquircleSurface
-          radius={36}
-          outerClassName="mt-5"
-          className="p-6 text-center text-[14px] font-normal text-[var(--text-secondary)]"
-        >
-          创建周期并记账后，这里将展示收支总览与分类占比。
-        </SquircleSurface>
+      {showStatsEmptyState ? (
+        <EmptyState
+          icon={BarChart3}
+          label={EMPTY_STATE_COPY.stats}
+          variant="page"
+          spacingClassName={
+            hideEmptyHeader ? EMPTY_STATE_HEADERLESS_PAGE_SPACING : undefined
+          }
+          ariaLabel="统计空状态"
+        />
       ) : (
         <div className="space-y-4">
           {/* Warm Solid Focus Overview aligned with HomePage Hero Weight & Breathing */}
@@ -1127,7 +1127,7 @@ export function StatsPage({
 
             <div className="w-full mt-2 overflow-visible">
               <RollingAmount
-                value={formatSmartAmount(totalExpense)}
+                value={formatMoney(totalExpense)}
                 variant="stats"
                 layoutGroupId="nota-stats-overview-amount"
                 ariaLabelPrefix={`${activeScopeLabel || '当前周期'}总支出`}
@@ -1148,7 +1148,7 @@ export function StatsPage({
                 </span>
                 <span className="font-num mt-1.5 text-[16px] font-semibold text-[var(--text-primary)] tabular-nums leading-none truncate max-w-full">
                   {totalIncome > 0
-                    ? `+¥${formatSmartAmount(totalIncome)}`
+                    ? `+¥${formatMoney(totalIncome)}`
                     : '¥0'}
                 </span>
               </div>
@@ -1159,7 +1159,7 @@ export function StatsPage({
                 </span>
                 <span className="font-num mt-1.5 text-[16px] font-semibold text-[var(--text-primary)] tabular-nums leading-none truncate max-w-full">
                   {netBalance < 0 ? '-¥' : '¥'}
-                  {formatSmartAmount(Math.abs(netBalance))}
+                  {formatMoney(Math.abs(netBalance))}
                 </span>
               </div>
 
@@ -1168,7 +1168,7 @@ export function StatsPage({
                   日均
                 </span>
                 <span className="font-num mt-1.5 text-[16px] font-semibold text-[var(--text-primary)] tabular-nums leading-none truncate max-w-full">
-                  ¥{formatSmartAmount(dailyAverageExpense)}
+                  ¥{formatMoney(dailyAverageExpense)}
                 </span>
               </div>
             </div>
@@ -1182,7 +1182,6 @@ export function StatsPage({
             activeType={activeChartType}
             onChangeType={handleChangeChartType}
             scopeKey={distributionScopeKey}
-            emptyPeriodPrefix={DIMENSION_EMPTY_PREFIX[effectiveDimension]}
             onSelectCategory={handleSelectCategory}
           />
 
@@ -1208,19 +1207,23 @@ export function StatsPage({
                 ? drawerTarget.detail.key
                 : null
             }
+            hideDailyAverageLabel={activeChartType === 'expense'}
             onSelectBucketDetail={handleSelectCapsuleBucket}
           />
 
-          {/* Classic Daily Bar Chart — day-by-day thin bars (or monthly for year / >62d) */}
-          <DailyExpenseChart
-            startDate={chartStartDate}
-            endDate={chartEndDate}
-            transactions={scopedTxs}
-            transactionType={activeChartType}
-            granularity={effectiveDimension === 'year' ? 'month' : 'auto'}
-            onSelectDayDetail={handleSelectDayDetail}
-            onSelectMonthDetail={handleSelectMonthDetail}
-          />
+          {/* Classic Daily Bar Chart — omitted on weekly dimension to avoid duplicating the 7-day capsule chart */}
+          {effectiveDimension !== 'week' && (
+            <DailyExpenseChart
+              startDate={chartStartDate}
+              endDate={chartEndDate}
+              transactions={scopedTxs}
+              transactionType={activeChartType}
+              granularity={effectiveDimension === 'year' ? 'month' : 'auto'}
+              hideAverageLabel={activeChartType === 'expense'}
+              onSelectDayDetail={handleSelectDayDetail}
+              onSelectMonthDetail={handleSelectMonthDetail}
+            />
+          )}
         </div>
       )}
 

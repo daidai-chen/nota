@@ -4,7 +4,7 @@ import type {
   Category,
   Transaction,
 } from '../types/ledger';
-import { addDays, formatSmartAmount, roundMoney } from './budget';
+import { addDays, formatMoney, roundMoney } from './budget';
 import {
   getBudgetPeriodRange,
   type BudgetRuleSnapshot,
@@ -48,6 +48,8 @@ export interface SmartBudgetInsight {
   yesterdayLabel: string | null;
   diagnosisTone: SmartDiagnosisTone;
   diagnosisText: string;
+  /** Concise status micro-badge shown below the progress bar (null on calm steady pace) */
+  diagnosisBadge: string | null;
 }
 
 /**
@@ -226,25 +228,26 @@ export function getSmartBudgetInsight(
 
     if (yesterdaySaved > 0) {
       yesterdayStatus = 'saved';
-      yesterdayLabel = `昨日省下 ¥${formatSmartAmount(yesterdaySaved)}`;
+      yesterdayLabel = `昨日省下 ¥${formatMoney(yesterdaySaved)}`;
     } else if (yesterdaySaved === 0) {
       yesterdayStatus = 'exact';
       yesterdayLabel = '昨日刚好卡点';
     } else {
       yesterdayStatus = 'overspent';
-      yesterdayLabel = `昨日多花 ¥${formatSmartAmount(Math.abs(yesterdaySaved))}`;
+      yesterdayLabel = `昨日多花 ¥${formatMoney(Math.abs(yesterdaySaved))}`;
     }
   }
 
-  // Step 2: 4-state concrete-yuan diagnosis sentence (strictly zero percentages)
+  // Step 2: 4-state concrete-yuan diagnosis sentence + concise micro-badge (strictly zero percentages)
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   let diagnosisTone: SmartDiagnosisTone;
   let diagnosisText: string;
+  let diagnosisBadge: string | null = null;
 
   if (snapshot.remaining < 0) {
     // State 1 · Overbudget
     diagnosisTone = 'over';
-    const overStr = formatSmartAmount(Math.abs(snapshot.remaining));
+    const overStr = formatMoney(Math.abs(snapshot.remaining));
     if (rule.categoryId === null) {
       const spendByCat = new Map<string, number>();
       for (const tx of snapshot.matchedTransactions) {
@@ -263,23 +266,28 @@ export function getSmartBudgetInsight(
       }
       if (topCatId && topCatSpent > 0) {
         const topName = categoryMap.get(topCatId)?.name ?? '未分类';
-        diagnosisText = `已超支 ¥${overStr} · ${topName}花最多 ¥${formatSmartAmount(topCatSpent)}`;
+        diagnosisText = `已超支 ¥${overStr} · ${topName}花最多 ¥${formatMoney(topCatSpent)}`;
+        diagnosisBadge = `超支 · ${topName}花最多`;
       } else {
         diagnosisText = `已超支 ¥${overStr}`;
+        diagnosisBadge = '已超支';
       }
     } else {
       const dailyOver = roundMoney(
         Math.abs(snapshot.remaining) / Math.max(1, snapshot.elapsedDays),
       );
-      diagnosisText = `已超支 ¥${overStr} · 日均已超出 ¥${formatSmartAmount(dailyOver)}`;
+      diagnosisText = `已超支 ¥${overStr} · 日均已超出 ¥${formatMoney(dailyOver)}`;
+      diagnosisBadge = `日均超 ¥${formatMoney(dailyOver)}`;
     }
   } else if (snapshot.status === 'ended') {
     diagnosisTone = 'steady';
-    diagnosisText = `本周期共花费 ¥${formatSmartAmount(snapshot.spent)} · 结余 ¥${formatSmartAmount(snapshot.remaining)}`;
+    diagnosisText = `本周期共花费 ¥${formatMoney(snapshot.spent)} · 结余 ¥${formatMoney(snapshot.remaining)}`;
+    diagnosisBadge = null;
   } else if (snapshot.remaining <= snapshot.effectiveBudget * 0.15) {
     // State 2 · Nearing Limit
     diagnosisTone = 'low';
-    diagnosisText = `剩余额度不多 · 接下来 ${snapshot.remainingDays} 天每天控制在 ¥${formatSmartAmount(Math.max(0, snapshot.dailyRemaining))}`;
+    diagnosisText = `剩余额度不多 · 接下来 ${snapshot.remainingDays} 天每天控制在 ¥${formatMoney(Math.max(0, snapshot.dailyRemaining))}`;
+    diagnosisBadge = '额度偏紧';
   } else {
     const projectedOver = roundMoney(
       snapshot.projectedExpense - snapshot.effectiveBudget,
@@ -287,7 +295,10 @@ export function getSmartBudgetInsight(
     if (snapshot.spentRatio > snapshot.paceRatio + 0.08 && projectedOver > 0) {
       // State 3 · Spending Too Fast
       diagnosisTone = 'fast';
-      diagnosisText = `花得偏快 · 预计超出 ¥${formatSmartAmount(projectedOver)}，每日控制在 ¥${formatSmartAmount(snapshot.dailyRemaining)} 可稳住`;
+      diagnosisText = `花得偏快 · 预计超出 ¥${formatMoney(projectedOver)}，每日控制在 ¥${formatMoney(snapshot.dailyRemaining)} 可稳住`;
+      const compactOver =
+        projectedOver >= 10 ? Math.round(projectedOver) : projectedOver;
+      diagnosisBadge = `偏快 · 预计超 ¥${formatMoney(compactOver)}`;
     } else {
       // State 4 · Steady Pace
       diagnosisTone = 'steady';
@@ -296,10 +307,11 @@ export function getSmartBudgetInsight(
         roundMoney(snapshot.effectiveBudget - snapshot.projectedExpense),
       );
       if (projectedSave > 0) {
-        diagnosisText = `节奏偏稳 · 按当前速度预计结余 ¥${formatSmartAmount(projectedSave)}`;
+        diagnosisText = `节奏偏稳 · 按当前速度预计结余 ¥${formatMoney(projectedSave)}`;
       } else {
-        diagnosisText = `节奏偏稳 · 接下来 ${snapshot.remainingDays} 天每天可花 ¥${formatSmartAmount(snapshot.dailyRemaining)}`;
+        diagnosisText = `节奏偏稳 · 接下来 ${snapshot.remainingDays} 天每天可花 ¥${formatMoney(snapshot.dailyRemaining)}`;
       }
+      diagnosisBadge = null;
     }
   }
 
@@ -311,5 +323,6 @@ export function getSmartBudgetInsight(
     yesterdayLabel,
     diagnosisTone,
     diagnosisText,
+    diagnosisBadge,
   };
 }

@@ -312,7 +312,7 @@ export function FloatingNav({
   const ctaRelativeScale = useTransform(ctaProgress, [0, 1], [1, 0.965], {
     clamp: false,
   });
-  const veilOpacity = useTransform(dockProgress, [0, 1], [1, 0.72]);
+  const veilOpacity = useTransform(dockProgress, [0, 1], [1, 0.88]);
 
   const dockAnimRef = useRef<AnimationPlaybackControls | null>(null);
   const lastAnimSpecRef = useRef<{
@@ -670,14 +670,14 @@ export function FloatingNav({
 
   return (
     <>
-      {/* Delicate bottom scroll edge veil: softens subtly in sync with dock compaction */}
+      {/* Soft bottom fade mask to canvas color so scrolled content never bleeds through the floating dock */}
       <motion.div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(env(safe-area-inset-bottom)+70px)]"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(env(safe-area-inset-bottom)+104px)]"
         style={{
           opacity: prefersReducedMotion ? 1 : veilOpacity,
           background:
-            'linear-gradient(to top, color-mix(in srgb, var(--bg-canvas) 54%, transparent) 0%, color-mix(in srgb, var(--bg-canvas) 20%, transparent) 48%, transparent 100%)',
+            'linear-gradient(to top, var(--bg-canvas) 0%, color-mix(in srgb, var(--bg-canvas) 92%, transparent) 38%, color-mix(in srgb, var(--bg-canvas) 55%, transparent) 68%, transparent 100%)',
         }}
       />
 

@@ -3,7 +3,7 @@ import {
   addDays,
   addMonths,
   diffDays,
-  formatSmartAmount,
+  formatMoney,
   getDaysInMonth,
   getYearMonth,
   isValidDateString,
@@ -152,7 +152,7 @@ export function getPreviousPeriodRange(params: {
 /**
  * Compute a restrained monochrome period-over-period expense comparison hint using exact amount deltas.
  * - Custom / cycle dimensions, null previous, or both periods zero -> null (hidden, no layout space)
- * - Current > Previous -> "较{上期标签} +¥{差额}" (e.g. "较上周 +¥153", "较上月 +¥85.5")
+ * - Current > Previous -> "较{上期标签} +¥{差额}" (e.g. "较上周 +¥153", "较上月 +¥85.50")
  * - Current < Previous -> "较{上期标签} -¥{差额}" (e.g. "较上周 -¥42")
  * - Current == Previous > 0 -> "与{上期标签}持平"
  */
@@ -193,7 +193,7 @@ export function computeExpenseComparison(
       currentExpense: curr,
       previousExpense: prev,
       deltaAmount,
-      text: `较${periodLabel} +¥${formatSmartAmount(deltaAmount)}`,
+      text: `较${periodLabel} +¥${formatMoney(deltaAmount)}`,
     };
   }
 
@@ -203,7 +203,7 @@ export function computeExpenseComparison(
     currentExpense: curr,
     previousExpense: prev,
     deltaAmount,
-    text: `较${periodLabel} -¥${formatSmartAmount(Math.abs(deltaAmount))}`,
+    text: `较${periodLabel} -¥${formatMoney(Math.abs(deltaAmount))}`,
   };
 }
 

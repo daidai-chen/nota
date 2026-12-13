@@ -16,12 +16,12 @@ import {
   useTransform,
   type AnimationPlaybackControls,
 } from 'motion/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Inbox, Trash2 } from 'lucide-react';
 import type { Category, Transaction } from '../types/ledger';
 import {
   addDays,
   formatLocalDate,
-  formatSmartAmount,
+  formatMoney,
   parseDateString,
   roundMoney,
 } from '../core/budget';
@@ -31,6 +31,7 @@ import {
 } from '../core/swipe';
 import { buildSquircleMaskDataUri } from '../core/squircle';
 import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
+import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 import { SquircleSurface } from './SquircleSurface';
 
 /**
@@ -85,13 +86,14 @@ interface DailyTransactionListProps {
   onDeleteTransaction?: (id: string) => void;
   onQuickAdd?: () => void;
   emptyText?: string;
+  emptySpacingClassName?: string;
   nested?: boolean;
 }
 
 /**
  * Format a YYYY-MM-DD group date relative to local today:
  * - Today -> "今天"
- * - Yesterday -> "昨日"
+ * - Yesterday -> "昨天"
  * - Other dates -> "M月D日 周X"
  */
 export function formatDailyGroupHeading(
@@ -104,7 +106,7 @@ export function formatDailyGroupHeading(
   }
   const localYesterday = addDays(localToday, -1);
   if (dateStr === localYesterday) {
-    return '昨日';
+    return '昨天';
   }
   const { year, month, day } = parseDateString(dateStr);
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
@@ -540,7 +542,7 @@ function SwipeableTransactionRow({
           }`}
         >
           {isIncome ? '+¥' : '-¥'}
-          {formatSmartAmount(tx.amount)}
+          {formatMoney(tx.amount)}
         </span>
       </motion.div>
     </motion.div>
@@ -553,8 +555,8 @@ export function DailyTransactionList({
   today,
   onEditTransaction,
   onDeleteTransaction,
-  onQuickAdd,
-  emptyText = '暂无账单记录，轻点底部 + 记一笔',
+  emptyText = EMPTY_STATE_COPY.records,
+  emptySpacingClassName,
   nested = false,
 }: DailyTransactionListProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
@@ -655,25 +657,12 @@ export function DailyTransactionList({
   if (dailyGroups.length === 0) {
     return (
       <section aria-label="每日明细">
-        <SquircleSurface
-          radius={DAILY_CARD_RADIUS}
-          borderColor={cardBorderColor}
-          className="px-5 py-8 text-center flex flex-col items-center gap-3"
-        >
-          <p className="text-[0.9375rem] text-[var(--text-secondary)]">
-            {emptyText}
-          </p>
-          {onQuickAdd && (
-            <button
-              type="button"
-              onClick={onQuickAdd}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] text-[0.875rem] font-semibold active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-black/30 dark:focus-visible:ring-white/50"
-            >
-              <Plus className="w-4 h-4" strokeWidth={2.4} aria-hidden="true" />
-              <span>记一笔</span>
-            </button>
-          )}
-        </SquircleSurface>
+        <EmptyState
+          icon={Inbox}
+          label={emptyText}
+          variant={nested ? 'drawer' : 'page'}
+          spacingClassName={emptySpacingClassName}
+        />
       </section>
     );
   }
@@ -695,19 +684,13 @@ export function DailyTransactionList({
             </span>
             <div className="flex items-center gap-3 text-[0.9375rem] font-normal tabular-nums">
               {group.dayExpense > 0 && (
-                <span className="text-[var(--text-secondary)]">
-                  支{' '}
-                  <span className="font-medium text-[var(--text-secondary)]">
-                    ¥{formatSmartAmount(group.dayExpense)}
-                  </span>
+                <span className="font-num font-medium text-[var(--text-secondary)] tabular-nums">
+                  ¥{formatMoney(group.dayExpense)}
                 </span>
               )}
               {group.dayIncome > 0 && (
-                <span className="text-[var(--text-secondary)]">
-                  收{' '}
-                  <span className="font-medium text-[var(--text-secondary)]">
-                    ¥{formatSmartAmount(group.dayIncome)}
-                  </span>
+                <span className="font-num font-medium text-[var(--text-secondary)] tabular-nums">
+                  +¥{formatMoney(group.dayIncome)}
                 </span>
               )}
             </div>

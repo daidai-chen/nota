@@ -3,19 +3,21 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   Calendar,
+  Inbox,
   MoreHorizontal,
   Pencil,
   Trash2,
   X,
 } from 'lucide-react';
 import type { Category, DebtItem } from '../types/ledger';
-import { formatSmartAmount, roundMoney } from '../core/budget';
+import { formatMoney, roundMoney } from '../core/budget';
 import {
   findDefaultDebtSyncCategory,
   getDebtItemSnapshot,
 } from '../core/debts';
 import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
 import { DatePickerSheet } from './DatePickerSheet';
+import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 import { RollingAmount } from './RollingAmount';
 import {
   applyDecimalAmountKey,
@@ -250,7 +252,7 @@ export function DebtDetailDrawer({
       activeDebt.mode === 'installment' &&
       snapshot.currentInstallmentNumber !== null
     ) {
-      return `${isPayable ? '还' : '收'}第 ${snapshot.currentInstallmentNumber} 期 · ¥${formatSmartAmount(snapshot.currentInstallmentAmount)}`;
+      return `${isPayable ? '还' : '收'}第 ${snapshot.currentInstallmentNumber} 期 · ¥${formatMoney(snapshot.currentInstallmentAmount)}`;
     }
     return isPayable ? '还一笔' : '收一笔';
   })();
@@ -452,8 +454,8 @@ export function DebtDetailDrawer({
 
   const previewAmountText =
     parsedAmount > 0
-      ? formatSmartAmount(parsedAmount)
-      : formatSmartAmount(snapshot?.currentInstallmentAmount || 0);
+      ? formatMoney(parsedAmount)
+      : formatMoney(snapshot?.currentInstallmentAmount || 0);
 
   return (
     <>
@@ -489,7 +491,7 @@ export function DebtDetailDrawer({
                     }
                     className="h-8 px-3 rounded-full bg-black/[0.045] dark:bg-white/[0.08] text-[12px] font-medium text-[var(--text-secondary)] tabular-nums active:scale-95 transition-transform"
                   >
-                    全部结清 ¥{formatSmartAmount(snapshot.remainingAmount)}
+                    全部结清 ¥{formatMoney(snapshot.remainingAmount)}
                   </button>
                 </div>
               )}
@@ -618,7 +620,7 @@ export function DebtDetailDrawer({
 
                 <div className="w-full mt-2 overflow-visible">
                   <RollingAmount
-                    value={formatSmartAmount(snapshot.remainingAmount)}
+                    value={formatMoney(snapshot.remainingAmount)}
                     variant="budgetHero"
                     layoutGroupId={`nota-debt-detail-${activeDebt.id}`}
                     ariaLabelPrefix={isPayable ? '剩余待还' : '剩余待收'}
@@ -631,13 +633,13 @@ export function DebtDetailDrawer({
                     <>
                       {isPayable ? '已还' : '已收'} {snapshot.paidInstallments}{' '}
                       / {snapshot.totalInstallments} 期 · 每期 ¥
-                      {formatSmartAmount(snapshot.perInstallmentAmount ?? 0)}
+                      {formatMoney(snapshot.perInstallmentAmount ?? 0)}
                     </>
                   ) : (
                     <>
-                      总额 ¥{formatSmartAmount(snapshot.totalAmount)} ·{' '}
+                      总额 ¥{formatMoney(snapshot.totalAmount)} ·{' '}
                       {isPayable ? '已还' : '已收'} ¥
-                      {formatSmartAmount(snapshot.paidAmount)}
+                      {formatMoney(snapshot.paidAmount)}
                     </>
                   )}
                 </p>
@@ -671,7 +673,7 @@ export function DebtDetailDrawer({
                   <div className="mt-1.5 flex items-center justify-between text-[12px] font-medium text-[var(--text-tertiary)] tabular-nums">
                     <span>核销进度 {snapshot.progressPercent}%</span>
                     <span>
-                      总额 ¥{formatSmartAmount(snapshot.totalAmount)}
+                      总额 ¥{formatMoney(snapshot.totalAmount)}
                     </span>
                   </div>
                 </div>
@@ -689,13 +691,18 @@ export function DebtDetailDrawer({
                 </div>
 
                 {snapshot.sortedRecords.length === 0 ? (
-                  <div className="rounded-[22px] bg-black/[0.035] dark:bg-white/[0.06] px-4 py-7 text-center text-[13.5px] text-[var(--text-secondary)]">
-                    {snapshot.initialPaidAmount > 0
-                      ? `已含期初已核销 ${activeDebt.initialPaidInstallments ?? 0} 期（¥${formatSmartAmount(snapshot.initialPaidAmount)}），暂无新增记录`
-                      : isPayable
-                        ? '暂无还款记录，轻点下方按钮记录首笔还款'
-                        : '暂无收款记录，轻点下方按钮记录首笔收款'}
-                  </div>
+                  <EmptyState
+                    icon={Inbox}
+                    label={EMPTY_STATE_COPY.records}
+                    note={
+                      snapshot.initialPaidAmount > 0 &&
+                      (activeDebt.initialPaidInstallments ?? 0) > 0
+                        ? `已含期初 ${activeDebt.initialPaidInstallments} 期`
+                        : undefined
+                    }
+                    variant="drawer"
+                    spacingClassName="py-8"
+                  />
                 ) : (
                   <div className="rounded-[24px] bg-[var(--bg-surface)]/85 dark:bg-white/[0.06] border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] overflow-hidden">
                     {snapshot.sortedRecords.map((rec) => {
@@ -732,7 +739,7 @@ export function DebtDetailDrawer({
 
                           <div className="flex items-center gap-2 shrink-0">
                             <span className="font-num text-[15px] font-semibold text-[var(--text-primary)] tabular-nums">
-                              ¥{formatSmartAmount(rec.amount)}
+                              ¥{formatMoney(rec.amount)}
                             </span>
 
                             <button

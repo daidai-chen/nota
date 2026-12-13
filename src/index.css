@@ -330,11 +330,11 @@
 .liquid-glass-nav {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.66) 0%,
-    rgba(246, 246, 250, 0.52) 100%
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(246, 246, 250, 0.74) 100%
   );
-  -webkit-backdrop-filter: blur(18px) saturate(1.85);
-  backdrop-filter: blur(18px) saturate(1.85);
+  -webkit-backdrop-filter: blur(28px) saturate(1.9);
+  backdrop-filter: blur(28px) saturate(1.9);
   box-shadow:
     0 12px 32px rgba(17, 19, 21, 0.09),
     0 2px 8px rgba(17, 19, 21, 0.05),
@@ -345,11 +345,11 @@
 .dark .liquid-glass-nav {
   background: linear-gradient(
     180deg,
-    rgba(28, 28, 32, 0.54) 0%,
-    rgba(16, 16, 19, 0.48) 100%
+    rgba(30, 30, 34, 0.78) 0%,
+    rgba(18, 18, 22, 0.72) 100%
   );
-  -webkit-backdrop-filter: blur(18px) saturate(1.85) brightness(0.96);
-  backdrop-filter: blur(18px) saturate(1.85) brightness(0.96);
+  -webkit-backdrop-filter: blur(28px) saturate(1.9) brightness(0.96);
+  backdrop-filter: blur(28px) saturate(1.9) brightness(0.96);
   box-shadow:
     0 14px 36px rgba(0, 0, 0, 0.56),
     0 2px 10px rgba(0, 0, 0, 0.34),
@@ -526,6 +526,41 @@
   border-color: rgba(255, 255, 255, 0.22);
 }
 
+/* Tactile iOS 26 Toolbar Orbs & Capsule on Solid Pure-Canvas Sheets (L1 #FFFFFF / D1 #000000) */
+.nota-sheet-glass-orb,
+.nota-sheet-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(246, 246, 251, 0.96) 0%,
+    rgba(236, 236, 243, 0.92) 100%
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  border: 0.5px solid rgba(17, 19, 21, 0.085);
+  box-shadow:
+    0 3px 10px rgba(17, 19, 21, 0.055),
+    0 1px 2.5px rgba(17, 19, 21, 0.04),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(17, 19, 21, 0.03);
+}
+
+.dark .nota-sheet-glass-orb,
+.dark .nota-sheet-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(48, 48, 54, 0.86) 0%,
+    rgba(28, 28, 32, 0.92) 100%
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  backdrop-filter: blur(18px) saturate(1.7);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.5),
+    0 1px 3px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.42);
+}
+
 /* Planning Center 3-Segment Porcelain Glass Pill (lighter than bottom dock, no nested backdrop-filter) */
 .nota-planning-segmented {
   background: linear-gradient(
@@ -629,6 +664,19 @@
 }
 
 /* Compact-viewport responsive sizing for QuickAddModal (iPhone SE / 13 mini Safari) */
+.nota-quickadd-orb {
+  width: 46px;
+  height: 46px;
+}
+
+.nota-quickadd-pill {
+  height: 46px;
+}
+
+.nota-quickadd-toast {
+  top: 72px;
+}
+
 .nota-rolling-amount-text {
   font-size: 56px;
 }
@@ -696,6 +744,19 @@
 }
 
 @media (max-height: 600px) {
+  .nota-quickadd-orb {
+    width: 40px;
+    height: 40px;
+  }
+
+  .nota-quickadd-pill {
+    height: 40px;
+  }
+
+  .nota-quickadd-toast {
+    top: 64px;
+  }
+
   .nota-rolling-amount-text {
     font-size: 40px;
   }
@@ -804,8 +865,12 @@
     background: var(--border-hairline) !important;
   }
 
-  .liquid-glass-circle-btn {
+  .liquid-glass-circle-btn,
+  .nota-sheet-glass-orb,
+  .nota-sheet-glass-pill {
     background: var(--bg-subtle) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 }
 
@@ -860,6 +925,8 @@
   .liquid-glass-menu,
   .nota-glass-orb,
   .nota-glass-pill,
+  .nota-sheet-glass-orb,
+  .nota-sheet-glass-pill,
   .nota-planning-segmented {
     border-color: var(--border-hairline) !important;
   }

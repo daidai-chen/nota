@@ -310,14 +310,17 @@ describe('statsPeriod', () => {
       currentExpense: 185.5,
       previousExpense: 100,
       deltaAmount: 85.5,
-      text: '较上月 +¥85.5',
+      text: '较上月 +¥85.50',
     });
     expect(computeExpenseComparison('month', 128.5, 0)?.text).toBe(
-      '较上月 +¥128.5',
+      '较上月 +¥128.50',
+    );
+    expect(computeExpenseComparison('month', 2500.5, 1000)?.text).toBe(
+      '较上月 +¥1,500.50',
     );
     expect(computeExpenseComparison('day', 40, 0)?.text).toBe('较昨日 +¥40');
     expect(computeExpenseComparison('week', 1000.4, 1000)?.text).toBe(
-      '较上周 +¥0.4',
+      '较上周 +¥0.40',
     );
 
     // Decrease -> "较{上期标签} -¥{差额}" (including current = 0, previous > 0)
@@ -333,7 +336,7 @@ describe('statsPeriod', () => {
       '较上月 -¥120',
     );
     expect(computeExpenseComparison('day', 12.5, 30)?.text).toBe(
-      '较昨日 -¥17.5',
+      '较昨日 -¥17.50',
     );
     expect(computeExpenseComparison('year', 0, 500)?.text).toBe('较去年 -¥500');
 

@@ -9,7 +9,7 @@ export const DONUT_INNER_RADIUS = 66; // 66 / 105 = 62.86%, ring thickness = 39 
 export const DONUT_MID_RADIUS = (DONUT_OUTER_RADIUS + DONUT_INNER_RADIUS) / 2; // 85.5
 export const DONUT_PARALLEL_GAP_PX = 4;
 export const DONUT_CORNER_RADIUS = 7;
-export const DONUT_ICON_MIN_RATIO = 0.1;
+export const DONUT_ICON_MIN_RATIO = 0.06;
 
 const RANK_OPACITIES = [0.82, 0.62, 0.45, 0.3, 0.2] as const;
 const MAX_PAD_SWEEP_RATIO = 0.42;
@@ -30,12 +30,12 @@ export const DONUT_LIGHT_PALETTE = [
 ] as const;
 
 export const DONUT_DARK_PALETTE = [
-  '#FFFFFF',
-  '#D8D8DE',
-  '#B4B4BC',
-  '#909098',
-  '#74747C',
-  '#6A6A72',
+  '#E5E5EA',
+  '#B8B8C0',
+  '#92929A',
+  '#7A7A82',
+  '#6C6C74',
+  '#686870',
 ] as const;
 
 export function getDonutSliceColor(
@@ -86,6 +86,7 @@ export interface CategoryDistributionItem {
 export interface CategoryDistributionResult {
   type: TransactionType;
   totalAmount: number;
+  totalCount: number;
   items: CategoryDistributionItem[];
 }
 
@@ -104,21 +105,21 @@ export function getDonutSliceOpacity(rankIndex: number): number {
 }
 
 /**
- * Render category icon inside a slice only when share >= 10%.
+ * Render category icon inside a slice only when share >= 6%.
  */
 export function shouldShowSliceIcon(ratio: number): boolean {
   return ratio >= DONUT_ICON_MIN_RATIO - 1e-9;
 }
 
 /**
- * Format percentage keeping 1-2 decimal places cleanly (e.g. "45.0", "33.33", "0.04").
+ * Format percentage as a whole integer ("59", "100"), showing "<1" for tiny non-zero shares.
  */
 export function formatDistributionPercent(rawPercent: number): string {
-  if (!Number.isFinite(rawPercent) || rawPercent <= 0) return '0.0';
-  const rounded = Math.round(rawPercent * 100) / 100;
-  if (rounded === 0) return '0.01';
-  const fixed2 = rounded.toFixed(2);
-  return fixed2.endsWith('0') ? rounded.toFixed(1) : fixed2;
+  if (!Number.isFinite(rawPercent) || rawPercent <= 0) return '0';
+  if (rawPercent >= 100 - 1e-9) return '100';
+  const rounded = Math.round(rawPercent);
+  if (rounded < 1) return '<1';
+  return String(Math.min(99, rounded));
 }
 
 function fmt(val: number): string {
@@ -384,6 +385,7 @@ export function buildCategoryDistribution(
   const grouped = new Map<string, { amount: number; count: number }>();
 
   let totalRaw = 0;
+  let totalCount = 0;
   for (const tx of transactions) {
     if (tx.type !== type || tx.amount <= 0) continue;
     const prev = grouped.get(tx.categoryId) ?? { amount: 0, count: 0 };
@@ -392,11 +394,12 @@ export function buildCategoryDistribution(
       count: prev.count + 1,
     });
     totalRaw += tx.amount;
+    totalCount += 1;
   }
 
   const totalAmount = roundMoney(totalRaw);
   if (totalAmount <= 0 || grouped.size === 0) {
-    return { type, totalAmount: 0, items: [] };
+    return { type, totalAmount: 0, totalCount: 0, items: [] };
   }
 
   const sorted = Array.from(grouped.entries())
@@ -495,6 +498,7 @@ export function buildCategoryDistribution(
   return {
     type,
     totalAmount,
+    totalCount,
     items,
   };
 }

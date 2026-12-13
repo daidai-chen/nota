@@ -218,6 +218,7 @@ describe('budgetSmart: getSmartBudgetInsight (pure actual-spend deduction, yeste
     });
     expect(diag1.diagnosisTone).toBe('over');
     expect(diag1.diagnosisText).toBe('已超支 ¥150 · 购物花最多 ¥800');
+    expect(diag1.diagnosisBadge).toBe('超支 · 购物花最多');
     expect(diag1.diagnosisText).not.toContain('%');
 
     // State 1 (Category budget overbudget): daily over
@@ -235,6 +236,7 @@ describe('budgetSmart: getSmartBudgetInsight (pure actual-spend deduction, yeste
     });
     expect(diag1Cat.diagnosisTone).toBe('over');
     expect(diag1Cat.diagnosisText).toBe('已超支 ¥150 · 日均已超出 ¥15');
+    expect(diag1Cat.diagnosisBadge).toBe('日均超 ¥15');
     expect(diag1Cat.diagnosisText).not.toContain('%');
 
     // State 2 (Nearing limit: remaining <= 15% of effectiveBudget)
@@ -248,6 +250,7 @@ describe('budgetSmart: getSmartBudgetInsight (pure actual-spend deduction, yeste
     });
     expect(diag2.diagnosisTone).toBe('low');
     expect(diag2.diagnosisText).toBe('剩余额度不多 · 接下来 22 天每天控制在 ¥5');
+    expect(diag2.diagnosisBadge).toBe('额度偏紧');
     expect(diag2.diagnosisText).not.toContain('%');
 
     // State 3 (Spending too fast: spentRatio 0.50 > paceRatio 0.3226 + 0.08, projected 1550 > 1000)
@@ -262,6 +265,7 @@ describe('budgetSmart: getSmartBudgetInsight (pure actual-spend deduction, yeste
     expect(diag3.diagnosisTone).toBe('fast');
     expect(diag3.diagnosisText).toContain('花得偏快 · 预计超出 ¥550');
     expect(diag3.diagnosisText).toContain('每日控制在 ¥22.73 可稳住');
+    expect(diag3.diagnosisBadge).toBe('偏快 · 预计超 ¥550');
     expect(diag3.diagnosisText).not.toContain('%');
 
     // State 4 (Steady pace with projected savings)
@@ -275,6 +279,7 @@ describe('budgetSmart: getSmartBudgetInsight (pure actual-spend deduction, yeste
     });
     expect(diag4.diagnosisTone).toBe('steady');
     expect(diag4.diagnosisText).toBe('节奏偏稳 · 按当前速度预计结余 ¥380');
+    expect(diag4.diagnosisBadge).toBeNull();
     expect(diag4.diagnosisText).not.toContain('%');
   });
 });

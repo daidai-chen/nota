@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { X } from 'lucide-react';
+import { Inbox, X } from 'lucide-react';
 import type { Category, Transaction, TransactionType } from '../types/ledger';
-import { formatSmartAmount, roundMoney } from '../core/budget';
+import { formatMoney, roundMoney } from '../core/budget';
 import {
   formatDayHeadingWithWeekday,
   sortTransactionsDesc,
@@ -9,6 +9,7 @@ import {
 import { buildSquircleMaskDataUri } from '../core/squircle';
 import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
 import { BottomSheet } from './BottomSheet';
+import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 
 const BADGE_SIZE = 44;
 const BADGE_RADIUS = 17;
@@ -68,7 +69,7 @@ export function ExpenseBucketSheet({
   avgPrefix,
   transactions,
   categories,
-  emptyText = '该时段暂无支出记录',
+  emptyText = EMPTY_STATE_COPY.records,
   onClose,
   onEditTransaction,
 }: ExpenseBucketSheetProps) {
@@ -194,7 +195,7 @@ export function ExpenseBucketSheet({
             ¥
           </span>
           <span className="font-num text-[36px] font-semibold text-[var(--text-primary)] tabular-nums tracking-[-0.025em] leading-none">
-            {formatSmartAmount(activeData.totalExpense)}
+            {formatMoney(activeData.totalExpense)}
           </span>
         </div>
         <p className="mt-2 text-[13.5px] font-medium text-[var(--text-secondary)] tabular-nums leading-none">
@@ -216,11 +217,11 @@ export function ExpenseBucketSheet({
       heightClassName="max-h-[76vh]"
     >
       {dayGroups.length === 0 ? (
-        <div className="mt-2 rounded-[22px] bg-black/[0.04] dark:bg-white/[0.06] px-4 py-8 text-center">
-          <p className="text-[14px] font-normal text-[var(--text-secondary)]">
-            {activeData.emptyText}
-          </p>
-        </div>
+        <EmptyState
+          icon={Inbox}
+          label={activeData.emptyText}
+          variant="drawer"
+        />
       ) : (
         <div className="space-y-3 px-1">
           {dayGroups.map((group) => (
@@ -231,7 +232,7 @@ export function ExpenseBucketSheet({
                   {formatDayHeadingWithWeekday(group.date)}
                 </span>
                 <span className="font-num text-[13.5px] font-medium text-[var(--text-secondary)] tabular-nums leading-none">
-                  ¥{formatSmartAmount(group.total)}
+                  ¥{formatMoney(group.total)}
                 </span>
               </div>
 
@@ -285,7 +286,7 @@ export function ExpenseBucketSheet({
                         }`}
                       >
                         {isIncome ? '+¥' : '-¥'}
-                        {formatSmartAmount(tx.amount)}
+                        {formatMoney(tx.amount)}
                       </span>
                     </button>
                   );

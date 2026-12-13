@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { X } from 'lucide-react';
+import { Inbox, X } from 'lucide-react';
 import type { Category, Transaction } from '../types/ledger';
-import { formatSmartAmount } from '../core/budget';
+import { formatMoney } from '../core/budget';
 import {
   formatTransactionDate,
   sortTransactionsDesc,
@@ -9,6 +9,7 @@ import {
 import { buildSquircleMaskDataUri } from '../core/squircle';
 import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
 import { BottomSheet } from './BottomSheet';
+import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 
 const BADGE_SIZE = 44;
 const BADGE_RADIUS = 17;
@@ -53,7 +54,7 @@ export function TransactionDrawer({
   referenceYear,
   transactions,
   categories,
-  emptyText = '暂无账单明细',
+  emptyText = EMPTY_STATE_COPY.records,
   onClose,
   onEditTransaction,
 }: TransactionDrawerProps) {
@@ -171,11 +172,7 @@ export function TransactionDrawer({
       heightClassName="max-h-[78vh]"
     >
       {activeData.transactions.length === 0 ? (
-        <div className="rounded-[24px] bg-[var(--bg-subtle)] px-4 py-8 text-center">
-          <p className="text-[14px] font-normal text-[var(--text-secondary)]">
-            {emptyText}
-          </p>
-        </div>
+        <EmptyState icon={Inbox} label={emptyText} variant="drawer" />
       ) : (
         <div className="space-y-0.5">
           {activeData.transactions.map((tx) => {
@@ -237,7 +234,7 @@ export function TransactionDrawer({
                   }`}
                 >
                   {isIncome ? '+¥' : '-¥'}
-                  {formatSmartAmount(tx.amount)}
+                  {formatMoney(tx.amount)}
                 </span>
               </button>
             );
