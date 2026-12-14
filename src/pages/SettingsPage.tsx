@@ -24,7 +24,7 @@ import {
   getThemeModeLabel,
 } from '../components/ThemeSettingsView';
 
-const APP_VERSION = 'v5.6.5';
+const APP_VERSION = 'v5.9';
 const FEEDBACK_DURATION_MS = 2800;
 
 interface SettingsPageProps {

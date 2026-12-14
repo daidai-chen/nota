@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent as ReactChangeEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
@@ -14,6 +15,7 @@ import {
   Calendar,
   ChevronsUpDown,
   Delete,
+  ScanLine,
   Settings,
   Trash2,
   X,
@@ -35,6 +37,7 @@ import {
   type CalcKey,
 } from '../core/calculator';
 import type { HiddenNotesMap } from '../core/noteSuggestions';
+import { recognizeReceiptImage } from '../services/aiReceipt';
 import { CategoryIcon } from '../utils/icons';
 import { CategoryWheelPicker } from './CategoryWheelPicker';
 import { DatePickerSheet } from './DatePickerSheet';
@@ -250,6 +253,13 @@ export function QuickAddModal({
   const [toastText, setToastText] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  // V5.9 AI receipt single-entry scan & prefill state
+  const [isScanning, setIsScanning] = useState<boolean>(false);
+  const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
+  const receiptInputRef = useRef<HTMLInputElement | null>(null);
+  const scanAbortRef = useRef<AbortController | null>(null);
+  const scanPreviewUrlRef = useRef<string | null>(null);
+
   // Vertical drag-to-dismiss state (sheet, with 6px deadzone)
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [dragY, setDragY] = useState<number>(0);
@@ -366,13 +376,37 @@ export function QuickAddModal({
     setViewportOffsetTop(0);
   }, []);
 
+  const revokeScanPreview = useCallback(() => {
+    if (scanPreviewUrlRef.current) {
+      URL.revokeObjectURL(scanPreviewUrlRef.current);
+      scanPreviewUrlRef.current = null;
+    }
+    setScanPreviewUrl(null);
+  }, []);
+
+  const cancelReceiptScan = useCallback(() => {
+    if (scanAbortRef.current) {
+      scanAbortRef.current.abort();
+      scanAbortRef.current = null;
+    }
+    setIsScanning(false);
+    revokeScanPreview();
+  }, [revokeScanPreview]);
+
+  const handleRequestClose = useCallback(() => {
+    cancelReceiptScan();
+    onClose();
+  }, [cancelReceiptScan, onClose]);
+
   const handleToggleType = useCallback(() => {
+    if (isScanning) return;
     triggerHaptic(6);
+    setErrorTip('');
     const nextType: TransactionType = type === 'expense' ? 'income' : 'expense';
     setType(nextType);
     const firstCat = categories.find((c) => c.type === nextType);
     setCategoryId(firstCat?.id ?? '');
-  }, [type, categories]);
+  }, [isScanning, type, categories]);
 
   // Handle mount/enter/exit lifecycle
   useEffect(() => {
@@ -389,6 +423,7 @@ export function QuickAddModal({
       setIsNoteEditing(false);
       setVisualViewportHeight(null);
       setViewportOffsetTop(0);
+      cancelReceiptScan();
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
@@ -433,14 +468,15 @@ export function QuickAddModal({
     setIsNoteEditing(false);
     setVisualViewportHeight(null);
     setViewportOffsetTop(0);
+    cancelReceiptScan();
     const timer = window.setTimeout(() => {
       setRendered(false);
       setDragY(0);
     }, SHEET_TRANSITION_MS + 20);
     return () => window.clearTimeout(timer);
-  }, [open, editingTransaction]);
+  }, [open, editingTransaction, cancelReceiptScan]);
 
-  // Escape key closes date picker, category overlay, note editing, or modal on desktop
+  // Escape key closes date picker, category overlay, note editing, scan state, or modal on desktop
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -449,15 +485,26 @@ export function QuickAddModal({
         setDatePickerOpen(false);
       } else if (categoryPickerOpen) {
         setCategoryPickerOpen(false);
+      } else if (isScanning) {
+        cancelReceiptScan();
       } else if (isNoteEditing) {
         exitNoteEditing();
       } else {
-        onClose();
+        handleRequestClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, datePickerOpen, categoryPickerOpen, isNoteEditing, exitNoteEditing, onClose]);
+  }, [
+    open,
+    datePickerOpen,
+    categoryPickerOpen,
+    isScanning,
+    isNoteEditing,
+    cancelReceiptScan,
+    exitNoteEditing,
+    handleRequestClose,
+  ]);
 
   // Keep selected category valid when switching expense/income or editing categories
   useEffect(() => {
@@ -467,16 +514,24 @@ export function QuickAddModal({
     }
   }, [filteredCategories, categoryId, open]);
 
-  // Cleanup timers on unmount
+  // Cleanup timers, in-flight scan requests, and preview URLs on unmount
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current);
       }
+      if (scanAbortRef.current) {
+        scanAbortRef.current.abort();
+        scanAbortRef.current = null;
+      }
+      if (scanPreviewUrlRef.current) {
+        URL.revokeObjectURL(scanPreviewUrlRef.current);
+        scanPreviewUrlRef.current = null;
+      }
     };
   }, []);
 
-  const showToast = useCallback((message: string) => {
+  const showToast = useCallback((message: string, durationMs = 2200) => {
     setToastText(message);
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
@@ -484,8 +539,74 @@ export function QuickAddModal({
     toastTimerRef.current = window.setTimeout(() => {
       setToastText(null);
       toastTimerRef.current = null;
-    }, 2200);
+    }, durationMs);
   }, []);
+
+  const handleScanButtonClick = useCallback(() => {
+    if (isScanning) return;
+    if (isNoteEditing) exitNoteEditing();
+    setErrorTip('');
+    receiptInputRef.current?.click();
+  }, [isScanning, isNoteEditing, exitNoteEditing]);
+
+  const handleReceiptFileChange = useCallback(
+    async (e: ReactChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+
+      cancelReceiptScan();
+      setErrorTip('');
+
+      const previewUrl = URL.createObjectURL(file);
+      scanPreviewUrlRef.current = previewUrl;
+      setScanPreviewUrl(previewUrl);
+
+      const controller = new AbortController();
+      scanAbortRef.current = controller;
+      setIsScanning(true);
+
+      try {
+        const parsed = await recognizeReceiptImage({
+          file,
+          categories: categoriesRef.current,
+          todayStr: referenceToday,
+          signal: controller.signal,
+        });
+
+        if (controller.signal.aborted || scanAbortRef.current !== controller) {
+          return;
+        }
+
+        scanAbortRef.current = null;
+        setIsScanning(false);
+        revokeScanPreview();
+
+        setType(parsed.type);
+        setAmountExpr(formatSmartAmount(parsed.amount));
+        setCategoryId(parsed.categoryId);
+        setDate(parsed.date);
+        setNote(parsed.note);
+        setErrorTip('');
+        triggerHaptic(8);
+        showToast('已识别账单 · 请核对后保存', 2500);
+      } catch (err) {
+        if (
+          controller.signal.aborted ||
+          scanAbortRef.current !== controller ||
+          (err instanceof DOMException && err.name === 'AbortError') ||
+          (err instanceof Error && err.name === 'AbortError')
+        ) {
+          return;
+        }
+        scanAbortRef.current = null;
+        setIsScanning(false);
+        revokeScanPreview();
+        setErrorTip(err instanceof Error ? err.message : '识别失败，请重试');
+      }
+    },
+    [cancelReceiptScan, referenceToday, revokeScanPreview, showToast],
+  );
 
   const triggerInvalidAmount = useCallback((tip: string) => {
     setErrorTip(tip);
@@ -494,6 +615,7 @@ export function QuickAddModal({
 
   const handleKeyPress = useCallback(
     (key: CalcKey) => {
+      if (isScanning) return;
       setErrorTip('');
       if (key === '=') {
         const evaluated = evaluateCalcExpression(amountExpr);
@@ -506,13 +628,14 @@ export function QuickAddModal({
       }
       setAmountExpr((prev) => applyCalcKey(prev, key));
     },
-    [amountExpr, triggerInvalidAmount],
+    [isScanning, amountExpr, triggerInvalidAmount],
   );
 
   const handleClearAmount = useCallback(() => {
+    if (isScanning) return;
     setErrorTip('');
     setAmountExpr('0');
-  }, []);
+  }, [isScanning]);
 
   const validateAndSettleAmount = useCallback((): number | null => {
     const settled = evaluateCalcExpression(amountExpr);
@@ -659,7 +782,7 @@ export function QuickAddModal({
 
     setIsDragging(false);
     if (shouldDismiss) {
-      onClose();
+      handleRequestClose();
     } else {
       setDragY(0);
     }
@@ -756,7 +879,7 @@ export function QuickAddModal({
             }
           : undefined
       }
-      onClick={onClose}
+      onClick={handleRequestClose}
     >
       {/* Dimmed Backdrop with drag-synced opacity */}
       <div
@@ -799,7 +922,7 @@ export function QuickAddModal({
             : {}),
         }}
       >
-        {/* Lightweight Top Feedback Lane: Validation Error OR Continuous Entry Toast (never overlaps 3D wheel) */}
+        {/* Lightweight Top Feedback Lane: Validation Error OR Continuous Entry Toast */}
         <div
           aria-live={errorTip ? 'assertive' : 'polite'}
           className={`nota-quickadd-toast nota-reduced-transition pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 transition-all duration-200 ease-out ${
@@ -809,7 +932,7 @@ export function QuickAddModal({
           }`}
         >
           {errorTip && !isNoteEditing ? (
-            <div className="px-4 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--danger-text)] text-[12px] font-semibold shadow-[var(--elevated-shadow)] whitespace-nowrap">
+            <div className="px-4 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--danger-text)] text-[12px] font-semibold shadow-[var(--elevated-shadow)] whitespace-nowrap max-w-[330px] truncate">
               {errorTip}
             </div>
           ) : toastText ? (
@@ -855,6 +978,7 @@ export function QuickAddModal({
                 aria-label="计算器"
                 aria-pressed={showCalcBar}
                 onClick={() => {
+                  if (isScanning) return;
                   triggerHaptic(6);
                   if (isNoteEditing) {
                     exitNoteEditing();
@@ -941,7 +1065,7 @@ export function QuickAddModal({
                 type="button"
                 tabIndex={hasModalOverlay ? -1 : 0}
                 aria-label="关闭"
-                onClick={onClose}
+                onClick={handleRequestClose}
                 whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
                 transition={{ type: 'spring', stiffness: 520, damping: 28 }}
                 className="nota-sheet-glass-orb nota-quickadd-orb relative before:content-[''] before:absolute before:-inset-1 rounded-full text-[var(--text-primary)] flex items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
@@ -956,46 +1080,107 @@ export function QuickAddModal({
 
             {/* 2. Central Golden Whitespace Hero: Permanently Anchored Rolling Amount + 3D Wheel (0px shift) */}
             <div className="flex-1 min-h-0 overflow-hidden flex flex-col items-center justify-center relative">
-              {/* 2.1 iOS .numericText() Blur-Scale + FLIP Amount */}
-              <RollingAmount
-                value={displayAmount}
-                expression={expressionPreview}
-                isZero={isAmountZero}
-                shakeKey={shakeCount}
-                compactEmptyFormula={compactEmptyFormula}
-              />
-
-              {/* 2.2 Permanent 3D Cylindrical Category Wheel (strictly stationary during note editing) */}
-              <div className="nota-wheel-wrap w-full flex justify-center">
-                <CategoryWheelPicker
-                  categories={filteredCategories}
-                  selectedCategoryId={categoryId}
-                  onSelectCategory={(nextId) => {
-                    setCategoryId(nextId);
-                  }}
-                  onTapCurrent={() => {
-                    if (isNoteEditing) {
-                      exitNoteEditing();
-                      return;
-                    }
-                    setCategoryPickerOpen(true);
-                  }}
-                  onInteractionStart={() => {
-                    if (isNoteEditing) {
-                      exitNoteEditing();
-                    }
-                  }}
-                  visibleRows={wheelVisibleRows}
-                  compact={isUltraCompactHeight && showCalcBar}
-                  disabled={hasModalOverlay}
+              <div
+                aria-hidden={isScanning}
+                className={`nota-reduced-transition w-full flex flex-col items-center justify-center transition-opacity duration-200 ease-out ${
+                  isScanning ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                }`}
+              >
+                {/* 2.1 iOS .numericText() Blur-Scale + FLIP Amount */}
+                <RollingAmount
+                  value={displayAmount}
+                  expression={expressionPreview}
+                  isZero={isAmountZero}
+                  shakeKey={shakeCount}
+                  compactEmptyFormula={compactEmptyFormula}
                 />
+
+                {/* 2.2 Permanent 3D Cylindrical Category Wheel (strictly stationary during note editing) */}
+                <div className="nota-wheel-wrap w-full flex justify-center">
+                  <CategoryWheelPicker
+                    categories={filteredCategories}
+                    selectedCategoryId={categoryId}
+                    onSelectCategory={(nextId) => {
+                      setCategoryId(nextId);
+                    }}
+                    onTapCurrent={() => {
+                      if (isNoteEditing) {
+                        exitNoteEditing();
+                        return;
+                      }
+                      setCategoryPickerOpen(true);
+                    }}
+                    onInteractionStart={() => {
+                      if (isNoteEditing) {
+                        exitNoteEditing();
+                      }
+                    }}
+                    visibleRows={wheelVisibleRows}
+                    compact={isUltraCompactHeight && showCalcBar}
+                    disabled={hasModalOverlay || isScanning}
+                  />
+                </div>
               </div>
+
+              {/* 2.3 In-Place AI Receipt Scanning Overlay (strictly locked container height, zero layout shift) */}
+              <AnimatePresence>
+                {isScanning && (
+                  <motion.div
+                    key="nota-receipt-scanning"
+                    role="status"
+                    aria-live="polite"
+                    initial={
+                      prefersReducedMotion
+                        ? { opacity: 1 }
+                        : { opacity: 0, scale: 0.96 }
+                    }
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={
+                      prefersReducedMotion
+                        ? { opacity: 0, transition: { duration: 0 } }
+                        : { opacity: 0, scale: 0.96 }
+                    }
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0 }
+                        : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                    }
+                    className="absolute inset-0 flex flex-col items-center justify-center px-6"
+                  >
+                    <div className="relative w-[84px] h-[108px] rounded-[18px] overflow-hidden border border-black/[0.08] dark:border-white/[0.12] bg-[var(--bg-subtle)] shadow-[0_8px_24px_rgba(17,19,21,0.10)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
+                      {scanPreviewUrl && (
+                        <img
+                          src={scanPreviewUrl}
+                          alt="待识别账单截图"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                      {!prefersReducedMotion && (
+                        <div
+                          aria-hidden="true"
+                          className="nota-receipt-scanline pointer-events-none absolute inset-x-0 top-0 h-[34%]"
+                        />
+                      )}
+                    </div>
+                    <p className="mt-3.5 text-[14px] font-medium text-[var(--text-primary)] tracking-[-0.01em]">
+                      正在识别账单…
+                    </p>
+                    <button
+                      type="button"
+                      onClick={cancelReceiptScan}
+                      className="mt-0.5 min-w-[44px] min-h-[44px] px-4 rounded-full text-[13.5px] font-medium text-[var(--text-secondary)] active:opacity-65 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+                    >
+                      取消
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
 
           {/* Bottom Stationary Zone: Function Row (with direct frameless note input) + Keypad + Dual Capsules */}
           <div className="shrink-0">
-            {/* 3. Minimalist Symmetrical Function Row: Left Date Trigger + Right Direct Frameless Note Input */}
+            {/* 3. Function Row: 3-column balanced (日期 · 识图 · 备注) on new entry; 2-column (日期 · 备注) on edit */}
             <div
               ref={funcRowRef}
               style={
@@ -1003,21 +1188,40 @@ export function QuickAddModal({
                   ? { transform: `translate3d(0, -${keyboardLiftPx}px, 0)` }
                   : undefined
               }
-              className={`nota-func-row nota-reduced-transition relative z-20 px-6 pb-2 transition-transform duration-200 ease-out ${
+              className={`nota-func-row nota-reduced-transition relative z-20 transition-transform duration-200 ease-out ${
+                isEditing ? 'px-6 pb-2' : 'px-5 pb-3'
+              } ${
                 keyboardLiftPx > 0 ? 'bg-white dark:bg-[#000000] pt-1.5' : ''
               }`}
             >
-              <div className="flex items-center justify-between gap-3 min-h-[36px]">
+              <input
+                ref={receiptInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleReceiptFileChange}
+                className="hidden"
+                aria-hidden="true"
+                tabIndex={-1}
+              />
+
+              <div
+                className={
+                  isEditing
+                    ? 'flex items-center justify-between gap-3 min-h-[36px]'
+                    : 'grid grid-cols-3 items-center gap-2 min-h-[36px]'
+                }
+              >
                 {/* Left: Custom Continuous Calendar Date Picker Trigger (≥44pt hit target) */}
                 <button
                   type="button"
-                  tabIndex={hasModalOverlay ? -1 : 0}
+                  tabIndex={hasModalOverlay || isScanning ? -1 : 0}
+                  disabled={isScanning}
                   aria-label={`选择日期，当前为${dateDisplayLabel}`}
                   onClick={() => {
                     if (isNoteEditing) exitNoteEditing();
                     setDatePickerOpen(true);
                   }}
-                  className="relative inline-flex items-center gap-1.5 min-h-[44px] -my-1.5 px-2 -mx-2 text-[16px] font-medium text-[var(--text-secondary)] active:opacity-70 transition-opacity cursor-pointer shrink-0"
+                  className="justify-self-start relative inline-flex items-center gap-1.5 min-h-[44px] -my-1.5 px-2 -mx-2 text-[16px] font-medium text-[var(--text-secondary)] active:opacity-70 transition-opacity disabled:opacity-45 cursor-pointer shrink-0"
                 >
                   <Calendar
                     className="w-4 h-4 shrink-0"
@@ -1026,15 +1230,45 @@ export function QuickAddModal({
                   <span className="font-num tabular-nums">{dateDisplayLabel}</span>
                 </button>
 
+                {/* Center (New Entry Only): AI Receipt Scan Trigger (≥44×44pt hit target) */}
+                {!isEditing && (
+                  <button
+                    type="button"
+                    tabIndex={
+                      hasModalOverlay || isNoteEditing || isScanning ? -1 : 0
+                    }
+                    disabled={isScanning}
+                    aria-label="识图"
+                    onClick={handleScanButtonClick}
+                    className={`justify-self-center inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] -my-1.5 px-3 text-[14px] font-medium text-[var(--text-secondary)] active:opacity-70 transition-opacity disabled:opacity-45 cursor-pointer rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35 ${
+                      isNoteEditing ? 'hidden' : ''
+                    }`}
+                  >
+                    <ScanLine
+                      className="w-4 h-4 shrink-0"
+                      strokeWidth={1.85}
+                      aria-hidden="true"
+                    />
+                    <span>识图</span>
+                  </button>
+                )}
+
                 {/* Right: Direct Frameless Inline Note Input pinned to the far right (size=1 prevents 20-char intrinsic expansion) */}
                 <div
                   data-note-area="true"
                   onClick={() => {
+                    if (isScanning) return;
                     if (document.activeElement !== noteInputRef.current) {
                       noteInputRef.current?.focus({ preventScroll: true });
                     }
                   }}
-                  className="inline-flex items-center justify-end gap-1.5 min-h-[44px] -my-1.5 pl-3 pr-2 -mr-2 max-w-[66%] min-w-0 shrink cursor-text"
+                  className={`justify-self-end inline-flex items-center justify-end gap-1.5 min-h-[44px] -my-1.5 pl-2 pr-2 -mr-2 min-w-0 shrink cursor-text ${
+                    isEditing
+                      ? 'max-w-[66%]'
+                      : isNoteEditing
+                        ? 'col-span-2 max-w-full'
+                        : 'max-w-full'
+                  } ${isScanning ? 'opacity-45 pointer-events-none' : ''}`}
                 >
                   <AlignLeft
                     aria-hidden="true"
@@ -1052,7 +1286,8 @@ export function QuickAddModal({
                       ref={noteInputRef}
                       type="text"
                       size={1}
-                      tabIndex={hasModalOverlay ? -1 : 0}
+                      tabIndex={hasModalOverlay || isScanning ? -1 : 0}
+                      disabled={isScanning}
                       value={note}
                       onFocus={() => {
                         setDatePickerOpen(false);
@@ -1104,11 +1339,13 @@ export function QuickAddModal({
             {/* Stationary Keypad + Calc Bar + Footer Wrapper (keeps exact locked height; fades cleanly behind translucent iOS keyboard bar) */}
             <div
               ref={keypadAreaRef}
-              aria-hidden={isNoteEditing}
+              aria-hidden={isNoteEditing || isScanning}
               className={`nota-reduced-transition transition-opacity duration-150 ${
                 isSoftKeyboardOpen
                   ? 'opacity-0 pointer-events-none'
-                  : 'opacity-100'
+                  : isScanning
+                    ? 'opacity-45 pointer-events-none'
+                    : 'opacity-100'
               }`}
             >
               {/* 4.1 Collapsible Calculator Operator Strip (+ - × ÷ =) (44pt height) */}
