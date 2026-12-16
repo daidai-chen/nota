@@ -40,6 +40,7 @@ export interface BudgetRule {
   rollover: boolean; // 是否开启结转（将上期结余或超支顺延计入本期可用额度）
   customStartDate?: string; // 自定义周期开始日期 "YYYY-MM-DD"（period === 'cycle' 时优先使用）
   customEndDate?: string; // 自定义周期结束日期 "YYYY-MM-DD"（period === 'cycle' 时优先使用）
+  incomeBaselineAt?: number; // 毫秒级时间戳，仅用于总预算规则追踪新增待分配收入
   createdAt: number;
 }
 

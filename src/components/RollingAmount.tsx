@@ -1,9 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ForwardedRef,
+} from 'react';
 import {
   AnimatePresence,
-  LayoutGroup,
+  animate,
   motion,
+  useMotionValue,
   useReducedMotion,
+  type MotionValue,
 } from 'motion/react';
 
 export interface AmountToken {
@@ -196,6 +208,144 @@ const INSTANT_TRANSITION = {
   duration: 0,
 };
 
+const CURRENCY_SYMBOL_KEY = '__currency_symbol__';
+const FLIP_EPSILON_PX = 0.5;
+
+/**
+ * Compute a character's horizontal center relative to its container center using
+ * untransformed layout-box metrics (`offsetLeft` / `offsetWidth` / `clientWidth`).
+ * Completely ignores vertical position (`top` / `offsetTop`) and ancestor CSS
+ * transforms (`translate3d` / `scale`), preventing parent drawer drags or page
+ * scrolling from ever inducing vertical FLIP lag.
+ */
+export function computeRelativeCenterX(
+  offsetLeft: number,
+  offsetWidth: number,
+  containerWidth: number,
+): number {
+  return offsetLeft + offsetWidth / 2 - containerWidth / 2;
+}
+
+/**
+ * Compute pure horizontal (X-axis only) FLIP inversion delta from an item's
+ * previous visual offset to its new layout offset. Returns 0 within sub-pixel noise.
+ */
+export function computeHorizontalFlipDelta(
+  prevRelX: number | undefined,
+  currentAnimatedX: number,
+  nextRelX: number,
+): number {
+  if (prevRelX === undefined) return 0;
+  const deltaX = prevRelX + currentAnimatedX - nextRelX;
+  return Math.abs(deltaX) > FLIP_EPSILON_PX ? deltaX : 0;
+}
+
+interface FlipItemEntry {
+  el: HTMLSpanElement;
+  x: MotionValue<number>;
+}
+
+function assignRef<T>(ref: ForwardedRef<T>, value: T | null): void {
+  if (typeof ref === 'function') {
+    ref(value);
+  } else if (ref) {
+    ref.current = value;
+  }
+}
+
+interface RollingTokenSpanProps {
+  tokenKey: string;
+  char: string;
+  className: string;
+  prefersReducedMotion: boolean;
+  enterBlur: string;
+  exitBlur: string;
+  registerItem: (
+    key: string,
+    entry: FlipItemEntry | null,
+    prevEl: HTMLSpanElement | null,
+  ) => void;
+}
+
+const RollingTokenSpan = forwardRef<HTMLSpanElement, RollingTokenSpanProps>(
+  function RollingTokenSpan(
+    {
+      tokenKey,
+      char,
+      className,
+      prefersReducedMotion,
+      enterBlur,
+      exitBlur,
+      registerItem,
+    },
+    forwardedRef,
+  ) {
+    const x = useMotionValue(0);
+    const elRef = useRef<HTMLSpanElement | null>(null);
+
+    useEffect(() => {
+      return () => {
+        x.stop();
+      };
+    }, [x]);
+
+    const setRef = useCallback(
+      (node: HTMLSpanElement | null) => {
+        const prevEl = elRef.current;
+        elRef.current = node;
+        registerItem(tokenKey, node ? { el: node, x } : null, prevEl);
+        assignRef(forwardedRef, node);
+      },
+      [forwardedRef, registerItem, tokenKey, x],
+    );
+
+    return (
+      <motion.span
+        ref={setRef}
+        aria-hidden="true"
+        initial={
+          prefersReducedMotion
+            ? { opacity: 1 }
+            : { opacity: 0, scale: 0.58, filter: enterBlur }
+        }
+        animate={
+          prefersReducedMotion
+            ? { opacity: 1 }
+            : {
+                opacity: 1,
+                scale: 1,
+                filter: 'blur(0px)',
+                transitionEnd: { filter: 'none' },
+              }
+        }
+        exit={
+          prefersReducedMotion
+            ? { opacity: 0, transition: INSTANT_TRANSITION }
+            : {
+                opacity: 0,
+                scale: 0.58,
+                filter: exitBlur,
+                transition: EXIT_TRANSITION,
+              }
+        }
+        transition={
+          prefersReducedMotion
+            ? INSTANT_TRANSITION
+            : {
+                opacity: ENTER_SPRING,
+                scale: ENTER_SPRING,
+                filter: ENTER_SPRING,
+              }
+        }
+        style={{ transformOrigin: 'center center', x }}
+        className={className}
+      >
+        {char}
+      </motion.span>
+    );
+  },
+);
+
 export interface RollingAmountProps {
   /** Primary numeric display string, e.g. "0", "128.5", "123456", or "—" */
   value: string;
@@ -226,7 +376,7 @@ export interface RollingAmountProps {
   ariaLabelPrefix?: string;
 }
 
-export function RollingAmount({
+export const RollingAmount = memo(function RollingAmount({
   value,
   expression,
   isZero = false,
@@ -240,6 +390,12 @@ export function RollingAmount({
 }: RollingAmountProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
   const [shaking, setShaking] = useState(false);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const itemNodesRef = useRef<Map<string, FlipItemEntry>>(new Map());
+  const prevRelXRef = useRef<Map<string, number>>(new Map());
+  const prevLayoutGroupIdRef = useRef<string>(layoutGroupId);
+  const symbolX = useMotionValue(0);
+  const symbolElRef = useRef<HTMLSpanElement | null>(null);
   const isModal = variant === 'modal';
   const isHero = variant === 'hero';
   const isStats = variant === 'stats';
@@ -247,6 +403,44 @@ export function RollingAmount({
   const isBudgetHero = variant === 'budgetHero';
   const isGauge = variant === 'gauge';
   const isBudgetForm = variant === 'budgetForm';
+
+  useEffect(() => {
+    return () => {
+      symbolX.stop();
+    };
+  }, [symbolX]);
+
+  const registerItem = useCallback(
+    (
+      key: string,
+      entry: FlipItemEntry | null,
+      prevEl: HTMLSpanElement | null,
+    ) => {
+      const map = itemNodesRef.current;
+      if (entry) {
+        map.set(key, entry);
+      } else {
+        const existing = map.get(key);
+        if (existing && (!prevEl || existing.el === prevEl)) {
+          map.delete(key);
+        }
+      }
+    },
+    [],
+  );
+
+  const setSymbolRef = useCallback(
+    (node: HTMLSpanElement | null) => {
+      const prevEl = symbolElRef.current;
+      symbolElRef.current = node;
+      registerItem(
+        CURRENCY_SYMBOL_KEY,
+        node ? { el: node, x: symbolX } : null,
+        prevEl,
+      );
+    },
+    [registerItem, symbolX],
+  );
 
   // Replay horizontal shake cleanly without remounting character spans
   useEffect(() => {
@@ -269,6 +463,67 @@ export function RollingAmount({
     () => tokenizeFormattedAmount(value),
     [value],
   );
+  const layoutSignature = `${symbol}\u0000${formatted}`;
+  const activeTokenKeys = useMemo(
+    () => [CURRENCY_SYMBOL_KEY, ...tokens.map((t) => t.key)],
+    [tokens],
+  );
+
+  // Pure horizontal-only FLIP: triggers strictly when formatted amount / symbol
+  // changes, measuring untransformed local X offset relative to container center.
+  useLayoutEffect(() => {
+    const rowEl = rowRef.current;
+    if (!rowEl) return;
+
+    const groupChanged = prevLayoutGroupIdRef.current !== layoutGroupId;
+    if (groupChanged) {
+      prevLayoutGroupIdRef.current = layoutGroupId;
+      prevRelXRef.current.clear();
+    }
+
+    const containerWidth = rowEl.clientWidth;
+    if (containerWidth <= 0) return;
+
+    const prevRelXMap = prevRelXRef.current;
+    const nextRelXMap = new Map<string, number>();
+
+    for (const key of activeTokenKeys) {
+      const entry = itemNodesRef.current.get(key);
+      if (!entry) continue;
+
+      const nextRelX = computeRelativeCenterX(
+        entry.el.offsetLeft,
+        entry.el.offsetWidth,
+        containerWidth,
+      );
+      nextRelXMap.set(key, nextRelX);
+
+      if (prefersReducedMotion || groupChanged) {
+        entry.x.stop();
+        entry.x.jump(0);
+        continue;
+      }
+
+      const prevRelX = prevRelXMap.get(key);
+      const deltaX = computeHorizontalFlipDelta(
+        prevRelX,
+        entry.x.get(),
+        nextRelX,
+      );
+
+      if (deltaX !== 0) {
+        const velocity = entry.x.getVelocity();
+        entry.x.stop();
+        entry.x.jump(deltaX);
+        animate(entry.x, 0, { ...LAYOUT_SPRING, velocity });
+      } else if (entry.x.get() !== 0) {
+        entry.x.stop();
+        entry.x.jump(0);
+      }
+    }
+
+    prevRelXRef.current = nextRelXMap;
+  }, [layoutSignature, layoutGroupId, prefersReducedMotion, activeTokenKeys]);
   const scale = useMemo(() => {
     if (isHero) return getHeroScaleFactor(getHeroVisualCharUnits(tokens));
     if (isStats || isBudgetHero)
@@ -283,7 +538,7 @@ export function RollingAmount({
   const enterBlur = isDonut || isGauge ? 'blur(3.5px)' : 'blur(6px)';
   const exitBlur = isDonut || isGauge ? 'blur(3px)' : 'blur(5px)';
 
-  const dangerSymbolClass = 'text-[var(--budget-over)] opacity-80';
+  const dangerSymbolClass = 'text-[var(--danger-text)] opacity-80';
 
   const symbolVariantClass = isHero
     ? 'text-[54px] text-[var(--text-symbol)] mr-1 pb-[0.11em]'
@@ -301,7 +556,7 @@ export function RollingAmount({
 
   const toneTextClass =
     tone === 'danger'
-      ? 'text-[var(--budget-over)]'
+      ? 'text-[var(--danger-text)]'
       : tone === 'secondary'
         ? 'text-[var(--text-secondary)]'
         : 'text-[var(--text-primary)]';
@@ -338,7 +593,7 @@ export function RollingAmount({
       {isModal && (
         <div
           aria-live="polite"
-          className={`nota-reduced-transition max-w-full flex items-center justify-center transition-all duration-200 ease-out overflow-hidden ${
+          className={`nota-reduced-transition max-w-full flex items-center justify-center transition-[height,margin,opacity,transform] duration-200 ease-out overflow-hidden ${
             collapseFormulaRow
               ? 'h-0 mb-0 opacity-0 pointer-events-none'
               : hasExpression
@@ -361,6 +616,7 @@ export function RollingAmount({
       >
         {/* Full-width stationary offsetParent for popLayout so exiting chars dissolve dead in place */}
         <motion.div
+          ref={rowRef}
           animate={{ scale }}
           transition={
             prefersReducedMotion ? INSTANT_TRANSITION : SCALE_TRANSITION
@@ -368,67 +624,33 @@ export function RollingAmount({
           style={{ transformOrigin: 'center center' }}
           className="relative w-full flex items-center justify-center whitespace-nowrap overflow-visible"
         >
-          <LayoutGroup id={layoutGroupId}>
-            {/* Currency Symbol participates in smooth horizontal FLIP centering */}
-            <motion.span
-              key="currency-symbol"
-              layout={prefersReducedMotion ? false : 'position'}
-              transition={
-                prefersReducedMotion ? INSTANT_TRANSITION : LAYOUT_SPRING
-              }
-              aria-hidden="true"
-              className={`font-num nota-reduced-transition font-normal leading-none self-end shrink-0 transition-colors duration-200 ease-out ${symbolVariantClass}`}
-            >
-              {symbol}
-            </motion.span>
+          {/* Currency Symbol participates in pure horizontal FLIP centering (0px Y-axis projection) */}
+          <motion.span
+            ref={setSymbolRef}
+            aria-hidden="true"
+            style={{ x: symbolX }}
+            className={`font-num nota-reduced-transition font-normal leading-none self-end shrink-0 transition-colors duration-200 ease-out ${symbolVariantClass}`}
+          >
+            {symbol}
+          </motion.span>
 
-            {/* Digits & Punctuation: iOS .numericText() In-Place Blur Scale + Horizontal FLIP */}
-            <AnimatePresence mode="popLayout" initial={false}>
-              {tokens.map((token) => (
-                <motion.span
-                  key={token.key}
-                  aria-hidden="true"
-                  layout={prefersReducedMotion ? false : 'position'}
-                  initial={
-                    prefersReducedMotion
-                      ? { opacity: 1 }
-                      : { opacity: 0, scale: 0.58, filter: enterBlur }
-                  }
-                  animate={
-                    prefersReducedMotion
-                      ? { opacity: 1 }
-                      : { opacity: 1, scale: 1, filter: 'blur(0px)' }
-                  }
-                  exit={
-                    prefersReducedMotion
-                      ? { opacity: 0, transition: INSTANT_TRANSITION }
-                      : {
-                          opacity: 0,
-                          scale: 0.58,
-                          filter: exitBlur,
-                          transition: EXIT_TRANSITION,
-                        }
-                  }
-                  transition={
-                    prefersReducedMotion
-                      ? INSTANT_TRANSITION
-                      : {
-                          layout: LAYOUT_SPRING,
-                          opacity: ENTER_SPRING,
-                          scale: ENTER_SPRING,
-                          filter: ENTER_SPRING,
-                        }
-                  }
-                  style={{ transformOrigin: 'center center' }}
-                  className={`font-num nota-reduced-transition inline-flex h-[1.14em] leading-[1.14em] tabular-nums items-center justify-center transition-colors duration-200 ease-out ${digitVariantClass}`}
-                >
-                  {token.char}
-                </motion.span>
-              ))}
-            </AnimatePresence>
-          </LayoutGroup>
+          {/* Digits & Punctuation: iOS .numericText() In-Place Blur Scale + Pure Horizontal FLIP */}
+          <AnimatePresence mode="popLayout" initial={false}>
+            {tokens.map((token) => (
+              <RollingTokenSpan
+                key={token.key}
+                tokenKey={token.key}
+                char={token.char}
+                prefersReducedMotion={prefersReducedMotion}
+                enterBlur={enterBlur}
+                exitBlur={exitBlur}
+                registerItem={registerItem}
+                className={`font-num nota-reduced-transition inline-flex h-[1.14em] leading-[1.14em] tabular-nums items-center justify-center transition-colors duration-200 ease-out ${digitVariantClass}`}
+              />
+            ))}
+          </AnimatePresence>
         </motion.div>
       </div>
     </div>
   );
-}
+});

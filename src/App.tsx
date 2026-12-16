@@ -15,7 +15,11 @@ import type {
   TransactionType,
 } from './types/ledger';
 import { findDefaultDebtSyncCategory } from './core/debts';
-import { formatCycleRangeName, getTodayDateString } from './core/budget';
+import {
+  formatCycleRangeName,
+  getTodayDateString,
+  roundMoney,
+} from './core/budget';
 import {
   hasValidCustomCycleDates,
   sortCyclesChronologically,
@@ -267,6 +271,11 @@ export function App() {
     [],
   );
 
+  const handleEditTransaction = useCallback((tx: Transaction) => {
+    setEditingTx(tx);
+    setQuickAddOpen(true);
+  }, []);
+
   const handleDeleteTransaction = useCallback((id: string) => {
     setTransactions((prev) => {
       const next = prev.filter((tx) => tx.id !== id);
@@ -310,6 +319,10 @@ export function App() {
             }
           : {};
 
+      const now = Date.now();
+      const nextIncomeBaseline =
+        payload.categoryId === null ? { incomeBaselineAt: now } : {};
+
       setBudgets((prev) => {
         let next: BudgetRule[];
         if (payload.id) {
@@ -323,6 +336,7 @@ export function App() {
               startDay: payload.startDay,
               rollover: payload.rollover,
               ...customDates,
+              ...nextIncomeBaseline,
               createdAt: r.createdAt,
             };
             return updated;
@@ -336,7 +350,8 @@ export function App() {
             startDay: payload.startDay,
             rollover: payload.rollover,
             ...customDates,
-            createdAt: Date.now(),
+            ...nextIncomeBaseline,
+            createdAt: now,
           };
           next = [...prev, created];
         }
@@ -354,6 +369,75 @@ export function App() {
       return next;
     });
   }, []);
+
+  const handleAllocateIncome = useCallback(
+    (payload: {
+      totalRuleId: string;
+      budgetAdd: number;
+      savingsAdds: Record<string, number>;
+      nextBaselineAt: number;
+      date: string;
+    }) => {
+      const safeBudgetAdd = roundMoney(Math.max(0, payload.budgetAdd));
+      const now = Date.now();
+
+      setBudgets((prev) => {
+        const next = prev.map((r) => {
+          if (r.id !== payload.totalRuleId) return r;
+          return {
+            ...r,
+            ...(safeBudgetAdd > 0
+              ? { amount: roundMoney(r.amount + safeBudgetAdd) }
+              : {}),
+            incomeBaselineAt: payload.nextBaselineAt,
+          };
+        });
+        void ledgerStorage.saveBudgets(next);
+        return next;
+      });
+
+      const savingsEntries = Object.entries(payload.savingsAdds)
+        .map(([goalId, amt]) => [goalId, roundMoney(amt)] as const)
+        .filter(([, amt]) => amt > 0);
+
+      if (savingsEntries.length > 0) {
+        const addByGoalId = new Map(savingsEntries);
+        setSavingsGoals((prev) => {
+          const next = prev.map((g) => {
+            const addAmt = addByGoalId.get(g.id);
+            if (!addAmt) return g;
+            const record: SavingsRecord = {
+              id: generateId('sr'),
+              type: 'deposit',
+              amount: addAmt,
+              date: payload.date,
+              note: '收入分配',
+              createdAt: now,
+            };
+            return { ...g, records: [record, ...g.records] };
+          });
+          void ledgerStorage.saveSavingsGoals(next);
+          return next;
+        });
+      }
+    },
+    [],
+  );
+
+  const handleDismissPendingIncome = useCallback(
+    (totalRuleId: string, nextBaselineAt: number) => {
+      setBudgets((prev) => {
+        const next = prev.map((r) =>
+          r.id === totalRuleId
+            ? { ...r, incomeBaselineAt: nextBaselineAt }
+            : r,
+        );
+        void ledgerStorage.saveBudgets(next);
+        return next;
+      });
+    },
+    [],
+  );
 
   // SavingsGoal CRUD
   const handleSaveSavingsGoal = useCallback(
@@ -807,10 +891,7 @@ export function App() {
           today={today}
           categories={categories}
           transactions={transactions}
-          onEditTransaction={(tx) => {
-            setEditingTx(tx);
-            setQuickAddOpen(true);
-          }}
+          onEditTransaction={handleEditTransaction}
           onDuplicateTransaction={handleDuplicateTransaction}
           onDeleteTransaction={handleDeleteTransaction}
           onQuickAdd={handleOpenQuickAdd}
@@ -828,10 +909,7 @@ export function App() {
           transactions={transactions}
           statsViewState={statsViewState}
           onChangeStatsViewState={handleUpdateStatsViewState}
-          onEditTransaction={(tx) => {
-            setEditingTx(tx);
-            setQuickAddOpen(true);
-          }}
+          onEditTransaction={handleEditTransaction}
         />
       )}
 
@@ -850,6 +928,8 @@ export function App() {
           onDeleteCycle={handleDeleteCycle}
           onSaveBudgetRule={handleSaveBudgetRule}
           onDeleteBudgetRule={handleDeleteBudgetRule}
+          onAllocateIncome={handleAllocateIncome}
+          onDismissPendingIncome={handleDismissPendingIncome}
           onSaveSavingsGoal={handleSaveSavingsGoal}
           onDeleteSavingsGoal={handleDeleteSavingsGoal}
           onAddSavingsRecord={handleAddSavingsRecord}
@@ -858,10 +938,7 @@ export function App() {
           onDeleteDebtItem={handleDeleteDebtItem}
           onSettleDebt={handleSettleDebt}
           onDeleteDebtRecord={handleDeleteDebtRecord}
-          onEditTransaction={(tx) => {
-            setEditingTx(tx);
-            setQuickAddOpen(true);
-          }}
+          onEditTransaction={handleEditTransaction}
           onDuplicateTransaction={handleDuplicateTransaction}
           onDeleteTransaction={handleDeleteTransaction}
         />

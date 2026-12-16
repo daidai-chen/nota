@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -88,6 +89,8 @@ interface DailyTransactionListProps {
   emptyText?: string;
   emptySpacingClassName?: string;
   nested?: boolean;
+  /** Ordering of transactions within each day group ('latest' by createdAt desc, or 'amountDesc' by amount desc) */
+  sortMode?: 'latest' | 'amountDesc';
 }
 
 /**
@@ -119,15 +122,15 @@ interface SwipeableTransactionRowProps {
   canSwipe: boolean;
   isOpen: boolean;
   prefersReducedMotion: boolean;
-  onSwipeStart: () => void;
-  onOpen: () => void;
+  onSwipeStart: (id: string) => void;
+  onOpen: (id: string) => void;
   onClose: () => void;
   onEdit: (tx: Transaction) => void;
   onDelete?: (id: string) => void;
   shouldConsumeDismissClick: () => boolean;
 }
 
-function SwipeableTransactionRow({
+const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
   tx,
   category,
   canSwipe,
@@ -140,13 +143,12 @@ function SwipeableTransactionRow({
   onDelete,
   shouldConsumeDismissClick,
 }: SwipeableTransactionRowProps) {
-  const [isDragging, setIsDragging] = useState(false);
-
   const x = useMotionValue(0);
   const animRef = useRef<AnimationPlaybackControls | null>(null);
   const animTargetRef = useRef<number | null>(0);
   const isDraggingRef = useRef(false);
   const suppressClickRef = useRef(false);
+  const deleteBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const gestureRef = useRef<{
     pointerId: number | null;
@@ -281,14 +283,16 @@ function SwipeableTransactionRow({
       g.lastTime = performance.now();
       animTargetRef.current = null;
       isDraggingRef.current = true;
-      onSwipeStart();
+      if (deleteBtnRef.current) {
+        deleteBtnRef.current.style.pointerEvents = 'none';
+      }
+      onSwipeStart(tx.id);
 
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
         // Ignore capture failure on synthetic or cancelled pointers
       }
-      setIsDragging(true);
     }
 
     if (g.axis === 'horizontal') {
@@ -349,7 +353,6 @@ function SwipeableTransactionRow({
       }, 120);
 
       isDraggingRef.current = false;
-      setIsDragging(false);
 
       const shouldOpen = cancelled
         ? startedOpen
@@ -359,6 +362,10 @@ function SwipeableTransactionRow({
             startedOpen,
             SWIPE_DELETE_OFFSET,
           );
+
+      if (deleteBtnRef.current) {
+        deleteBtnRef.current.style.pointerEvents = shouldOpen ? 'auto' : 'none';
+      }
 
       const targetX = shouldOpen ? -SWIPE_DELETE_OFFSET : 0;
       const clampedVelocity = Math.max(
@@ -377,7 +384,7 @@ function SwipeableTransactionRow({
       );
 
       if (shouldOpen) {
-        onOpen();
+        onOpen(tx.id);
       } else {
         onClose();
       }
@@ -464,6 +471,7 @@ function SwipeableTransactionRow({
             className="will-change-transform"
           >
             <button
+              ref={deleteBtnRef}
               type="button"
               tabIndex={isOpen ? 0 : -1}
               aria-label="删除账单"
@@ -472,7 +480,7 @@ function SwipeableTransactionRow({
                 handleDeleteClick();
               }}
               style={{
-                pointerEvents: isOpen && !isDragging ? 'auto' : 'none',
+                pointerEvents: isOpen ? 'auto' : 'none',
               }}
               className="w-12 h-12 rounded-full flex items-center justify-center shrink-0 active:scale-90 active:brightness-90 transition-transform duration-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF3B30] dark:focus-visible:ring-[#FF453A]"
             >
@@ -503,9 +511,7 @@ function SwipeableTransactionRow({
           touchAction: 'pan-y',
         }}
         className={`relative z-10 w-full text-left py-[9px] px-[18px] flex items-center gap-3.5 select-none will-change-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/20 dark:focus-visible:ring-white/30 focus-visible:rounded-[18px] ${
-          !isDragging && !isOpen
-            ? 'active:opacity-65 transition-opacity duration-150'
-            : ''
+          !isOpen ? 'active:opacity-65 transition-opacity duration-150' : ''
         }`}
       >
         <div
@@ -547,7 +553,7 @@ function SwipeableTransactionRow({
       </motion.div>
     </motion.div>
   );
-}
+});
 
 export function DailyTransactionList({
   transactions,
@@ -558,6 +564,7 @@ export function DailyTransactionList({
   emptyText = EMPTY_STATE_COPY.records,
   emptySpacingClassName,
   nested = false,
+  sortMode = 'latest',
 }: DailyTransactionListProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
   const [openTxId, setOpenTxId] = useState<string | null>(null);
@@ -569,6 +576,14 @@ export function DailyTransactionList({
 
   const closeOpenRow = useCallback(() => {
     setOpenTxId(null);
+  }, []);
+
+  const handleRowSwipeStart = useCallback((id: string) => {
+    setOpenTxId((prev) => (prev && prev !== id ? null : prev));
+  }, []);
+
+  const handleRowOpen = useCallback((id: string) => {
+    setOpenTxId(id);
   }, []);
 
   // Reset swipe state if the currently open transaction disappears
@@ -630,7 +645,12 @@ export function DailyTransactionList({
     return Array.from(map.entries())
       .sort(([dateA], [dateB]) => (dateA < dateB ? 1 : -1))
       .map(([date, list]) => {
-        const items = [...list].sort((a, b) => b.createdAt - a.createdAt);
+        const items = [...list].sort((a, b) => {
+          if (sortMode === 'amountDesc' && b.amount !== a.amount) {
+            return b.amount - a.amount;
+          }
+          return b.createdAt - a.createdAt;
+        });
         let expenseRaw = 0;
         let incomeRaw = 0;
         for (const tx of items) {
@@ -648,7 +668,7 @@ export function DailyTransactionList({
           dayIncome: roundMoney(incomeRaw),
         };
       });
-  }, [transactions, resolvedToday]);
+  }, [transactions, resolvedToday, sortMode]);
 
   const cardBorderColor = nested
     ? 'var(--border-hairline)'
@@ -707,12 +727,8 @@ export function DailyTransactionList({
                   canSwipe={canSwipe}
                   isOpen={openTxId === tx.id}
                   prefersReducedMotion={prefersReducedMotion}
-                  onSwipeStart={() => {
-                    if (openTxId && openTxId !== tx.id) {
-                      setOpenTxId(null);
-                    }
-                  }}
-                  onOpen={() => setOpenTxId(tx.id)}
+                  onSwipeStart={handleRowSwipeStart}
+                  onOpen={handleRowOpen}
                   onClose={closeOpenRow}
                   onEdit={onEditTransaction}
                   onDelete={onDeleteTransaction}

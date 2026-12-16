@@ -16,6 +16,7 @@ import {
   addDays,
   diffDays,
   formatMoney,
+  parseDateString,
   roundMoney,
 } from '../core/budget';
 import {
@@ -24,7 +25,16 @@ import {
   isImplicitCycleBudgetRule,
   type BudgetRuleSnapshot,
 } from '../core/budgetRules';
-import { getSmartBudgetInsight } from '../core/budgetSmart';
+import {
+  getBudgetDailyRhythm,
+  getCategoryAllocationSummary,
+  getSmartBudgetInsight,
+  type BudgetDailyRhythmDay,
+} from '../core/budgetSmart';
+import {
+  formatIncomeAllocationToast,
+  getPendingPeriodIncomes,
+} from '../core/incomeAllocation';
 import { getSavingsGoalSnapshot } from '../core/savings';
 import { getDebtItemSnapshot } from '../core/debts';
 import { buildSquircleMaskDataUri } from '../core/squircle';
@@ -34,6 +44,10 @@ import {
   type BudgetFormPreset,
 } from '../components/BudgetFormDrawer';
 import { BudgetDetailDrawer } from '../components/BudgetDetailDrawer';
+import {
+  IncomeAllocateDrawer,
+  type IncomeAllocateConfirmPayload,
+} from '../components/IncomeAllocateDrawer';
 import { CycleManageDrawer } from '../components/CycleManageDrawer';
 import { EMPTY_STATE_COPY, EmptyState } from '../components/EmptyState';
 import { RollingAmount } from '../components/RollingAmount';
@@ -89,6 +103,14 @@ interface BudgetPageProps {
     customEndDate?: string;
   }) => void;
   onDeleteBudgetRule: (id: string) => void;
+  onAllocateIncome: (payload: {
+    totalRuleId: string;
+    budgetAdd: number;
+    savingsAdds: Record<string, number>;
+    nextBaselineAt: number;
+    date: string;
+  }) => void;
+  onDismissPendingIncome: (totalRuleId: string, nextBaselineAt: number) => void;
   onSaveSavingsGoal: (payload: {
     id?: string;
     name: string;
@@ -128,58 +150,47 @@ interface BudgetPageProps {
 }
 
 /**
- * Concentric iOS 26 continuous-curvature geometry unified with HomePage & StatsPage:
- * Outer SquircleSurface radius (36px) - card inset (18px) -> inner Emoji badge radius (17px).
+ * Concentric iOS 26 continuous-curvature geometry for Nota's 2-column G2 category cards
+ * and 7-day rhythm strip card.
  */
-const CARD_SQUIRCLE_RADIUS = 36;
-const BADGE_SIZE = 44;
-const BADGE_RADIUS = 17;
-const BADGE_SQUIRCLE_MASK = buildSquircleMaskDataUri(
-  BADGE_SIZE,
-  BADGE_SIZE,
-  BADGE_RADIUS,
+const RHYTHM_CARD_RADIUS = 30;
+const CAT_CARD_RADIUS = 26;
+const CAT_BADGE_SIZE = 46;
+const CAT_BADGE_RADIUS = 14;
+const CAT_BADGE_SQUIRCLE_MASK = buildSquircleMaskDataUri(
+  CAT_BADGE_SIZE,
+  CAT_BADGE_SIZE,
+  CAT_BADGE_RADIUS,
 );
 
 function PaceProgressBar({
+  spent,
   spentRatio,
   paceRatio,
   isOverBudget,
+  showTodayTick = true,
   compact = false,
 }: {
+  spent: number;
   spentRatio: number;
   paceRatio: number;
   isOverBudget: boolean;
+  showTodayTick?: boolean;
   compact?: boolean;
 }) {
   const clampedSpent = Math.min(1, Math.max(0, spentRatio));
   const clampedPace = Math.min(1, Math.max(0, paceRatio));
   const fillPercent = isOverBudget ? 100 : clampedSpent * 100;
+  const hasVisibleSpend = isOverBudget || spent > 0 || clampedSpent > 0;
+  const tickLeftPercent = Math.min(98, Math.max(2, clampedPace * 100));
 
   return (
-    <div className={`relative ${compact ? 'pt-[8.5px]' : 'pt-[11px]'}`}>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute top-0 -translate-x-1/2 flex items-center justify-center text-[var(--accent-bg)]"
-        style={{ left: `${clampedPace * 100}%` }}
-      >
-        <svg
-          width={compact ? '8' : '9.5'}
-          height={compact ? '5' : '6'}
-          viewBox="0 0 8 5"
-          fill="none"
-          className="block"
-        >
-          <path d="M4 5L0 0H8L4 5Z" fill="currentColor" />
-        </svg>
-      </span>
-
-      <div
-        className={`nota-progress-track w-full rounded-full relative overflow-hidden ${
-          compact ? 'h-[8px]' : 'h-[12px]'
-        }`}
-      >
+    <div className="relative py-[2px]">
+      <div className="nota-progress-track w-full h-[10px] rounded-full relative overflow-hidden">
         <div
           className={`nota-reduced-transition h-full rounded-full transition-all duration-300 ease-out ${
+            hasVisibleSpend ? 'min-w-[10px]' : ''
+          } ${
             isOverBudget
               ? 'bg-[var(--budget-over)]'
               : compact
@@ -189,8 +200,32 @@ function PaceProgressBar({
           style={{ width: `${fillPercent}%` }}
         />
       </div>
+
+      {/* High-contrast vertical "today" hairline tick (replaces legacy Dime triangle pointer) */}
+      {showTodayTick && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-0 bottom-0 -translate-x-1/2 rounded-full bg-[var(--accent-bg)] ring-[1.5px] ${
+            compact
+              ? 'w-[2.5px] ring-[var(--bg-surface)]'
+              : 'w-[2px] ring-[var(--bg-canvas)]'
+          }`}
+          style={{ left: `${tickLeftPercent}%` }}
+        />
+      )}
     </div>
   );
+}
+
+function getRhythmDayAriaLabel(day: BudgetDailyRhythmDay): string {
+  const { month, day: dayNum } = parseDateString(day.date);
+  const datePart = day.isToday ? `今天，${month}月${dayNum}日` : `${month}月${dayNum}日`;
+  if (day.status === 'future') return `${datePart}，尚未到来`;
+  if (day.status === 'empty') return `${datePart}，无支出`;
+  if (day.status === 'over') {
+    return `${datePart}，单日超支，共花费 ¥${formatMoney(day.spent)}`;
+  }
+  return `${datePart}，守住节奏，共花费 ¥${formatMoney(day.spent)}`;
 }
 
 function getDaysBadgeText(snapshot: BudgetRuleSnapshot): string {
@@ -213,6 +248,8 @@ export function BudgetPage({
   onDeleteCycle,
   onSaveBudgetRule,
   onDeleteBudgetRule,
+  onAllocateIncome,
+  onDismissPendingIncome,
   onSaveSavingsGoal,
   onDeleteSavingsGoal,
   onAddSavingsRecord,
@@ -233,7 +270,9 @@ export function BudgetPage({
   const [editingRule, setEditingRule] = useState<BudgetRule | null>(null);
   const [formPreset, setFormPreset] = useState<BudgetFormPreset | null>(null);
   const [detailRuleId, setDetailRuleId] = useState<string | null>(null);
+  const [detailInitialDate, setDetailInitialDate] = useState<string | null>(null);
   const [cycleDrawerOpen, setCycleDrawerOpen] = useState(false);
+  const [incomeAllocateOpen, setIncomeAllocateOpen] = useState(false);
 
   // Savings drawers
   const [savingsFormOpen, setSavingsFormOpen] = useState(false);
@@ -316,6 +355,32 @@ export function BudgetPage({
     });
   }, [totalRule, totalSnapshot, today, categories]);
 
+  const totalRhythm = useMemo(() => {
+    if (!totalSnapshot) return null;
+    return getBudgetDailyRhythm({
+      snapshot: totalSnapshot,
+      today,
+      categories,
+    });
+  }, [totalSnapshot, today, categories]);
+
+  const pendingIncomes = useMemo(() => {
+    if (
+      !totalRule ||
+      !totalSnapshot ||
+      totalSnapshot.status !== 'active' ||
+      isImplicitCycleBudgetRule(totalRule)
+    ) {
+      return { items: [], totalAmount: 0, latestCreatedAt: 0 };
+    }
+    return getPendingPeriodIncomes({
+      transactions,
+      totalBudgetRule: totalRule,
+      periodStart: totalSnapshot.startDate,
+      periodEnd: totalSnapshot.endDate,
+    });
+  }, [totalRule, totalSnapshot, transactions]);
+
   const endedCycleRenewal = useMemo(() => {
     if (!activeCycle || today <= activeCycle.endDate) return null;
     const days = Math.max(
@@ -327,9 +392,13 @@ export function BudgetPage({
     return { startDate, endDate, days };
   }, [activeCycle, today]);
 
+  const categoryRules = useMemo(
+    () => budgetRules.filter((r) => r.categoryId !== null),
+    [budgetRules],
+  );
+
   const categoryCards = useMemo(() => {
-    return budgetRules
-      .filter((r) => r.categoryId !== null)
+    return categoryRules
       .map((rule) => {
         const snapshot = getBudgetRuleSnapshot(rule, transactions, today, 0, {
           cycles,
@@ -350,7 +419,17 @@ export function BudgetPage({
           snapshot: BudgetRuleSnapshot;
         } => item.snapshot !== null,
       );
-  }, [budgetRules, transactions, today, cycles, activeCycle, categoryMap]);
+  }, [categoryRules, transactions, today, cycles, activeCycle, categoryMap]);
+
+  const categoryAllocationSummary = useMemo(() => {
+    if (!totalRule || !totalSnapshot) return null;
+    return getCategoryAllocationSummary({
+      totalRule,
+      totalSnapshot,
+      categoryRules,
+      activeCycle,
+    });
+  }, [totalRule, totalSnapshot, categoryRules, activeCycle]);
 
   const activeDetailRule = useMemo(() => {
     if (!detailRuleId) return null;
@@ -390,9 +469,18 @@ export function BudgetPage({
     setDebtFormOpen(true);
   };
 
+  const openDetailForRule = useCallback(
+    (ruleId: string, selectedDate: string | null = null) => {
+      setDetailInitialDate(selectedDate);
+      setDetailRuleId(ruleId);
+    },
+    [],
+  );
+
   // Strict single-sheet handoff from BudgetDetailDrawer -> CycleManageDrawer
   const handleManageCyclesFromDetail = useCallback(() => {
     setDetailRuleId(null);
+    setDetailInitialDate(null);
     if (sheetSwapTimerRef.current !== null) {
       window.clearTimeout(sheetSwapTimerRef.current);
     }
@@ -402,6 +490,39 @@ export function BudgetPage({
       setCycleDrawerOpen(true);
     }, delay);
   }, [prefersReducedMotion]);
+
+  const handleConfirmIncomeAllocation = useCallback(
+    (payload: IncomeAllocateConfirmPayload) => {
+      if (!totalRule || isImplicitCycleBudgetRule(totalRule)) return;
+      onAllocateIncome({
+        totalRuleId: totalRule.id,
+        budgetAdd: payload.budgetAdd,
+        savingsAdds: payload.savingsAdds,
+        nextBaselineAt: payload.nextBaselineAt,
+        date: today,
+      });
+
+      const savingsTotal = roundMoney(
+        Object.values(payload.savingsAdds).reduce((sum, v) => sum + v, 0),
+      );
+      const toast = formatIncomeAllocationToast(
+        payload.budgetAdd,
+        savingsTotal,
+      );
+      if (toast) {
+        showToast(toast);
+      }
+    },
+    [totalRule, onAllocateIncome, today, showToast],
+  );
+
+  const handleDismissPendingIncome = useCallback(
+    (nextBaselineAt: number) => {
+      if (!totalRule || isImplicitCycleBudgetRule(totalRule)) return;
+      onDismissPendingIncome(totalRule.id, nextBaselineAt);
+    },
+    [totalRule, onDismissPendingIncome],
+  );
 
   // Wrapped savings record add to detect transition to achieved and show 2.5s toast
   const handleAddSavingsRecordWithToast = useCallback(
@@ -477,7 +598,39 @@ export function BudgetPage({
     [debtItems, today, onSettleDebt, showToast],
   );
 
-  const heroMetrics = useMemo(() => {
+  const heroDisplay = useMemo(() => {
+    if (!totalSnapshot) return null;
+
+    const eyebrowText =
+      totalSnapshot.status === 'ended'
+        ? '周期已结束'
+        : totalSnapshot.status === 'upcoming'
+          ? `共 ${totalSnapshot.totalDays} 天`
+          : `还剩 ${totalSnapshot.remainingDays} 天`;
+
+    if (totalSnapshot.isOverBudget) {
+      return {
+        eyebrowText,
+        amount: formatMoney(Math.abs(totalSnapshot.remaining)),
+        isDanger: true,
+        ariaPrefix: '总预算已超支',
+      };
+    }
+
+    return {
+      eyebrowText,
+      amount: formatMoney(totalSnapshot.remaining),
+      isDanger: false,
+      ariaPrefix: '总预算剩余',
+    };
+  }, [totalSnapshot]);
+
+  const heroMetrics = useMemo((): Array<{
+    label: string;
+    value: string;
+    danger: boolean;
+    subLabel?: string;
+  }> | null => {
     if (!totalSnapshot) return null;
 
     if (totalSnapshot.status === 'ended') {
@@ -503,12 +656,24 @@ export function BudgetPage({
       ];
     }
 
-    const thirdMetric = (() => {
+    const dailyMetric = {
+      label: '每日可花',
+      value: `¥${formatMoney(
+        totalInsight?.dailyRemaining ?? totalSnapshot.dailyRemaining,
+      )}`,
+      danger: false,
+    };
+
+    const yesterdayMetric = (() => {
+      const yesterdaySubLabel = totalInsight?.yesterdayHasNoExpense
+        ? '昨日无记录'
+        : undefined;
       if (totalInsight?.yesterdayStatus === 'saved') {
         return {
           label: '昨日省下',
           value: `¥${formatMoney(totalInsight.yesterdaySaved ?? 0)}`,
           danger: false,
+          subLabel: yesterdaySubLabel,
         };
       }
       if (totalInsight?.yesterdayStatus === 'overspent') {
@@ -516,6 +681,7 @@ export function BudgetPage({
           label: '昨日多花',
           value: `¥${formatMoney(Math.abs(totalInsight.yesterdaySaved ?? 0))}`,
           danger: true,
+          subLabel: yesterdaySubLabel,
         };
       }
       if (totalInsight?.yesterdayStatus === 'exact') {
@@ -523,11 +689,16 @@ export function BudgetPage({
           label: '昨日支出',
           value: '刚好卡点',
           danger: false,
+          subLabel: yesterdaySubLabel,
         };
       }
       return {
-        label: '预计花费',
-        value: `~¥${formatMoney(totalSnapshot.projectedExpense)}`,
+        label: '日均基准',
+        value: `¥${formatMoney(
+          roundMoney(
+            totalSnapshot.effectiveBudget / Math.max(1, totalSnapshot.totalDays),
+          ),
+        )}`,
         danger: false,
       };
     })();
@@ -538,15 +709,8 @@ export function BudgetPage({
         value: `¥${formatMoney(totalSnapshot.spent)}`,
         danger: false,
       },
-      {
-        label: '每日可花',
-        value:
-          totalSnapshot.isOverBudget || totalSnapshot.remaining <= 0
-            ? '¥0'
-            : `¥${formatMoney(totalSnapshot.dailyRemaining)}`,
-        danger: false,
-      },
-      thirdMetric,
+      dailyMetric,
+      yesterdayMetric,
     ];
   }, [totalSnapshot, totalInsight]);
 
@@ -610,25 +774,18 @@ export function BudgetPage({
             <>
               <section
                 aria-label="总预算概览"
-                className="pt-5 pb-3 flex flex-col items-center text-center overflow-visible"
+                className="pt-5 pb-1 flex flex-col items-center text-center overflow-visible"
               >
-                {totalRule && totalSnapshot ? (
+                {totalRule && totalSnapshot && heroDisplay ? (
                   <div className="w-full overflow-visible">
                     <button
                       type="button"
-                      onClick={() => setDetailRuleId(totalRule.id)}
+                      onClick={() => openDetailForRule(totalRule.id, null)}
                       className="w-full text-center flex flex-col items-center rounded-[24px] overflow-visible active:opacity-75 transition-opacity duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
                     >
-                      {/* Clean Hero Eyebrow: 总预算 · 还剩 X 天 › */}
-                      <div className="inline-flex items-center justify-center gap-1.5 text-[14.5px] font-medium text-[var(--text-secondary)] tabular-nums leading-none">
-                        <span>总预算</span>
-                        <span
-                          aria-hidden="true"
-                          className="text-[var(--text-tertiary)]"
-                        >
-                          ·
-                        </span>
-                        <span>{getDaysBadgeText(totalSnapshot)}</span>
+                      {/* Clean Hero Eyebrow: 还剩 X 天 › / 周期已结束 › */}
+                      <div className="inline-flex items-center justify-center gap-1 text-[14.5px] font-medium text-[var(--text-secondary)] font-num tabular-nums leading-none">
+                        <span>{heroDisplay.eyebrowText}</span>
                         <ChevronRight
                           className="w-[14px] h-[14px] text-[var(--text-tertiary)] shrink-0"
                           strokeWidth={2}
@@ -638,26 +795,19 @@ export function BudgetPage({
 
                       <div className="w-full mt-2 overflow-visible">
                         <RollingAmount
-                          value={formatMoney(
-                            totalSnapshot.isOverBudget
-                              ? Math.abs(totalSnapshot.remaining)
-                              : totalSnapshot.remaining,
-                          )}
+                          value={heroDisplay.amount}
                           variant="budgetHero"
-                          tone={totalSnapshot.isOverBudget ? 'danger' : 'primary'}
+                          tone={heroDisplay.isDanger ? 'danger' : 'primary'}
                           layoutGroupId="nota-budget-hero-amount"
-                          ariaLabelPrefix={
-                            totalSnapshot.isOverBudget
-                              ? '总预算已超支'
-                              : '总预算剩余'
-                          }
+                          ariaLabelPrefix={heroDisplay.ariaPrefix}
                         />
                       </div>
 
-                      <p className="mt-1.5 text-[13px] font-medium tabular-nums leading-none">
+                      {/* Secondary Context: 共 ¥XX (or 已超支 · 共 ¥XX) */}
+                      <p className="mt-1.5 text-[13px] font-medium font-num tabular-nums leading-none">
                         {totalSnapshot.isOverBudget ? (
                           <>
-                            <span className="text-[var(--budget-over)]">
+                            <span className="text-[var(--danger-text)]">
                               已超支
                             </span>
                             <span className="text-[var(--text-tertiary)]">
@@ -668,33 +818,20 @@ export function BudgetPage({
                           </>
                         ) : (
                           <span className="text-[var(--text-tertiary)]">
-                            剩余 · 共 ¥
-                            {formatMoney(totalSnapshot.effectiveBudget)}
+                            共 ¥{formatMoney(totalSnapshot.effectiveBudget)}
                           </span>
                         )}
                       </p>
 
                       <div className="mt-4 w-full px-1">
                         <PaceProgressBar
+                          spent={totalSnapshot.spent}
                           spentRatio={totalSnapshot.spentRatio}
                           paceRatio={totalSnapshot.paceRatio}
                           isOverBudget={totalSnapshot.isOverBudget}
+                          showTodayTick={totalSnapshot.status === 'active'}
                         />
                       </div>
-
-                      {totalInsight?.diagnosisBadge && (
-                        <div className="mt-2.5 flex justify-center">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium tabular-nums leading-snug ${
-                              totalInsight.diagnosisTone === 'over'
-                                ? 'bg-[var(--danger-soft)] text-[var(--budget-over)]'
-                                : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                            }`}
-                          >
-                            {totalInsight.diagnosisBadge}
-                          </span>
-                        </div>
-                      )}
 
                       {heroMetrics && (
                         <div className="mt-5 w-full grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
@@ -709,17 +846,63 @@ export function BudgetPage({
                               <span
                                 className={`font-num mt-1.5 text-[16px] font-semibold tabular-nums leading-none truncate max-w-full ${
                                   metric.danger
-                                    ? 'text-[var(--budget-over)]'
+                                    ? 'text-[var(--danger-text)]'
                                     : 'text-[var(--text-primary)]'
                                 }`}
                               >
                                 {metric.value}
                               </span>
+                              {metric.subLabel && (
+                                <span className="mt-0.5 text-[11px] font-normal leading-tight text-[var(--text-tertiary)]">
+                                  {metric.subLabel}
+                                </span>
+                              )}
                             </div>
                           ))}
                         </div>
                       )}
                     </button>
+
+                    {/* Solid content-layer micro-pill (de-glassed per Liquid Glass layer discipline) */}
+                    {pendingIncomes.totalAmount > 0 && (
+                      <div className="mt-4 flex justify-center">
+                        <motion.button
+                          type="button"
+                          onClick={() => setIncomeAllocateOpen(true)}
+                          whileTap={
+                            prefersReducedMotion ? undefined : { scale: 0.96 }
+                          }
+                          transition={{
+                            type: 'spring',
+                            stiffness: 520,
+                            damping: 28,
+                          }}
+                          aria-label={`本期新入 ¥${formatMoney(pendingIncomes.totalAmount)}，点击分配收入`}
+                          className="min-h-[44px] px-4 py-2 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-hairline)] inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)] active:opacity-80 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+                        >
+                          <span>
+                            本期新入{' '}
+                            <span className="font-num font-normal tabular-nums">
+                              ¥{formatMoney(pendingIncomes.totalAmount)}
+                            </span>
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="text-[var(--text-tertiary)]"
+                          >
+                            ·
+                          </span>
+                          <span className="text-[var(--text-secondary)]">
+                            分配
+                          </span>
+                          <ChevronRight
+                            className="w-3.5 h-3.5 -ml-0.5 text-[var(--text-tertiary)] shrink-0"
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        </motion.button>
+                      </div>
+                    )}
 
                     {/* Solid content-layer micro-pill (de-glassed per Liquid Glass layer discipline) */}
                     {endedCycleRenewal && (
@@ -757,85 +940,218 @@ export function BudgetPage({
                     icon={PieChart}
                     label={EMPTY_STATE_COPY.totalBudget}
                     variant="drawer"
-                    spacingClassName="py-6"
+                    spacingClassName="py-5"
                   />
                 )}
               </section>
 
+              {/* Nota Signature 7-Day Full-Color Emoji Rhythm Strip (strictly in-period, zero horizontal swipe) */}
+              {totalRule &&
+                totalRhythm &&
+                totalRhythm.recent7Days.length > 0 && (
+                  <section aria-label="近 7 天消费节奏">
+                    <SquircleSurface
+                      radius={RHYTHM_CARD_RADIUS}
+                      clipContent
+                      className="px-3 py-4"
+                    >
+                      <div className="px-1.5 mb-3 flex items-center justify-between">
+                        <span className="text-[13px] font-medium text-[var(--text-secondary)] leading-none">
+                          近 {totalRhythm.recent7Days.length} 天节奏
+                        </span>
+                      </div>
+
+                      <div
+                        className="grid gap-1"
+                        style={{
+                          gridTemplateColumns: `repeat(${totalRhythm.recent7Days.length}, minmax(0, 1fr))`,
+                        }}
+                      >
+                        {totalRhythm.recent7Days.map((day) => {
+                          const cellInner = (
+                            <>
+                              <div
+                                className={`w-full max-w-[46px] aspect-square rounded-[14px] flex items-center justify-center transition-colors ${
+                                  !day.isFuture && day.topCategoryEmoji
+                                    ? 'bg-[var(--bg-subtle)]/55'
+                                    : 'bg-transparent'
+                                }`}
+                              >
+                                {day.isFuture ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-[6px] h-[6px] rounded-full bg-[var(--text-tertiary)]/25"
+                                  />
+                                ) : day.topCategoryEmoji ? (
+                                  <CategoryIcon
+                                    name={day.topCategoryEmoji}
+                                    className="text-[24px]"
+                                  />
+                                ) : day.isToday ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-[18px] h-[18px] rounded-full border-[1.5px] border-dashed border-[var(--text-tertiary)]/70"
+                                  />
+                                ) : (
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-[8px] h-[8px] rounded-full border-[1.5px] border-[var(--text-tertiary)]/40"
+                                  />
+                                )}
+                              </div>
+
+                              {/* Distinct-shape Rhythm Micro-Indicator (crimson dot for over, flat hairline dash for saved) */}
+                              <div className="h-[5px] flex items-center justify-center">
+                                {day.status === 'over' ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-[5px] h-[5px] rounded-full bg-[var(--danger-text)]"
+                                  />
+                                ) : day.status === 'saved' ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-[7px] h-[2px] rounded-full bg-[var(--text-tertiary)]/45"
+                                  />
+                                ) : null}
+                              </div>
+
+                              <span
+                                className={`font-num text-[12px] tabular-nums leading-none ${
+                                  day.isToday
+                                    ? 'font-semibold text-[var(--text-primary)]'
+                                    : day.isFuture
+                                      ? 'font-normal text-[var(--text-tertiary)]'
+                                      : 'font-medium text-[var(--text-tertiary)]'
+                                }`}
+                              >
+                                {day.isToday ? '今' : day.dayOfMonth}
+                              </span>
+                            </>
+                          );
+
+                          if (day.isFuture) {
+                            return (
+                              <div
+                                key={day.date}
+                                aria-label={getRhythmDayAriaLabel(day)}
+                                className="min-h-[68px] flex flex-col items-center justify-start gap-1.5 py-0.5 rounded-[15px] select-none"
+                              >
+                                {cellInner}
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <button
+                              key={day.date}
+                              type="button"
+                              aria-label={getRhythmDayAriaLabel(day)}
+                              onClick={() =>
+                                openDetailForRule(totalRule.id, day.date)
+                              }
+                              className="min-h-[68px] w-full flex flex-col items-center justify-start gap-1.5 py-0.5 rounded-[15px] select-none active:scale-95 active:opacity-75 transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
+                            >
+                              {cellInner}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </SquircleSurface>
+                  </section>
+                )}
+
+              {/* 2-Column G2 Squircle Category Budget Grid */}
               <section aria-label="分类预算">
-                {categoryCards.length > 0 ? (
-                  <SquircleSurface
-                    radius={CARD_SQUIRCLE_RADIUS}
-                    clipContent
-                    className="pt-5 pb-3"
-                  >
-                    <div className="px-[18px] pb-2 flex items-center justify-between gap-2">
-                      <h2 className="text-[16.5px] font-semibold text-[var(--text-primary)] tracking-tight leading-none">
-                        分类预算
-                      </h2>
-                      <span className="text-[13px] font-medium text-[var(--text-tertiary)] tabular-nums leading-none">
+                <div className="px-1 mb-2.5 flex items-center justify-between gap-2">
+                  <h2 className="text-[15.5px] font-semibold text-[var(--text-primary)] tracking-tight leading-none shrink-0">
+                    分类预算
+                  </h2>
+                  {categoryCards.length > 0 &&
+                    (categoryAllocationSummary &&
+                    categoryAllocationSummary.samePeriodCount > 0 ? (
+                      categoryAllocationSummary.allocatedTotal >
+                      categoryAllocationSummary.totalBudget ? (
+                        <span className="min-w-0 truncate text-right text-[12.5px] font-medium text-[var(--danger-text)] font-num tabular-nums leading-none">
+                          已超总预算 ¥
+                          {formatMoney(
+                            roundMoney(
+                              categoryAllocationSummary.allocatedTotal -
+                                categoryAllocationSummary.totalBudget,
+                            ),
+                          )}
+                        </span>
+                      ) : (
+                        <span className="min-w-0 truncate text-right text-[12.5px] font-medium text-[var(--text-tertiary)] font-num tabular-nums leading-none">
+                          已分配 ¥
+                          {formatMoney(categoryAllocationSummary.allocatedTotal)}{' '}
+                          · 共 {categoryCards.length} 项
+                        </span>
+                      )
+                    ) : (
+                      <span className="shrink-0 text-[12.5px] font-medium text-[var(--text-tertiary)] font-num tabular-nums leading-none">
                         共 {categoryCards.length} 项
                       </span>
-                    </div>
+                    ))}
+                </div>
 
-                    <div className="space-y-0.5">
-                      {categoryCards.map(({ rule, category, snapshot }) => (
-                        <button
+                {categoryCards.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    {categoryCards.map(({ rule, category, snapshot }) => {
+                      const isConstrainedByTotal =
+                        totalSnapshot !== null &&
+                        snapshot.remaining > 0 &&
+                        snapshot.remaining > totalSnapshot.remaining;
+                      const isTotalOverdrawn =
+                        totalSnapshot !== null && totalSnapshot.remaining <= 0;
+
+                      return (
+                        <SquircleSurface
                           key={rule.id}
-                          type="button"
-                          onClick={() => setDetailRuleId(rule.id)}
-                          className="relative w-full text-left px-[18px] py-3 flex items-center gap-3.5 active:opacity-65 transition-opacity duration-150 focus:outline-none focus-visible:bg-[var(--bg-subtle)]/70"
+                          radius={CAT_CARD_RADIUS}
+                          clipContent
+                          className="h-full"
                         >
-                          <div
-                            className="category-badge-squircle w-[44px] h-[44px] rounded-[17px] flex items-center justify-center shrink-0"
-                            style={{
-                              backgroundColor: getCategoryBadgeBg(
-                                category?.id,
-                                category?.icon,
-                              ),
-                              WebkitMaskImage: BADGE_SQUIRCLE_MASK,
-                              maskImage: BADGE_SQUIRCLE_MASK,
-                              WebkitMaskSize: '100% 100%',
-                              maskSize: '100% 100%',
-                              WebkitMaskRepeat: 'no-repeat',
-                              maskRepeat: 'no-repeat',
-                            }}
+                          <button
+                            type="button"
+                            aria-label={`${category?.name ?? '未分类'}预算，${
+                              snapshot.isOverBudget
+                                ? `已超支 ¥${formatMoney(Math.abs(snapshot.remaining))}`
+                                : `剩余 ¥${formatMoney(snapshot.remaining)}`
+                            }，已花 ¥${formatMoney(snapshot.spent)}，${getDaysBadgeText(snapshot)}`}
+                            onClick={() => openDetailForRule(rule.id, null)}
+                            className="w-full h-full text-left p-3.5 flex flex-col active:opacity-70 transition-opacity duration-150 focus:outline-none focus-visible:bg-[var(--bg-subtle)]/70"
                           >
-                            <CategoryIcon
-                              name={category?.icon}
-                              className="text-[22px]"
-                            />
-                          </div>
-
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-baseline gap-2 mb-1 min-w-0">
-                              <span className="text-[16px] font-semibold text-[var(--text-primary)] truncate leading-snug">
-                                {category?.name ?? '未分类'}
-                              </span>
-                              <span className="text-[12.5px] font-medium text-[var(--text-tertiary)] tabular-nums shrink-0 leading-none">
+                            <div className="flex items-start justify-between gap-2">
+                              <div
+                                className="category-badge-squircle w-[46px] h-[46px] rounded-[14px] flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: getCategoryBadgeBg(
+                                    category?.id,
+                                    category?.icon,
+                                  ),
+                                  WebkitMaskImage: CAT_BADGE_SQUIRCLE_MASK,
+                                  maskImage: CAT_BADGE_SQUIRCLE_MASK,
+                                  WebkitMaskSize: '100% 100%',
+                                  maskSize: '100% 100%',
+                                  WebkitMaskRepeat: 'no-repeat',
+                                  maskRepeat: 'no-repeat',
+                                }}
+                              >
+                                <CategoryIcon
+                                  name={category?.icon}
+                                  className="text-[24px]"
+                                />
+                              </div>
+                              <span className="text-[11px] font-medium text-[var(--text-tertiary)] font-num tabular-nums leading-none pt-1 shrink-0">
                                 {getDaysBadgeText(snapshot)}
                               </span>
                             </div>
 
-                            <PaceProgressBar
-                              spentRatio={snapshot.spentRatio}
-                              paceRatio={snapshot.paceRatio}
-                              isOverBudget={snapshot.isOverBudget}
-                              compact
-                            />
-
-                            <div className="mt-1.5 text-[12px] font-normal text-[var(--text-tertiary)] tabular-nums truncate leading-none">
-                              已花 ¥{formatMoney(snapshot.spent)} · 共 ¥
-                              {formatMoney(snapshot.effectiveBudget)}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1 shrink-0 tabular-nums">
-                            <div className="text-right">
-                              <div
-                                className={`font-num text-[16.5px] font-semibold tracking-[-0.01em] leading-tight ${
+                            <div className="mt-3.5 flex items-baseline gap-1 min-w-0">
+                              <span
+                                className={`font-num text-[20px] font-semibold tracking-[-0.02em] tabular-nums leading-none truncate ${
                                   snapshot.isOverBudget
-                                    ? 'text-[var(--budget-over)]'
+                                    ? 'text-[var(--danger-text)]'
                                     : 'text-[var(--text-primary)]'
                                 }`}
                               >
@@ -845,34 +1161,66 @@ export function BudgetPage({
                                     ? Math.abs(snapshot.remaining)
                                     : snapshot.remaining,
                                 )}
-                              </div>
-                              <div
-                                className={`mt-0.5 text-[11.5px] font-medium leading-none ${
+                              </span>
+                              <span
+                                className={`text-[11.5px] font-medium leading-none shrink-0 ${
                                   snapshot.isOverBudget
-                                    ? 'text-[var(--budget-over)]'
+                                    ? 'text-[var(--danger-text)]'
                                     : 'text-[var(--text-tertiary)]'
                                 }`}
                               >
-                                {snapshot.isOverBudget ? '已超支' : '剩余'}
-                              </div>
+                                {snapshot.isOverBudget ? '超支' : '剩余'}
+                              </span>
                             </div>
 
-                            <ChevronRight
-                              className="w-4 h-4 text-[var(--text-tertiary)] shrink-0"
-                              strokeWidth={1.85}
-                              aria-hidden="true"
-                            />
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </SquircleSurface>
+                            <div className="mt-2.5">
+                              <PaceProgressBar
+                                spent={snapshot.spent}
+                                spentRatio={snapshot.spentRatio}
+                                paceRatio={snapshot.paceRatio}
+                                isOverBudget={snapshot.isOverBudget}
+                                showTodayTick={snapshot.status === 'active'}
+                                compact
+                              />
+                            </div>
+
+                            <div className="mt-2 text-[11.5px] font-medium text-[var(--text-tertiary)] font-num tabular-nums truncate leading-none">
+                              已花 ¥{formatMoney(snapshot.spent)}
+                            </div>
+
+                            {isConstrainedByTotal && (
+                              <div
+                                className={`mt-1 text-[11px] font-medium leading-none truncate ${
+                                  isTotalOverdrawn
+                                    ? 'text-[var(--danger-text)]'
+                                    : 'text-[var(--text-tertiary)]'
+                                }`}
+                              >
+                                {isTotalOverdrawn
+                                  ? '总预算已超支'
+                                  : '受总预算限制'}
+                              </div>
+                            )}
+                          </button>
+                        </SquircleSurface>
+                      );
+                    })}
+                  </div>
                 ) : (
-                  <EmptyState
-                    icon={PieChart}
-                    label={EMPTY_STATE_COPY.categoryBudget}
-                    variant="drawer"
-                  />
+                  <SquircleSurface
+                    radius={CAT_CARD_RADIUS}
+                    clipContent
+                    className="px-4 py-4 flex items-center justify-center gap-2 text-center select-none"
+                  >
+                    <PieChart
+                      className="w-4 h-4 text-[var(--text-tertiary)] shrink-0"
+                      strokeWidth={1.9}
+                      aria-hidden="true"
+                    />
+                    <span className="text-[13px] font-medium text-[var(--text-tertiary)] leading-none">
+                      {EMPTY_STATE_COPY.categoryBudget}
+                    </span>
+                  </SquircleSurface>
                 )}
               </section>
             </>
@@ -944,6 +1292,21 @@ export function BudgetPage({
         </AnimatePresence>
       </div>
 
+      {/* Pending Income Allocation Drawer */}
+      <IncomeAllocateDrawer
+        open={incomeAllocateOpen}
+        today={today}
+        currentBudgetAmount={
+          totalSnapshot?.effectiveBudget ?? totalRule?.amount ?? 0
+        }
+        pendingIncomes={pendingIncomes}
+        categories={categories}
+        savingsGoals={savingsGoals}
+        onClose={() => setIncomeAllocateOpen(false)}
+        onConfirm={handleConfirmIncomeAllocation}
+        onDismiss={handleDismissPendingIncome}
+      />
+
       {/* Living-Expense Cycle Management Drawer */}
       <CycleManageDrawer
         open={cycleDrawerOpen}
@@ -965,6 +1328,7 @@ export function BudgetPage({
         existingRules={budgetRules}
         categories={categories}
         transactions={transactions}
+        cycles={cycles}
         activeCycle={activeCycle}
         onClose={() => {
           setBudgetFormOpen(false);
@@ -982,17 +1346,24 @@ export function BudgetPage({
         activeCycleId={activeCycle?.id ?? null}
         categories={categories}
         transactions={transactions}
-        onClose={() => setDetailRuleId(null)}
+        initialSelectedDate={detailInitialDate}
+        onClose={() => {
+          setDetailRuleId(null);
+          setDetailInitialDate(null);
+        }}
         onEditRule={(rule) => {
           setDetailRuleId(null);
+          setDetailInitialDate(null);
           openEditBudgetDrawer(rule);
         }}
         onDeleteRule={(ruleId) => {
           onDeleteBudgetRule(ruleId);
           setDetailRuleId(null);
+          setDetailInitialDate(null);
         }}
         onCreateRuleFromCycle={(cycleRule) => {
           setDetailRuleId(null);
+          setDetailInitialDate(null);
           openCreateBudgetDrawer({
             categoryId: null,
             period: 'cycle',

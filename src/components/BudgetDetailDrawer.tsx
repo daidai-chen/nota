@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  CalendarDays,
   CalendarRange,
+  ChevronLeft,
+  ChevronRight,
   MoreHorizontal,
   Pencil,
   PieChart,
@@ -14,24 +17,23 @@ import type {
   Category,
   Transaction,
 } from '../types/ledger';
-import { formatMoney } from '../core/budget';
+import { formatMoney, parseDateString, roundMoney } from '../core/budget';
 import {
-  getBudgetPeriodRange,
   getBudgetRuleSnapshot,
   hasValidCustomCycleDates,
   isImplicitCycleBudgetRule,
   sortCyclesChronologically,
-  type BudgetRuleSnapshot,
 } from '../core/budgetRules';
-import { getSmartBudgetInsight } from '../core/budgetSmart';
+import {
+  getBudgetDailyRhythm,
+  getSmartBudgetInsight,
+  type BudgetDailyRhythmDay,
+} from '../core/budgetSmart';
 import { buildSquircleMaskDataUri } from '../core/squircle';
 import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
 import { BottomSheet } from './BottomSheet';
-import { DailyExpenseChart } from './DailyExpenseChart';
 import { DailyTransactionList } from './DailyTransactionList';
 import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
-import { PeriodWheelPill } from './PeriodWheelPill';
-import { RollingAmount } from './RollingAmount';
 
 export interface BudgetDetailDrawerProps {
   open: boolean;
@@ -41,6 +43,7 @@ export interface BudgetDetailDrawerProps {
   activeCycleId: string | null;
   categories: Category[];
   transactions: Transaction[];
+  initialSelectedDate?: string | null;
   onClose: () => void;
   onEditRule: (rule: BudgetRule) => void;
   onDeleteRule: (ruleId: string) => void;
@@ -51,41 +54,15 @@ export interface BudgetDetailDrawerProps {
   onDeleteTransaction: (id: string) => void;
 }
 
-const ARC_CX = 130;
-const ARC_CY = 122;
-const ARC_RADIUS = 93;
-const ARC_START_DEG = 150;
-const ARC_SWEEP_DEG = 240;
-const ARC_STROKE = 16;
-
-const HEADER_BADGE_SIZE = 28;
-const HEADER_BADGE_RADIUS = 10;
+const HEADER_BADGE_SIZE = 26;
+const HEADER_BADGE_RADIUS = 9;
 const HEADER_BADGE_MASK = buildSquircleMaskDataUri(
   HEADER_BADGE_SIZE,
   HEADER_BADGE_SIZE,
   HEADER_BADGE_RADIUS,
 );
 
-function polarToCartesian(cx: number, cy: number, r: number, deg: number) {
-  const rad = (deg * Math.PI) / 180;
-  return {
-    x: cx + r * Math.cos(rad),
-    y: cy + r * Math.sin(rad),
-  };
-}
-
-function describeArcPath(
-  cx: number,
-  cy: number,
-  r: number,
-  startDeg: number,
-  endDeg: number,
-): string {
-  const start = polarToCartesian(cx, cy, r, startDeg);
-  const end = polarToCartesian(cx, cy, r, endDeg);
-  const largeArcFlag = endDeg - startDeg > 180 ? 1 : 0;
-  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArcFlag} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
-}
+const MONO_SEGMENT_OPACITIES = [1, 0.62, 0.38, 0.22, 0.12] as const;
 
 function resolveCurrentCycleIdx(
   cycles: BudgetCycle[],
@@ -105,131 +82,21 @@ function resolveCurrentCycleIdx(
   return ordered.length - 1;
 }
 
-function BudgetArcGauge({
-  rule,
-  snapshot,
-}: {
-  rule: BudgetRule;
-  snapshot: BudgetRuleSnapshot;
-}) {
-  const trackPath = describeArcPath(
-    ARC_CX,
-    ARC_CY,
-    ARC_RADIUS,
-    ARC_START_DEG,
-    ARC_START_DEG + ARC_SWEEP_DEG,
-  );
-
-  const ratio = snapshot.isOverBudget
-    ? 1
-    : Math.min(1, Math.max(0, snapshot.spentRatio));
-  const arcTotalLen = (ARC_SWEEP_DEG / 360) * 2 * Math.PI * ARC_RADIUS;
-  const spentLen = ratio * arcTotalLen;
-
-  // Outer-ring Pace Indicator triangle pointing radially inward toward center
-  const clampedPace = Math.min(1, Math.max(0, snapshot.paceRatio));
-  const paceDeg = ARC_START_DEG + clampedPace * ARC_SWEEP_DEG;
-  const paceRad = (paceDeg * Math.PI) / 180;
-  const ux = Math.cos(paceRad);
-  const uy = Math.sin(paceRad);
-  const tx = -uy;
-  const ty = ux;
-
-  const tipR = ARC_RADIUS + 12;
-  const baseR = ARC_RADIUS + 20.5;
-  const halfBase = 5.2;
-
-  const pTipX = ARC_CX + ux * tipR;
-  const pTipY = ARC_CY + uy * tipR;
-  const pLeftX = ARC_CX + ux * baseR - tx * halfBase;
-  const pLeftY = ARC_CY + uy * baseR - ty * halfBase;
-  const pRightX = ARC_CX + ux * baseR + tx * halfBase;
-  const pRightY = ARC_CY + uy * baseR + ty * halfBase;
-
-  const paceTrianglePoints = `${pTipX.toFixed(2)},${pTipY.toFixed(2)} ${pLeftX.toFixed(2)},${pLeftY.toFixed(2)} ${pRightX.toFixed(2)},${pRightY.toFixed(2)}`;
-
-  const showRollover = rule.rollover && snapshot.rolloverAmount !== 0;
-  const rolloverPrefix = snapshot.rolloverAmount > 0 ? '+¥' : '-¥';
-
-  const mainDisplayAmount = snapshot.isOverBudget
-    ? formatMoney(Math.abs(snapshot.remaining))
-    : formatMoney(snapshot.remaining);
-
-  return (
-    <div className="relative flex items-center justify-center pt-1 pb-1 overflow-visible">
-      <svg
-        viewBox="0 0 260 198"
-        className="w-[260px] h-[198px] overflow-visible select-none"
-        role="img"
-        aria-label={`预算进度 ${Math.round(ratio * 100)}%`}
-      >
-        {/* High-Contrast Background Arc Track (L1/D1 Glass-adaptive) */}
-        <path
-          d={trackPath}
-          fill="none"
-          stroke="var(--glass-track-bg)"
-          strokeWidth={ARC_STROKE}
-          strokeLinecap="round"
-        />
-
-        {/* Spent Progress Arc: Monochrome normally, restrained Crimson when overbudget */}
-        {ratio > 0 && (
-          <path
-            d={trackPath}
-            fill="none"
-            stroke={
-              snapshot.isOverBudget ? 'var(--budget-over)' : 'var(--accent-bg)'
-            }
-            strokeWidth={ARC_STROKE}
-            strokeLinecap="round"
-            strokeDasharray={`${spentLen.toFixed(2)} ${(arcTotalLen + 4).toFixed(2)}`}
-            className="nota-reduced-transition"
-            style={{
-              transition:
-                'stroke-dasharray 320ms cubic-bezier(0.22, 1, 0.36, 1), stroke 220ms ease',
-            }}
-          />
-        )}
-
-        {/* Outer-Ring Monochrome Pace Indicator Triangle */}
-        <polygon points={paceTrianglePoints} fill="var(--accent-bg)" />
-      </svg>
-
-      {/* Center Readout Overlay with RollingAmount (overflow-visible prevents blur clip) */}
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-5 px-8 text-center overflow-visible">
-        <div className="w-[164px] max-w-full overflow-visible">
-          <RollingAmount
-            value={mainDisplayAmount}
-            variant="gauge"
-            tone={snapshot.isOverBudget ? 'danger' : 'primary'}
-            layoutGroupId={`nota-budget-gauge-${rule.id}`}
-            ariaLabelPrefix={snapshot.isOverBudget ? '已超支' : '剩余预算'}
-          />
-        </div>
-        <div className="mt-1.5 text-[12.5px] font-normal tabular-nums leading-none">
-          {snapshot.isOverBudget ? (
-            <>
-              <span className="text-[var(--budget-over)]">已超支</span>
-              <span className="text-[var(--text-secondary)]">
-                {' '}
-                · 共 ¥{formatMoney(snapshot.effectiveBudget)}
-              </span>
-            </>
-          ) : (
-            <span className="text-[var(--text-secondary)]">
-              剩余 · 共 ¥{formatMoney(snapshot.effectiveBudget)}
-            </span>
-          )}
-        </div>
-        {showRollover && (
-          <div className="mt-1 text-[11.5px] font-normal text-[var(--text-tertiary)] tabular-nums leading-none">
-            含上期结转 {rolloverPrefix}
-            {formatMoney(Math.abs(snapshot.rolloverAmount))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+function getMatrixCellAriaLabel(
+  day: BudgetDailyRhythmDay,
+  isSelected: boolean,
+): string {
+  const { month, day: dayNum } = parseDateString(day.date);
+  const datePart = day.isToday
+    ? `今天，${month}月${dayNum}日`
+    : `${month}月${dayNum}日`;
+  const selectedPart = isSelected ? '，已选中' : '';
+  if (day.status === 'future') return `${datePart}，尚未到来`;
+  if (day.status === 'empty') return `${datePart}，无支出${selectedPart}`;
+  if (day.status === 'over') {
+    return `${datePart}，单日超支，共花费 ¥${formatMoney(day.spent)}${selectedPart}`;
+  }
+  return `${datePart}，守住节奏，共花费 ¥${formatMoney(day.spent)}${selectedPart}`;
 }
 
 export function BudgetDetailDrawer({
@@ -240,6 +107,7 @@ export function BudgetDetailDrawer({
   activeCycleId,
   categories,
   transactions,
+  initialSelectedDate = null,
   onClose,
   onEditRule,
   onDeleteRule,
@@ -251,6 +119,7 @@ export function BudgetDetailDrawer({
 }: BudgetDetailDrawerProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
   const [offset, setOffset] = useState(0);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const lastRuleRef = useRef<BudgetRule | null>(rule);
@@ -260,14 +129,15 @@ export function BudgetDetailDrawer({
   }
   const activeRule = rule ?? lastRuleRef.current;
 
-  // Reset offset & menu whenever drawer opens or switches rule
+  // Reset offset, menu, and apply optional initial selected date whenever drawer opens or switches rule
   useEffect(() => {
     if (open) {
       setOffset(0);
+      setSelectedDate(initialSelectedDate ?? null);
       setMenuOpen(false);
       setConfirmDelete(false);
     }
-  }, [open, rule?.id]);
+  }, [open, rule?.id, initialSelectedDate]);
 
   // Close overflow menu when tapping anywhere outside
   useEffect(() => {
@@ -291,8 +161,8 @@ export function BudgetDetailDrawer({
     ? hasValidCustomCycleDates(activeRule)
     : false;
 
-  // Compute safe wheel offset bounds (always locked at maxIndex = 0 so user never enters future periods)
-  const wheelMinIndex = useMemo(() => {
+  // Compute safe period offset bounds (always locked at max = 0 so user never enters future periods)
+  const minOffset = useMemo(() => {
     if (!activeRule || isOneTimeCustomRange) return 0;
     if (activeRule.period === 'cycle') {
       const currentIdx = resolveCurrentCycleIdx(cycles, today, activeCycleId);
@@ -304,7 +174,7 @@ export function BudgetDetailDrawer({
     return -30; // yearly
   }, [activeRule, isOneTimeCustomRange, cycles, today, activeCycleId]);
 
-  const clampedOffset = Math.max(wheelMinIndex, Math.min(0, offset));
+  const clampedOffset = Math.max(minOffset, Math.min(0, offset));
 
   const snapshot = useMemo(() => {
     if (!activeRule) return null;
@@ -329,10 +199,23 @@ export function BudgetDetailDrawer({
     isImplicitCycle,
   ]);
 
+  // Clear selectedDate if it falls outside the currently viewed period
+  useEffect(() => {
+    if (!selectedDate || !snapshot) return;
+    if (selectedDate < snapshot.startDate || selectedDate > snapshot.endDate) {
+      setSelectedDate(null);
+    }
+  }, [selectedDate, snapshot]);
+
+  const categoryMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories],
+  );
+
   const category = useMemo(() => {
     if (!activeRule || activeRule.categoryId === null) return null;
-    return categories.find((c) => c.id === activeRule.categoryId) ?? null;
-  }, [activeRule, categories]);
+    return categoryMap.get(activeRule.categoryId) ?? null;
+  }, [activeRule, categoryMap]);
 
   const insight = useMemo(() => {
     if (!activeRule || !snapshot) return null;
@@ -344,19 +227,94 @@ export function BudgetDetailDrawer({
     });
   }, [activeRule, snapshot, today, categories]);
 
-  const formatPeriodOffsetLabel = useCallback(
-    (idx: number) => {
-      if (!activeRule) return '';
-      return (
-        getBudgetPeriodRange(activeRule, today, idx, cycles, activeCycleId)
-          ?.label ?? ''
+  const rhythm = useMemo(() => {
+    if (!snapshot) return null;
+    return getBudgetDailyRhythm({
+      snapshot,
+      today,
+      categories,
+    });
+  }, [snapshot, today, categories]);
+
+  const crossesMonthBoundary = useMemo(() => {
+    if (!snapshot) return false;
+    const s = parseDateString(snapshot.startDate);
+    const e = parseDateString(snapshot.endDate);
+    return s.year !== e.year || s.month !== e.month;
+  }, [snapshot]);
+
+  // Restrained monochrome category share strip for total budget only
+  const categoryBreakdown = useMemo(() => {
+    if (!activeRule || activeRule.categoryId !== null || !snapshot) return [];
+    if (snapshot.spent <= 0) return [];
+
+    const totals = new Map<string, number>();
+    for (const tx of snapshot.matchedTransactions) {
+      totals.set(
+        tx.categoryId,
+        roundMoney((totals.get(tx.categoryId) ?? 0) + tx.amount),
       );
+    }
+
+    const sorted = Array.from(totals.entries())
+      .map(([catId, amount]) => ({
+        catId,
+        name: categoryMap.get(catId)?.name ?? '未分类',
+        amount,
+        share: amount / snapshot.spent,
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    if (sorted.length <= 4) return sorted;
+
+    const top = sorted.slice(0, 4);
+    const restAmount = roundMoney(
+      sorted.slice(4).reduce((acc, item) => acc + item.amount, 0),
+    );
+    if (restAmount > 0) {
+      top.push({
+        catId: '__other__',
+        name: '其他',
+        amount: restAmount,
+        share: restAmount / snapshot.spent,
+      });
+    }
+    return top;
+  }, [activeRule, snapshot, categoryMap]);
+
+  const visibleTransactions = useMemo(() => {
+    if (!snapshot) return [];
+    if (!selectedDate) return snapshot.matchedTransactions;
+    return snapshot.matchedTransactions.filter(
+      (tx) => tx.date === selectedDate,
+    );
+  }, [snapshot, selectedDate]);
+
+  const selectedDayMeta = useMemo(() => {
+    if (!selectedDate) return null;
+    const { month, day } = parseDateString(selectedDate);
+    const total = roundMoney(
+      visibleTransactions.reduce((acc, tx) => acc + tx.amount, 0),
+    );
+    return {
+      label: `${month}月${day}日`,
+      total,
+    };
+  }, [selectedDate, visibleTransactions]);
+
+  const canGoPrev = !isOneTimeCustomRange && clampedOffset > minOffset;
+  const canGoNext = !isOneTimeCustomRange && clampedOffset < 0;
+
+  const handleStepPeriod = useCallback(
+    (delta: -1 | 1) => {
+      setSelectedDate(null);
+      setOffset((prev) => Math.max(minOffset, Math.min(0, prev + delta)));
     },
-    [activeRule, today, cycles, activeCycleId],
+    [minOffset],
   );
 
-  const handleChangePeriodOffset = useCallback((nextIdx: number) => {
-    setOffset(Math.min(0, nextIdx));
+  const handleToggleDay = useCallback((date: string) => {
+    setSelectedDate((prev) => (prev === date ? null : date));
   }, []);
 
   const title =
@@ -364,110 +322,118 @@ export function BudgetDetailDrawer({
       ? '总预算'
       : category?.name ?? '未分类';
 
+  const showRollover = Boolean(
+    activeRule && snapshot && activeRule.rollover && snapshot.rolloverAmount !== 0,
+  );
+  const rolloverPrefix =
+    snapshot && snapshot.rolloverAmount > 0 ? '+¥' : '-¥';
+
   const header = (
-    <div className="relative flex items-center justify-between gap-2">
-      <button
-        type="button"
-        aria-label="关闭"
-        onClick={onClose}
-        className="liquid-glass-circle-btn relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
-      >
-        <X className="w-[18px] h-[18px]" strokeWidth={2} />
-      </button>
-
-      {/* Total budget remains pure icon-free text; category budgets show concentric Morandi Emoji badge */}
-      <div className="min-w-0 flex-1 flex items-center justify-center gap-2 px-1">
-        {activeRule && activeRule.categoryId !== null && (
-          <div
-            className="category-badge-squircle w-[28px] h-[28px] rounded-[10px] flex items-center justify-center shrink-0"
-            style={{
-              backgroundColor: getCategoryBadgeBg(
-                category?.id,
-                category?.icon,
-              ),
-              WebkitMaskImage: HEADER_BADGE_MASK,
-              maskImage: HEADER_BADGE_MASK,
-              WebkitMaskSize: '100% 100%',
-              maskSize: '100% 100%',
-              WebkitMaskRepeat: 'no-repeat',
-              maskRepeat: 'no-repeat',
-            }}
-          >
-            <CategoryIcon name={category?.icon} className="text-[15px]" />
-          </div>
-        )}
-        <h2 className="text-[16px] font-medium text-[var(--text-primary)] tracking-tight truncate">
-          {title}
-        </h2>
-      </div>
-
-      <div className="relative shrink-0" data-budget-detail-menu>
+    <div className="space-y-3">
+      <div className="relative flex items-center justify-between gap-2">
+        {/* Left Close Button: 36px visual circle + invisible 44x44px hit target */}
         <button
           type="button"
-          aria-label="更多操作"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => {
-            setMenuOpen((prev) => !prev);
-            setConfirmDelete(false);
-          }}
-          className="liquid-glass-circle-btn relative before:content-[''] before:absolute before:-inset-0.5 w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+          aria-label="关闭"
+          onClick={onClose}
+          className="liquid-glass-circle-btn relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
         >
-          <MoreHorizontal className="w-[18px] h-[18px]" strokeWidth={2} />
+          <X className="w-[17px] h-[17px]" strokeWidth={2} />
         </button>
 
-        <AnimatePresence>
-          {menuOpen && activeRule && (
-            <motion.div
-              role="menu"
-              aria-label="预算操作菜单"
-              initial={
-                prefersReducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, scale: 0.78, y: -8, filter: 'blur(5px)' }
-              }
-              animate={
-                prefersReducedMotion
-                  ? { opacity: 1 }
-                  : { opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }
-              }
-              exit={
-                prefersReducedMotion
-                  ? { opacity: 0, transition: { duration: 0.1 } }
-                  : {
-                      opacity: 0,
-                      scale: 0.85,
-                      y: -6,
-                      filter: 'blur(4px)',
-                      transition: { duration: 0.14 },
-                    }
-              }
-              transition={
-                prefersReducedMotion
-                  ? { duration: 0.1 }
-                  : { type: 'spring', stiffness: 460, damping: 30, mass: 0.76 }
-              }
-              style={{ transformOrigin: 'top right' }}
-              className="liquid-glass-menu absolute right-0 top-[48px] z-40 w-[176px] rounded-[22px] p-1.5 space-y-0.5 will-change-transform"
+        {/* Center Title: pure text for total budget; concentric Emoji badge for category budget */}
+        <div className="min-w-0 flex-1 flex items-center justify-center gap-2 px-1">
+          {activeRule && activeRule.categoryId !== null && (
+            <div
+              className="category-badge-squircle w-[26px] h-[26px] rounded-[9px] flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: getCategoryBadgeBg(
+                  category?.id,
+                  category?.icon,
+                ),
+                WebkitMaskImage: HEADER_BADGE_MASK,
+                maskImage: HEADER_BADGE_MASK,
+                WebkitMaskSize: '100% 100%',
+                maskSize: '100% 100%',
+                WebkitMaskRepeat: 'no-repeat',
+                maskRepeat: 'no-repeat',
+              }}
             >
-              {isImplicitCycle ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onCreateRuleFromCycle(activeRule);
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-[15px] flex items-center gap-2.5 text-[14px] font-normal text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.08] active:scale-[0.98] transition-all"
-                >
-                  <Pencil
-                    className="w-4 h-4 text-[var(--text-secondary)] shrink-0"
-                    strokeWidth={1.9}
-                  />
-                  <span>编辑预算</span>
-                </button>
-              ) : (
-                <>
+              <CategoryIcon name={category?.icon} className="text-[14px]" />
+            </div>
+          )}
+          <h2 className="text-[16px] font-semibold text-[var(--text-primary)] tracking-tight truncate">
+            {title}
+          </h2>
+        </div>
+
+        {/* Right Overflow Menu Button: 36px visual circle + invisible 44x44px hit target */}
+        <div className="relative shrink-0" data-budget-detail-menu>
+          <button
+            type="button"
+            aria-label="更多操作"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => {
+              setMenuOpen((prev) => !prev);
+              setConfirmDelete(false);
+            }}
+            className="liquid-glass-circle-btn relative before:content-[''] before:absolute before:-inset-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+          >
+            <MoreHorizontal className="w-[17px] h-[17px]" strokeWidth={2} />
+          </button>
+
+          <AnimatePresence>
+            {menuOpen && activeRule && (
+              <motion.div
+                role="menu"
+                aria-label="预算操作菜单"
+                initial={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 0.78, y: -8, filter: 'blur(5px)' }
+                }
+                animate={
+                  prefersReducedMotion
+                    ? { opacity: 1 }
+                    : { opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }
+                }
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0, transition: { duration: 0.1 } }
+                    : {
+                        opacity: 0,
+                        scale: 0.85,
+                        y: -6,
+                        filter: 'blur(4px)',
+                        transition: { duration: 0.14 },
+                      }
+                }
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0.1 }
+                    : { type: 'spring', stiffness: 460, damping: 30, mass: 0.76 }
+                }
+                style={{ transformOrigin: 'top right' }}
+                className="liquid-glass-menu absolute right-0 top-[44px] z-40 w-[188px] rounded-[22px] p-1.5 space-y-0.5 will-change-transform"
+              >
+                {isImplicitCycle ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onCreateRuleFromCycle(activeRule);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-[15px] flex items-center gap-2.5 text-[14px] font-normal text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.08] active:scale-[0.98] transition-all"
+                  >
+                    <Pencil
+                      className="w-4 h-4 text-[var(--text-secondary)] shrink-0"
+                      strokeWidth={1.9}
+                    />
+                    <span>编辑预算</span>
+                  </button>
+                ) : (
                   <button
                     type="button"
                     role="menuitem"
@@ -484,7 +450,28 @@ export function BudgetDetailDrawer({
                     />
                     <span>编辑预算</span>
                   </button>
+                )}
 
+                {onManageCycles && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmDelete(false);
+                      onManageCycles();
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-[15px] flex items-center gap-2.5 text-[14px] font-normal text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.08] active:scale-[0.98] transition-all"
+                  >
+                    <CalendarRange
+                      className="w-4 h-4 text-[var(--text-secondary)] shrink-0"
+                      strokeWidth={1.9}
+                    />
+                    <span>管理生活费周期</span>
+                  </button>
+                )}
+
+                {!isImplicitCycle && (
                   <button
                     type="button"
                     role="menuitem"
@@ -499,75 +486,61 @@ export function BudgetDetailDrawer({
                     }}
                     className={`w-full px-3.5 py-2.5 rounded-[15px] flex items-center gap-2.5 text-[14px] active:scale-[0.98] transition-all ${
                       confirmDelete
-                        ? 'bg-[#E0434B] text-white font-medium shadow-sm'
-                        : 'text-[var(--budget-over)] font-normal hover:bg-[var(--danger-soft)]'
+                        ? 'bg-[var(--danger-bg)] text-white font-medium shadow-sm'
+                        : 'text-[var(--danger-text)] font-normal hover:bg-[var(--danger-soft)]'
                     }`}
                   >
                     <Trash2 className="w-4 h-4 shrink-0" strokeWidth={1.9} />
                     <span>{confirmDelete ? '确认删除' : '删除预算'}</span>
                   </button>
-                </>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </div>
-  );
-
-  const periodPillOverlay =
-    activeRule && snapshot ? (
-      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+14px)] z-30 flex justify-center px-4">
-        <div className="pointer-events-auto max-w-full flex items-center gap-2">
-          {isOneTimeCustomRange ? (
-            <div
-              aria-label={`自定义预算周期 ${snapshot.periodLabel}`}
-              className="nota-glass-pill h-[46px] rounded-full px-5 inline-flex items-center justify-center max-w-full"
-            >
-              <span className="text-[14.5px] font-medium text-[var(--text-primary)] tracking-tight tabular-nums truncate max-w-[216px]">
-                {snapshot.periodLabel}
-              </span>
-            </div>
-          ) : (
-            <PeriodWheelPill
-              scopeKey={`${activeRule.id}:${activeRule.period}:${activeRule.startDay}:${activeCycleId ?? ''}`}
-              valueIndex={clampedOffset}
-              minIndex={wheelMinIndex}
-              maxIndex={0}
-              formatLabel={formatPeriodOffsetLabel}
-              onChangeIndex={handleChangePeriodOffset}
-              ariaLabel="历史预算周期滚轮，左右滑动或点击箭头切换周期"
-              prevAriaLabel="上一周期"
-              nextAriaLabel="下一周期"
-              minWidthClassName="min-w-[148px]"
-              maxWidthClassName="max-w-[220px]"
-              labelClassName="text-[14px] font-medium"
-            />
-          )}
-
-          {onManageCycles && (
-            <motion.button
-              type="button"
-              aria-label="管理生活费周期"
-              onClick={() => {
-                setMenuOpen(false);
-                setConfirmDelete(false);
-                onManageCycles();
-              }}
-              whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
-              transition={{ type: 'spring', stiffness: 520, damping: 28 }}
-              className="nota-glass-orb w-[46px] h-[46px] rounded-full flex items-center justify-center text-[var(--text-primary)] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
-            >
-              <CalendarRange
-                className="w-[18px] h-[18px]"
-                strokeWidth={1.9}
-                aria-hidden="true"
-              />
-            </motion.button>
-          )}
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
-    ) : null;
+
+      {/* Compact Centered Period Switcher (tap-only, high-contrast CalendarDays icon + date) */}
+      {activeRule && snapshot && (
+        <div className="flex items-center justify-center gap-2">
+          {!isOneTimeCustomRange && (
+            <button
+              type="button"
+              aria-label="上一周期"
+              disabled={!canGoPrev}
+              onClick={() => handleStepPeriod(-1)}
+              className="relative before:content-[''] before:absolute before:-inset-2 w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--text-primary)] opacity-75 disabled:opacity-25 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
+            >
+              <ChevronLeft className="w-[17px] h-[17px]" strokeWidth={2.1} />
+            </button>
+          )}
+
+          <div className="inline-flex items-center justify-center gap-1.5 px-1 min-w-0 max-w-[260px]">
+            <CalendarDays
+              className="w-[17px] h-[17px] text-[var(--text-primary)] shrink-0"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+            <span className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] font-num tabular-nums leading-none truncate">
+              {snapshot.periodLabel}
+            </span>
+          </div>
+
+          {!isOneTimeCustomRange && (
+            <button
+              type="button"
+              aria-label="下一周期"
+              disabled={!canGoNext}
+              onClick={() => handleStepPeriod(1)}
+              className="relative before:content-[''] before:absolute before:-inset-2 w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--text-primary)] opacity-75 disabled:opacity-25 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
+            >
+              <ChevronRight className="w-[17px] h-[17px]" strokeWidth={2.1} />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <BottomSheet
@@ -575,97 +548,267 @@ export function BudgetDetailDrawer({
       ariaLabel={`${title}详情`}
       onClose={onClose}
       header={header}
-      overlay={periodPillOverlay}
       surfaceVariant="glass"
       showGrabber={true}
-      headerPaddingClassName="px-4 pt-2.5 pb-2"
+      headerPaddingClassName="px-4 pt-2.5 pb-3"
       heightClassName="h-[88vh] max-h-[88vh]"
     >
-      {activeRule && snapshot ? (
-        <div className="space-y-4 pb-24">
-          {/* Frameless Semicircular Arc Gauge blended directly into glass sheet */}
-          <section className="bg-transparent border-0 shadow-none px-1 pt-1 pb-1 overflow-visible">
-            <BudgetArcGauge rule={activeRule} snapshot={snapshot} />
+      {activeRule && snapshot && insight && rhythm ? (
+        <div className="space-y-4 pb-[calc(env(safe-area-inset-bottom)+24px)]">
+          {/* Frameless 7-Column Calendar Matrix + Bottom Summary & Monochrome Category Strip */}
+          <section className="pt-3.5 space-y-4">
+            {/* Full-Cycle 7-Column Integrated Rounded Vertical Calendar Cards */}
+            <div
+              className={
+                rhythm.days.length > 62
+                  ? 'max-h-[372px] overflow-y-auto no-scrollbar p-0.5'
+                  : 'py-0.5'
+              }
+            >
+              <div
+                role="group"
+                aria-label="全周期每日消费节奏"
+                className="grid grid-cols-7 gap-1.5"
+              >
+                {rhythm.days.map((day, idx) => {
+                  const isSelected = selectedDate === day.date;
+                  const { month, day: dayNum } = parseDateString(day.date);
+                  const dateCaption = day.isToday
+                    ? '今'
+                    : crossesMonthBoundary && (dayNum === 1 || idx === 0)
+                      ? `${month}/${dayNum}`
+                      : String(dayNum);
 
-            {/* Live Smart Diagnosis Micro-Badge (yields to settlement summary on ended historical periods) */}
-            {snapshot.status !== 'ended' && insight?.diagnosisBadge && (
-              <div className="mt-0.5 mb-2.5 flex justify-center">
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium tabular-nums leading-snug ${
-                    insight.diagnosisTone === 'over'
-                      ? 'bg-[var(--danger-soft)] text-[var(--budget-over)]'
-                      : 'bg-black/[0.05] dark:bg-white/[0.09] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {insight.diagnosisBadge}
-                </span>
+                  if (day.isFuture) {
+                    return (
+                      <div
+                        key={day.date}
+                        aria-label={getMatrixCellAriaLabel(day, false)}
+                        className="nota-cal-cell-future h-[60px] w-full rounded-[12px] px-[5px] pt-[5px] pb-[5px] flex flex-col justify-start items-start select-none"
+                      >
+                        <span
+                          className={`font-num text-[11px] leading-none tabular-nums font-normal text-[var(--text-tertiary)] ${
+                            dateCaption.length >= 4 ? 'tracking-[-0.04em]' : ''
+                          }`}
+                        >
+                          {dateCaption}
+                        </span>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={day.date}
+                      type="button"
+                      aria-pressed={isSelected}
+                      aria-label={getMatrixCellAriaLabel(day, isSelected)}
+                      onClick={() => handleToggleDay(day.date)}
+                      className={`nota-reduced-transition h-[60px] w-full rounded-[12px] px-[5px] pt-[5px] pb-[5px] flex flex-col justify-between select-none active:scale-[0.96] transition-[transform,background-color] duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-primary)] focus-visible:ring-offset-1 ${
+                        isSelected
+                          ? 'nota-cal-cell-selected'
+                          : 'nota-cal-cell'
+                      }`}
+                    >
+                      {/* Top Row: Left-aligned Date + Top-right 4px Crimson Dot on Overspend */}
+                      <div className="w-full flex items-center justify-between gap-0.5 shrink-0">
+                        <span
+                          className={`font-num text-[11px] leading-none tabular-nums ${
+                            dateCaption.length >= 4 ? 'tracking-[-0.04em]' : ''
+                          } ${
+                            isSelected
+                              ? 'font-semibold text-[var(--accent-text)]'
+                              : day.isToday
+                                ? 'font-semibold text-[var(--text-primary)]'
+                                : 'font-medium text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {dateCaption}
+                        </span>
+                        {day.status === 'over' && (
+                          <span
+                            aria-hidden="true"
+                            className={`w-[4px] h-[4px] rounded-full shrink-0 ${
+                              isSelected
+                                ? 'bg-[#ff6b70] dark:bg-[#dc2626]'
+                                : 'bg-[var(--danger-text)]'
+                            }`}
+                          />
+                        )}
+                      </div>
+
+                      {/* Center: Single Full-Color Top Category Emoji (Blank when 0 spend) */}
+                      <div className="flex-1 w-full flex items-center justify-center min-h-0">
+                        {day.topCategoryEmoji && (
+                          <CategoryIcon
+                            name={day.topCategoryEmoji}
+                            className="text-[26px]"
+                          />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-            )}
+            </div>
 
-            {/* Dual-side Core Metrics Row (live daily allowance + yesterday saved, or historical settlement) */}
-            <div className="mt-1 pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between gap-3 text-[13px] font-medium tabular-nums">
-              {snapshot.status === 'ended' ? (
-                <>
-                  <span className="text-[var(--text-secondary)] truncate">
-                    本周期共花费{' '}
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      ¥{formatMoney(snapshot.spent)}
+            {/* Bottom Summary Row below Calendar (wraps gracefully so primary amount never truncates) */}
+            <div className="px-0.5 pt-0.5 space-y-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[13.5px] font-num tabular-nums">
+                {snapshot.status === 'ended' ? (
+                  <>
+                    <span className="shrink-0 text-[var(--text-secondary)] font-medium">
+                      本周期共花费{' '}
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        ¥{formatMoney(snapshot.spent)}
+                      </span>
                     </span>
-                  </span>
-                  <span
-                    className={`shrink-0 font-semibold ${
-                      snapshot.remaining < 0
-                        ? 'text-[var(--budget-over)]'
-                        : 'text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {snapshot.remaining >= 0
-                      ? `结余 ¥${formatMoney(snapshot.remaining)}`
-                      : `超支 ¥${formatMoney(Math.abs(snapshot.remaining))}`}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="text-[var(--text-secondary)] truncate">
-                    {snapshot.isOverBudget || snapshot.remaining <= 0
-                      ? '本期预算已用完'
-                      : `接下来 ${snapshot.remainingDays} 天每天 ¥${formatMoney(
-                          snapshot.dailyRemaining,
-                        )}`}
-                  </span>
-                  <span
-                    className={`shrink-0 font-semibold ${
-                      insight?.yesterdayStatus === 'overspent'
-                        ? 'text-[var(--budget-over)]'
-                        : 'text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {insight?.yesterdayLabel ??
-                      `预计 ~¥${formatMoney(snapshot.projectedExpense)}`}
-                  </span>
-                </>
+                    <span
+                      className={`font-semibold ${
+                        snapshot.remaining < 0
+                          ? 'text-[var(--danger-text)]'
+                          : 'text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {snapshot.remaining >= 0
+                        ? `结余 ¥${formatMoney(snapshot.remaining)}`
+                        : `超支 ¥${formatMoney(Math.abs(snapshot.remaining))}`}
+                    </span>
+                  </>
+                ) : snapshot.status === 'upcoming' ? (
+                  <>
+                    <span className="shrink-0 font-medium text-[var(--text-secondary)]">
+                      周期尚未开始
+                    </span>
+                    <span className="text-[12.5px] text-[var(--text-tertiary)]">
+                      共 ¥{formatMoney(snapshot.effectiveBudget)} ·{' '}
+                      {snapshot.totalDays} 天
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="shrink-0 font-medium">
+                      {snapshot.isOverBudget ? (
+                        <>
+                          <span className="font-semibold text-[var(--danger-text)]">
+                            已超支 ¥{formatMoney(Math.abs(snapshot.remaining))}
+                          </span>
+                          <span className="text-[var(--text-tertiary)]">
+                            {' '}
+                            · 共 ¥{formatMoney(snapshot.effectiveBudget)}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-[var(--text-secondary)]">
+                            剩余{' '}
+                          </span>
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            ¥{formatMoney(snapshot.remaining)}
+                          </span>
+                          <span className="text-[var(--text-tertiary)]">
+                            {' '}
+                            · 共 ¥{formatMoney(snapshot.effectiveBudget)}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                    <span className="text-[12.5px] font-medium">
+                      {snapshot.isOverBudget ? (
+                        <span className="text-[var(--text-tertiary)]">
+                          每日可花 ¥0
+                        </span>
+                      ) : (
+                        <span className="text-[var(--text-secondary)]">
+                          每日可花{' '}
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            ¥{formatMoney(insight.dailyRemaining)}
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {showRollover && (
+                <div className="text-[11px] font-normal text-[var(--text-tertiary)] font-num tabular-nums leading-none">
+                  含上期结转 {rolloverPrefix}
+                  {formatMoney(Math.abs(snapshot.rolloverAmount))}
+                </div>
               )}
             </div>
+
+            {/* Frameless Restrained 6px Monochrome Category Distribution Strip (Total Budget only) */}
+            {categoryBreakdown.length > 0 && (
+              <div className="px-0.5 space-y-1.5">
+                <div
+                  className="h-[6px] w-full rounded-full overflow-hidden flex gap-[2px] bg-[var(--glass-track-bg)]"
+                  role="img"
+                  aria-label="主要支出分类占比"
+                >
+                  {categoryBreakdown.map((seg, idx) => (
+                    <span
+                      key={seg.catId}
+                      className="h-full bg-[var(--accent-bg)] first:rounded-l-full last:rounded-r-full"
+                      style={{
+                        width: `${Math.max(2, seg.share * 100)}%`,
+                        opacity:
+                          MONO_SEGMENT_OPACITIES[
+                            Math.min(idx, MONO_SEGMENT_OPACITIES.length - 1)
+                          ],
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-[var(--text-tertiary)] font-num tabular-nums">
+                  {categoryBreakdown.slice(0, 3).map((seg, idx) => (
+                    <span
+                      key={seg.catId}
+                      className="inline-flex items-center gap-1"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="w-[5px] h-[5px] rounded-full bg-[var(--accent-bg)] shrink-0"
+                        style={{
+                          opacity:
+                            MONO_SEGMENT_OPACITIES[
+                              Math.min(idx, MONO_SEGMENT_OPACITIES.length - 1)
+                            ],
+                        }}
+                      />
+                      <span>
+                        {seg.name} ¥{formatMoney(seg.amount)}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
-          {/* Middle Daily (or Monthly for yearly rule) Expense Bar Chart */}
-          <DailyExpenseChart
-            startDate={snapshot.startDate}
-            endDate={snapshot.endDate}
-            transactions={transactions}
-            filterCategoryId={activeRule.categoryId}
-            granularity={activeRule.period === 'yearly' ? 'month' : 'auto'}
-          />
+          {/* Screen-reader live announcement when filtering a specific day */}
+          {selectedDayMeta && (
+            <span className="sr-only" aria-live="polite">
+              已筛选 {selectedDayMeta.label}，共花费 ¥
+              {formatMoney(selectedDayMeta.total)}，按消费金额从高到低排序
+            </span>
+          )}
 
-          {/* Lower Daily Grouped Expense List (V5.6.2 open feed with concentric squircle Emoji badges) */}
+          {/* Daily Grouped Expense List (sorted by amount desc when a day is selected) */}
           <DailyTransactionList
             today={today}
-            transactions={snapshot.matchedTransactions}
+            transactions={visibleTransactions}
             categories={categories}
+            sortMode={selectedDate ? 'amountDesc' : 'latest'}
             onEditTransaction={onEditTransaction}
             onDuplicateTransaction={onDuplicateTransaction}
             onDeleteTransaction={onDeleteTransaction}
-            emptyText={EMPTY_STATE_COPY.records}
+            emptyText={
+              selectedDayMeta
+                ? `${selectedDayMeta.label}无支出`
+                : EMPTY_STATE_COPY.records
+            }
             emptySpacingClassName="py-7"
             nested
           />

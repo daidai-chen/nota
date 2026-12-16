@@ -17,10 +17,16 @@ import {
   roundMoney,
 } from '../core/budget';
 import {
+  createImplicitCycleBudgetRule,
+  getBudgetRuleSnapshot,
   hasValidCustomCycleDates,
+  isImplicitCycleBudgetRule,
   normalizeBudgetStartDay,
 } from '../core/budgetRules';
-import { getSuggestedBudgetAmounts } from '../core/budgetSmart';
+import {
+  getBudgetFormAllocationHint,
+  getSuggestedBudgetAmounts,
+} from '../core/budgetSmart';
 import { CategoryIcon } from '../utils/icons';
 import { DatePickerSheet } from './DatePickerSheet';
 import { RollingAmount } from './RollingAmount';
@@ -54,6 +60,7 @@ export interface BudgetFormDrawerProps {
   existingRules: BudgetRule[];
   categories: Category[];
   transactions?: Transaction[];
+  cycles?: BudgetCycle[];
   activeCycle: BudgetCycle | null;
   onClose: () => void;
   onSave: (payload: {
@@ -127,6 +134,59 @@ function getDefaultCustomDateRange(
   };
 }
 
+interface AlignedPeriodDefaults {
+  period: BudgetPeriod;
+  startDay: number;
+  customStartDate?: string;
+  customEndDate?: string;
+}
+
+function getAlignedTotalPeriodDefaults(
+  explicitTotalRule: BudgetRule | null,
+  activeCycle: BudgetCycle | null,
+  today: string,
+): AlignedPeriodDefaults | null {
+  if (explicitTotalRule) {
+    if (explicitTotalRule.period === 'cycle') {
+      const dates = hasValidCustomCycleDates(explicitTotalRule)
+        ? {
+            startDate: explicitTotalRule.customStartDate!,
+            endDate: explicitTotalRule.customEndDate!,
+          }
+        : getDefaultCustomDateRange(today, activeCycle);
+      return {
+        period: 'cycle',
+        startDay: 1,
+        customStartDate: dates.startDate,
+        customEndDate: dates.endDate,
+      };
+    }
+    return {
+      period: explicitTotalRule.period,
+      startDay: normalizeBudgetStartDay(
+        explicitTotalRule.period,
+        explicitTotalRule.startDay,
+      ),
+    };
+  }
+
+  if (
+    activeCycle &&
+    isValidDateString(activeCycle.startDate) &&
+    isValidDateString(activeCycle.endDate) &&
+    activeCycle.endDate >= activeCycle.startDate
+  ) {
+    return {
+      period: 'cycle',
+      startDay: 1,
+      customStartDate: activeCycle.startDate,
+      customEndDate: activeCycle.endDate,
+    };
+  }
+
+  return null;
+}
+
 export function BudgetFormDrawer({
   open,
   today,
@@ -135,6 +195,7 @@ export function BudgetFormDrawer({
   existingRules,
   categories,
   transactions = [],
+  cycles = [],
   activeCycle,
   onClose,
   onSave,
@@ -152,6 +213,7 @@ export function BudgetFormDrawer({
   const [amountStr, setAmountStr] = useState('0');
   const [startDay, setStartDay] = useState(1);
   const [rollover, setRollover] = useState(false);
+  const [hasUserEditedPeriod, setHasUserEditedPeriod] = useState(false);
 
   // On-demand panels & keypad (all collapsed by default on open)
   const [keypadOpen, setKeypadOpen] = useState(false);
@@ -163,6 +225,29 @@ export function BudgetFormDrawer({
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.type === 'expense'),
     [categories],
+  );
+
+  const explicitTotalRule = useMemo(
+    () => existingRules.find((r) => r.categoryId === null) ?? null,
+    [existingRules],
+  );
+
+  const totalRule = useMemo(() => {
+    if (explicitTotalRule) return explicitTotalRule;
+    if (activeCycle && activeCycle.initialBudget > 0) {
+      return createImplicitCycleBudgetRule(activeCycle);
+    }
+    return null;
+  }, [explicitTotalRule, activeCycle]);
+
+  const effectiveCycles = useMemo(
+    () => (cycles.length > 0 ? cycles : activeCycle ? [activeCycle] : []),
+    [cycles, activeCycle],
+  );
+
+  const categoryRules = useMemo(
+    () => existingRules.filter((r) => r.categoryId !== null),
+    [existingRules],
   );
 
   const occupiedKeys = useMemo(() => {
@@ -181,6 +266,7 @@ export function BudgetFormDrawer({
       setKeypadOpen(false);
       setActivePanel(null);
       setStartDayExpanded(false);
+      setHasUserEditedPeriod(false);
       return;
     }
 
@@ -188,6 +274,7 @@ export function BudgetFormDrawer({
     setKeypadOpen(false);
     setActivePanel(null);
     setStartDayExpanded(false);
+    setHasUserEditedPeriod(false);
 
     const fallbackDates = getDefaultCustomDateRange(today, activeCycle);
 
@@ -215,23 +302,6 @@ export function BudgetFormDrawer({
     } else {
       setActiveEditId(null);
       setIsLegacyEdit(Boolean(preset?.isLegacyEdit));
-
-      // Default to 'monthly' for clean single-decision onboarding
-      const initialPeriod: BudgetPeriod = preset?.period ?? 'monthly';
-      setPeriod(initialPeriod);
-
-      const presetDatesValid =
-        typeof preset?.customStartDate === 'string' &&
-        typeof preset?.customEndDate === 'string' &&
-        isValidDateString(preset.customStartDate) &&
-        isValidDateString(preset.customEndDate) &&
-        preset.customEndDate >= preset.customStartDate;
-      setCustomStartDate(
-        presetDatesValid ? preset!.customStartDate! : fallbackDates.startDate,
-      );
-      setCustomEndDate(
-        presetDatesValid ? preset!.customEndDate! : fallbackDates.endDate,
-      );
 
       const createOccupied = new Set<string>();
       for (const r of existingRules) {
@@ -265,13 +335,53 @@ export function BudgetFormDrawer({
       setCategorySelected(defaultTarget.selected);
       setCategoryId(defaultTarget.targetId);
 
+      const alignedDefaults = getAlignedTotalPeriodDefaults(
+        explicitTotalRule,
+        activeCycle,
+        today,
+      );
+      const shouldAlignToTotal =
+        !preset?.period &&
+        defaultTarget.selected &&
+        defaultTarget.targetId !== null &&
+        alignedDefaults !== null;
+
+      // Align new category budgets with total budget period by default; otherwise default to 'monthly'
+      const initialPeriod: BudgetPeriod = shouldAlignToTotal
+        ? alignedDefaults.period
+        : (preset?.period ?? 'monthly');
+      setPeriod(initialPeriod);
+
+      const presetDatesValid =
+        typeof preset?.customStartDate === 'string' &&
+        typeof preset?.customEndDate === 'string' &&
+        isValidDateString(preset.customStartDate) &&
+        isValidDateString(preset.customEndDate) &&
+        preset.customEndDate >= preset.customStartDate;
+      setCustomStartDate(
+        presetDatesValid
+          ? preset!.customStartDate!
+          : shouldAlignToTotal && alignedDefaults.customStartDate
+            ? alignedDefaults.customStartDate
+            : fallbackDates.startDate,
+      );
+      setCustomEndDate(
+        presetDatesValid
+          ? preset!.customEndDate!
+          : shouldAlignToTotal && alignedDefaults.customEndDate
+            ? alignedDefaults.customEndDate
+            : fallbackDates.endDate,
+      );
+
       setAmountStr(
         preset?.amount && preset.amount > 0
           ? String(roundMoney(preset.amount))
           : '0',
       );
       setStartDay(
-        normalizeBudgetStartDay(initialPeriod, preset?.startDay ?? 1),
+        shouldAlignToTotal
+          ? alignedDefaults.startDay
+          : normalizeBudgetStartDay(initialPeriod, preset?.startDay ?? 1),
       );
       setRollover(Boolean(preset?.rollover));
     }
@@ -283,6 +393,7 @@ export function BudgetFormDrawer({
     today,
     existingRules,
     expenseCategories,
+    explicitTotalRule,
   ]);
 
   // Escape closes DatePickerSheet -> keypad -> inline panel -> modal sheet
@@ -373,6 +484,53 @@ export function BudgetFormDrawer({
   const canSubmit = categorySelected && parsedAmount > 0 && isDateRangeValid;
   const datePickerOpen = datePickerTarget !== null;
 
+  const totalSnapshot = useMemo(() => {
+    if (!open || !totalRule) return null;
+    return getBudgetRuleSnapshot(totalRule, transactions, today, 0, {
+      cycles: effectiveCycles,
+      activeCycleId: activeCycle?.id ?? null,
+      useCycleInitialBudget: isImplicitCycleBudgetRule(totalRule),
+    });
+  }, [open, totalRule, transactions, today, effectiveCycles, activeCycle]);
+
+  const allocationHint = useMemo(() => {
+    if (!open || !categorySelected || categoryId === null) return null;
+    return getBudgetFormAllocationHint({
+      categoryId,
+      totalRule,
+      totalSnapshot,
+      categoryRules,
+      editingRuleId: activeEditId,
+      preview: {
+        period,
+        startDay: normalizeBudgetStartDay(period, startDay),
+        ...(period === 'cycle' ? { customStartDate, customEndDate } : {}),
+        amount: parsedAmount,
+      },
+      transactions,
+      today,
+      cycles: effectiveCycles,
+      activeCycle,
+    });
+  }, [
+    open,
+    categorySelected,
+    categoryId,
+    totalRule,
+    totalSnapshot,
+    categoryRules,
+    activeEditId,
+    period,
+    startDay,
+    customStartDate,
+    customEndDate,
+    parsedAmount,
+    transactions,
+    today,
+    effectiveCycles,
+    activeCycle,
+  ]);
+
   const selectedCategoryObj = useMemo(
     () =>
       categoryId !== null
@@ -407,6 +565,7 @@ export function BudgetFormDrawer({
   };
 
   const handleSelectPeriod = (nextPeriod: BudgetPeriod) => {
+    setHasUserEditedPeriod(true);
     setPeriod(nextPeriod);
     setStartDay(1);
     setStartDayExpanded(false);
@@ -431,6 +590,25 @@ export function BudgetFormDrawer({
     if (occupiedKeys.has(key)) return;
     setCategoryId(nextCatId);
     setCategorySelected(true);
+    if (!isEditing && nextCatId !== null && !hasUserEditedPeriod) {
+      const alignedDefaults = getAlignedTotalPeriodDefaults(
+        explicitTotalRule,
+        activeCycle,
+        today,
+      );
+      if (alignedDefaults) {
+        setPeriod(alignedDefaults.period);
+        setStartDay(alignedDefaults.startDay);
+        if (
+          alignedDefaults.period === 'cycle' &&
+          alignedDefaults.customStartDate &&
+          alignedDefaults.customEndDate
+        ) {
+          setCustomStartDate(alignedDefaults.customStartDate);
+          setCustomEndDate(alignedDefaults.customEndDate);
+        }
+      }
+    }
     setActivePanel(null);
   };
 
@@ -544,6 +722,21 @@ export function BudgetFormDrawer({
                   省10% ¥{formatMoney(suggestedAmounts.savingAmount)}
                 </button>
               </div>
+            )}
+
+            {/* Live non-blocking allocation hint (category budgets when total budget exists) */}
+            {allocationHint && (
+              <p
+                role="status"
+                aria-live="polite"
+                className={`mt-2 px-3 text-center text-[12px] font-num tabular-nums leading-snug ${
+                  allocationHint.tone === 'neutral'
+                    ? 'font-normal text-[var(--text-tertiary)]'
+                    : 'font-medium text-[var(--danger-text)]'
+                }`}
+              >
+                {allocationHint.text}
+              </p>
             )}
           </section>
 
@@ -729,6 +922,7 @@ export function BudgetFormDrawer({
                                       key={day}
                                       type="button"
                                       onClick={() => {
+                                        setHasUserEditedPeriod(true);
                                         setStartDay(day);
                                         setStartDayExpanded(false);
                                         setActivePanel(null);
@@ -757,6 +951,7 @@ export function BudgetFormDrawer({
                                     key={label}
                                     type="button"
                                     onClick={() => {
+                                      setHasUserEditedPeriod(true);
                                       setStartDay(val);
                                       setStartDayExpanded(false);
                                       setActivePanel(null);
@@ -784,6 +979,7 @@ export function BudgetFormDrawer({
                                       key={month}
                                       type="button"
                                       onClick={() => {
+                                        setHasUserEditedPeriod(true);
                                         setStartDay(month);
                                         setStartDayExpanded(false);
                                         setActivePanel(null);
@@ -924,6 +1120,7 @@ export function BudgetFormDrawer({
         today={today}
         onCancel={() => setDatePickerTarget(null)}
         onConfirm={(nextDate) => {
+          setHasUserEditedPeriod(true);
           if (datePickerTarget === 'start') {
             setCustomStartDate(nextDate);
             if (customEndDate && nextDate > customEndDate) {

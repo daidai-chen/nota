@@ -93,6 +93,13 @@ function parseBudgetRule(raw: unknown): BudgetRule | null {
     customEndDate = r.customEndDate;
   }
 
+  const incomeBaselineAt =
+    typeof r.incomeBaselineAt === 'number' &&
+    Number.isFinite(r.incomeBaselineAt) &&
+    r.incomeBaselineAt >= 0
+      ? r.incomeBaselineAt
+      : undefined;
+
   return {
     id: r.id,
     categoryId: r.categoryId,
@@ -103,6 +110,7 @@ function parseBudgetRule(raw: unknown): BudgetRule | null {
     ...(customStartDate && customEndDate
       ? { customStartDate, customEndDate }
       : {}),
+    ...(incomeBaselineAt !== undefined ? { incomeBaselineAt } : {}),
     createdAt:
       typeof r.createdAt === 'number' && Number.isFinite(r.createdAt)
         ? r.createdAt
@@ -898,6 +906,27 @@ export function migrateCategoriesToEmoji(existing: Category[]): Category[] {
   return [...migratedExpenses, ...migratedIncomes];
 }
 
+/**
+ * One-time compatibility backfill on load/import:
+ * Assigns `incomeBaselineAt = now` to legacy total budget rules (`categoryId === null`)
+ * that lack a baseline timestamp, so historical incomes never resurface while any new
+ * income recorded after upgrade immediately triggers the pending-income micro-pill.
+ */
+export function backfillTotalBudgetIncomeBaseline(
+  budgets: BudgetRule[],
+  now = Date.now(),
+): { budgets: BudgetRule[]; changed: boolean } {
+  let changed = false;
+  const next = budgets.map((rule) => {
+    if (rule.categoryId === null && rule.incomeBaselineAt === undefined) {
+      changed = true;
+      return { ...rule, incomeBaselineAt: now };
+    }
+    return rule;
+  });
+  return { budgets: changed ? next : budgets, changed };
+}
+
 export class LocalStorageAdapter implements StorageAdapter {
   async loadState(): Promise<LedgerState> {
     const cycles = safeReadJSON<BudgetCycle[]>(KEYS.cycles, []);
@@ -984,7 +1013,15 @@ export class LocalStorageAdapter implements StorageAdapter {
       const parsed = parseBudgetRule(item);
       if (parsed) list.push(parsed);
     }
-    return list;
+    const { budgets, changed } = backfillTotalBudgetIncomeBaseline(list);
+    if (changed) {
+      try {
+        safeWriteJSON(KEYS.budgets, budgets);
+      } catch {
+        // Ignore storage write failure during baseline backfill
+      }
+    }
+    return budgets;
   }
 
   async saveBudgets(budgets: BudgetRule[]): Promise<void> {
@@ -1088,7 +1125,9 @@ export class LocalStorageAdapter implements StorageAdapter {
       throw new Error(validation.error);
     }
     const clean = validation.data;
-    const cleanBudgets = clean.budgets ?? [];
+    const { budgets: cleanBudgets } = backfillTotalBudgetIncomeBaseline(
+      clean.budgets ?? [],
+    );
     const cleanSavingsGoals = clean.savingsGoals ?? [];
     const cleanDebtItems = clean.debtItems ?? [];
     const backupTimestamp = clean.lastBackupAt ?? new Date().toISOString();

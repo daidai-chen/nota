@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { tokenizeFormattedAmount } from './RollingAmount';
+import {
+  computeHorizontalFlipDelta,
+  computeRelativeCenterX,
+  tokenizeFormattedAmount,
+} from './RollingAmount';
 
 describe('tokenizeFormattedAmount', () => {
   it('formats thousands separators on integer part while preserving decimals verbatim', () => {
@@ -77,5 +81,26 @@ describe('tokenizeFormattedAmount', () => {
     expect(tokenizeFormattedAmount('-1,234.50')).toEqual(
       tokenizeFormattedAmount('-1234.50'),
     );
+  });
+});
+
+describe('pure horizontal FLIP math', () => {
+  it('computes relative horizontal center invariant to container width changes', () => {
+    // 100px content centered inside 400px container starts at left=150; a 20px char at local u=10 has offsetLeft=160
+    const rel400 = computeRelativeCenterX(160, 20, 400);
+    // Same 100px content centered inside 320px container starts at left=110; same char has offsetLeft=120
+    const rel320 = computeRelativeCenterX(120, 20, 320);
+
+    expect(rel400).toBe(-30);
+    expect(rel320).toBe(-30);
+  });
+
+  it('returns 0 for newly mounted tokens and sub-pixel noise, and accumulates in-flight X offset cleanly', () => {
+    expect(computeHorizontalFlipDelta(undefined, 0, -20)).toBe(0);
+    expect(computeHorizontalFlipDelta(-20, 0, -20.3)).toBe(0);
+    // Digit shifted left by 16px in layout -> starts +16px right of its new slot
+    expect(computeHorizontalFlipDelta(16, 0, 0)).toBe(16);
+    // Rapid second keystroke while previous spring is still at +9px -> starts at +25px
+    expect(computeHorizontalFlipDelta(0, 9, -16)).toBe(25);
   });
 });
