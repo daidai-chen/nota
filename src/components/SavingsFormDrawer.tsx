@@ -168,7 +168,7 @@ export function SavingsFormDrawer({
                   setKeypadOpen(false);
                   setEmojiPickerOpen((prev) => !prev);
                 }}
-                className="relative w-16 h-16 rounded-full bg-black/[0.045] dark:bg-white/[0.09] flex items-center justify-center active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
+                className="relative w-16 h-16 rounded-full bg-[var(--badge-bg)] flex items-center justify-center active:scale-95 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35"
               >
                 <CategoryIcon name={emoji} className="text-[32px]" />
                 <span

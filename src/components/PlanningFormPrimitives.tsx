@@ -345,7 +345,7 @@ export function EmojiSelectorPanel({
               className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35 ${
                 selected
                   ? 'bg-[var(--accent-bg)] ring-1 ring-inset ring-black/10 dark:ring-white/20 shadow-sm'
-                  : 'bg-black/[0.045] dark:bg-white/[0.08]'
+                  : 'bg-[var(--badge-bg)]'
               }`}
             >
               <CategoryIcon name={emoji} className="text-[19px]" />

@@ -1844,7 +1844,7 @@ export function QuickAddModal({
                       className={`w-[60px] h-[60px] rounded-[18px] squircle flex items-center justify-center transition-colors duration-150 ${
                         selected
                           ? 'bg-[var(--accent-bg)]'
-                          : 'bg-[var(--bg-subtle)]'
+                          : 'bg-[var(--badge-bg)]'
                       }`}
                     >
                       <CategoryIcon name={cat.icon} className="text-[28px]" />

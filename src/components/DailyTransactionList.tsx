@@ -31,7 +31,7 @@ import {
   shouldSnapSwipeOpen,
 } from '../core/swipe';
 import { buildSquircleMaskDataUri } from '../core/squircle';
-import { CategoryIcon, getCategoryBadgeBg } from '../utils/icons';
+import { CategoryIcon } from '../utils/icons';
 import { EMPTY_STATE_COPY, EmptyState } from './EmptyState';
 import { SquircleSurface } from './SquircleSurface';
 
@@ -515,9 +515,8 @@ const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
         }`}
       >
         <div
-          className="category-badge-squircle w-[46px] h-[46px] rounded-[18px] flex items-center justify-center shrink-0"
+          className="category-badge-squircle w-[46px] h-[46px] rounded-[18px] bg-[var(--badge-bg)] flex items-center justify-center shrink-0"
           style={{
-            backgroundColor: getCategoryBadgeBg(category?.id, category?.icon),
             WebkitMaskImage: BADGE_SQUIRCLE_MASK,
             maskImage: BADGE_SQUIRCLE_MASK,
             WebkitMaskSize: '100% 100%',

@@ -34,13 +34,13 @@ export function BudgetHeroCard({ summary }: BudgetHeroCardProps) {
   return (
     <section
       aria-label="支出概览"
-      className="min-h-[270px] flex flex-col items-center justify-center overflow-visible"
+      className="pt-[38px] pb-[42px] flex flex-col items-center justify-center overflow-visible"
     >
-      {/* Unified Hero Stack centered 1:1 between top year-month and first daily card */}
+      {/* Unified Hero Stack with harmonic spacing (inner 23px < top 38px < bottom ~45px) */}
       <div className="w-full flex flex-col items-center justify-center overflow-visible">
-        {/* First row: Naturally centered pure-text label + porcelain-craft Day/Week/Month segmented pill */}
+        {/* First row: Naturally centered glazed ceramic bold label + porcelain-craft Day/Week/Month segmented pill */}
         <div className="flex items-center justify-center gap-2.5">
-          <span className="text-[16.5px] font-medium leading-none text-[var(--text-secondary)]">
+          <span className="nota-ceramic-label inline-block py-[2px] text-[17px] font-bold leading-none tracking-[0.01em] select-none">
             支出
           </span>
 
@@ -66,10 +66,10 @@ export function BudgetHeroCard({ summary }: BudgetHeroCardProps) {
                   aria-selected={isActive}
                   aria-label={opt.ariaLabel}
                   onClick={() => setRange(opt.id)}
-                  className={`nota-reduced-transition relative z-10 min-w-[44px] px-3 py-1 min-h-[34px] rounded-full text-[0.9375rem] leading-none flex items-center justify-center transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35 before:content-[''] before:absolute before:-inset-y-[5px] before:inset-x-0 ${
+                  className={`nota-reduced-transition relative z-10 min-w-[44px] px-3 py-1 min-h-[34px] rounded-full text-[0.9375rem] font-bold leading-none flex items-center justify-center transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 dark:focus-visible:ring-white/35 before:content-[''] before:absolute before:-inset-y-[5px] before:inset-x-0 ${
                     isActive
-                      ? 'text-[var(--text-primary)] font-semibold'
-                      : 'text-[#636366] dark:text-[var(--text-secondary)] font-medium'
+                      ? 'text-[var(--text-primary)]'
+                      : 'text-[#636366] dark:text-[var(--text-secondary)]'
                   }`}
                 >
                   {opt.shortLabel}

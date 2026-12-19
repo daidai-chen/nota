@@ -1765,7 +1765,7 @@ export function CategoryManageDrawer({
                           className={`h-11 rounded-[14px] squircle flex items-center justify-center transition-all duration-150 active:scale-95 ${
                             selected
                               ? 'bg-[var(--accent-bg)] shadow-sm'
-                              : 'bg-[var(--bg-subtle)]'
+                              : 'bg-[var(--badge-bg)]'
                           }`}
                         >
                           <CategoryIcon name={emoji} className="text-[23px]" />

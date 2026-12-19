@@ -379,7 +379,7 @@ export function IncomeAllocateDrawer({
               className="flex-1 min-w-0 min-h-[64px] pl-4 pr-2 py-3 flex items-center gap-3 text-left active:bg-black/[0.03] dark:active:bg-white/[0.05] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/20 dark:focus-visible:ring-white/30"
             >
               <div
-                className="category-badge-squircle w-[44px] h-[44px] rounded-[17px] bg-[var(--bg-subtle)] flex items-center justify-center shrink-0 text-[var(--text-primary)]"
+                className="category-badge-squircle w-[44px] h-[44px] rounded-[17px] bg-[var(--badge-bg)] flex items-center justify-center shrink-0 text-[var(--text-primary)]"
                 style={{
                   WebkitMaskImage: ROW_BADGE_MASK,
                   maskImage: ROW_BADGE_MASK,

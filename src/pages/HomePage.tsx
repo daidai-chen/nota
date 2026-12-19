@@ -46,17 +46,17 @@ export function HomePage({
   const hasMonthTransactions = monthTransactions.length > 0;
 
   return (
-    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+18px)] pb-[calc(env(safe-area-inset-bottom)+116px)] overflow-visible">
+    <main className="min-h-screen max-w-[480px] mx-auto px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+116px)] overflow-visible">
       {/* Minimalist Top Bar: hidden when month has no records for a pure canvas empty state */}
       {hasMonthTransactions && (
         <header className="flex items-center justify-center px-1 pt-3">
-          <span className="block text-[16px] font-semibold text-[var(--text-primary)] tracking-tight tabular-nums leading-none truncate max-w-full">
+          <span className="block text-[17px] font-bold text-[var(--text-primary)] tracking-normal tabular-nums leading-none truncate max-w-full">
             {formatYearMonthLabel(currentYearMonth)}
           </span>
         </header>
       )}
 
-      {/* Frameless Floating Spending Hero strictly 1:1 centered between top date and first daily card */}
+      {/* Frameless Floating Spending Hero tuned with harmonic spacing between top date and first daily card */}
       {hasMonthTransactions && <BudgetHeroCard summary={homeSummary} />}
 
       {/* Full Natural-Month Daily Grouped Transaction Feed (zero stray top margin) */}
